@@ -93,7 +93,7 @@ def get_breaker(service_name: str) -> CircuitBreaker:
 
 
 def get_timeout_for_route(service_name: str, path: str) -> httpx.Timeout:
-    if "/storage/upload" in path or "/files/upload" in path:
+    if "/storage" in path or "/upload" in path or "/transcribe" in path:
         return UPLOAD_TIMEOUT
     return SERVICE_TIMEOUTS.get(service_name, DEFAULT_TIMEOUT)
 
@@ -134,17 +134,38 @@ async def proxy_handler(request: Request, path: str):
     # Prepare forwarded headers
     headers = dict(request.headers)
     headers.pop("host", None)
+
+    # Strip untrusted client-supplied identity claims and internal keys to prevent identity spoofing / forgery
+    untrusted_headers = [
+        k for k in headers.keys()
+        if k.lower() in {"x-user-id", "x-user-email", "x-user-role", "x-internal-key"}
+        or k.lower().startswith("x-user-")
+    ]
+    for k in untrusted_headers:
+        headers.pop(k, None)
+
     headers["x-forwarded-for"] = request.client.host if request.client else "unknown"
     headers["x-forwarded-proto"] = request.url.scheme
     headers["x-request-id"] = getattr(request.state, "request_id", "")
 
-    if hasattr(request.state, "user_id"):
-        headers["x-user-id"] = request.state.user_id
-    if hasattr(request.state, "user_email") and request.state.user_email:
-        headers["x-user-email"] = request.state.user_email
+    # Inject internal API key to identify gateway-originated traffic
+    if getattr(settings, "INTERNAL_API_KEY", None):
+        headers["x-internal-key"] = settings.INTERNAL_API_KEY
 
-    # Read body stream
-    body = await request.body()
+    # Only inject validated identity claims verified by the gateway from a valid Bearer JWT
+    if hasattr(request.state, "user_id") and request.state.user_id:
+        headers["x-user-id"] = str(request.state.user_id)
+    if hasattr(request.state, "user_email") and request.state.user_email:
+        headers["x-user-email"] = str(request.state.user_email)
+    if hasattr(request.state, "user_role") and request.state.user_role:
+        headers["x-user-role"] = str(request.state.user_role)
+
+    # Streaming request body without buffering large payloads into memory
+    if request.method in ("GET", "HEAD", "OPTIONS") or request.headers.get("content-length") == "0":
+        req_content = None
+    else:
+        req_content = request.stream()
+
     timeout = get_timeout_for_route(target_route.name, full_path)
 
     try:
@@ -152,7 +173,7 @@ async def proxy_handler(request: Request, path: str):
             method=request.method,
             url=target_url,
             headers=headers,
-            content=body,
+            content=req_content,
             timeout=timeout,
         )
         res = await client.send(req, stream=True)
@@ -170,7 +191,7 @@ async def proxy_handler(request: Request, path: str):
             res.aiter_raw(),
             status_code=res.status_code,
             headers=response_headers,
-            background=httpx._client.Response(status_code=200).aclose,
+            background=res.aclose,
         )
 
     except httpx.ConnectError:

@@ -283,7 +283,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
         keywords: ["security", "cookies", "auth", "tokens", "session"],
       },
     ],
-    [theme, setTheme, onOpenChange]
+    [theme, setTheme, onOpenChange, isAuthenticated]
   )
 
   // Filter items by query
@@ -407,7 +407,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
             <div className="py-14 text-center text-xs text-muted-foreground space-y-1.5">
               <Search className="mx-auto size-7 text-muted-foreground/40 mb-2" />
               <p className="font-semibold text-foreground text-sm">No suggestions found</p>
-              <p className="text-xs">Try searching for "Courses", "Home", or "Settings"</p>
+              <p className="text-xs">Try searching for &quot;Courses&quot;, &quot;Home&quot;, or &quot;Settings&quot;</p>
             </div>
           ) : (
             categories.map(([category, items]) => (

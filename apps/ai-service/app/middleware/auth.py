@@ -39,13 +39,26 @@ class AIAuthRateLimitMiddleware(BaseHTTPMiddleware):
         if path in EXEMPT_PATHS or not path.startswith("/api/"):
             return await call_next(request)
 
+        # Verify trusted internal key or gateway provenance
+        if settings.INTERNAL_API_KEY:
+            incoming_key = request.headers.get("x-internal-key")
+            if not incoming_key or incoming_key != settings.INTERNAL_API_KEY:
+                logger.warning(f"Unauthorized AI request blocked on {path} — invalid or missing X-Internal-Key")
+                return JSONResponse(
+                    status_code=401,
+                    content=APIResponse.fail(
+                        message="Unauthorized internal request. Valid X-Internal-Key header required.",
+                        code="UNAUTHORIZED_INTERNAL_CALL",
+                    ).model_dump(),
+                )
+
         user_id = request.headers.get("x-user-id")
         if not user_id:
             logger.warning(f"Unauthenticated AI request blocked on {path} — missing X-User-ID")
             return JSONResponse(
                 status_code=401,
                 content=APIResponse.fail(
-                    message="Missing authentication identity. X-User-ID header required from API Gateway.",
+                    message="Missing authentication identity. X-User-ID header required from API Gateway or internal service.",
                     code="UNAUTHORIZED",
                 ).model_dump(),
             )

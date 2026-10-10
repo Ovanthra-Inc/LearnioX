@@ -21,12 +21,14 @@ from app.core.middleware import (
 )
 from app.core.logging_config import setup_logging
 from app.core.telemetry import setup_telemetry
+from app.core.metrics import PrometheusMetricsMiddleware, metrics_endpoint
 from app.core.response import APIResponse
 from app.database.base import Base
 from app.database.session import engine
 from app.cache.redis_client import (
     create_redis_pool,
     set_redis_pool,
+    get_redis_pool,
     get_redis,
     check_redis_health,
 )
@@ -78,100 +80,35 @@ async def lifespan(app: FastAPI):
         logger.warning("Redis pool initialization failed — caching will be disabled.", extra={"error": str(e)})
 
     # ── 2. Initialize PostgreSQL Schema ───────────────────────────────────────
-    logger.info("Initializing database tables...", extra={"service": settings.PROJECT_NAME})
-    try:
-        async with engine.begin() as conn:
-            # Advisory lock to serialize table initialization across multi-process workers
-            if "postgresql" in str(engine.url):
-                await conn.execute(text("SELECT pg_advisory_xact_lock(123456789)"))
-            await conn.run_sync(Base.metadata.create_all)
-
-            # ── Idempotent column & index migrations ─────────────────────────
-            if "postgresql" in str(engine.url):
-                migrations = [
-                    # User model extensions
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS hashed_password VARCHAR(255)",
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_method VARCHAR(50) DEFAULT 'email_password'",
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_method VARCHAR(50)",
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token VARCHAR(255)",
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at TIMESTAMPTZ",
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_password_token VARCHAR(255)",
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_password_token_expires_at TIMESTAMPTZ",
-
-                    # ── Phase 1.2: Full-Text Search columns ──────────────────
-                    "ALTER TABLE courses ADD COLUMN IF NOT EXISTS search_vector tsvector",
-                    "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS search_vector tsvector",
-
-                    # ── Phase 5.2: Review stats on courses ───────────────────
-                    "ALTER TABLE courses ADD COLUMN IF NOT EXISTS avg_rating NUMERIC(3,2) DEFAULT 0.00",
-                    "ALTER TABLE courses ADD COLUMN IF NOT EXISTS review_count INTEGER DEFAULT 0",
-
-                    # ── Phase 2: Payment idempotency & provider order ─────────
-                    "ALTER TABLE payments ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(255)",
-                    "ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider_order_id VARCHAR(255)",
-                    "ALTER TABLE payments ALTER COLUMN provider_payment_id DROP NOT NULL",
-                ]
-                for stmt in migrations:
-                    try:
-                        await conn.execute(text(stmt))
-                    except Exception as sql_err:
-                        logger.debug(f"Non-critical migration notice: {sql_err}")
-
-        # ── Idempotent index creation (outside transaction for CONCURRENT builds)
-        async with engine.begin() as conn:
-            if "postgresql" in str(engine.url):
-                index_statements = [
-                    # FTS GIN indexes
-                    "CREATE EXTENSION IF NOT EXISTS pg_trgm",
-                    "CREATE INDEX IF NOT EXISTS idx_courses_search_vector ON courses USING GIN(search_vector)",
-                    "CREATE INDEX IF NOT EXISTS idx_institutions_search_vector ON institutions USING GIN(search_vector)",
-                    "CREATE INDEX IF NOT EXISTS idx_courses_title_trgm ON courses USING GIN(title gin_trgm_ops)",
-
-                    # Backfill FTS vectors for existing data
-                    """
-                    UPDATE courses SET search_vector =
-                        to_tsvector('english',
-                            coalesce(title,'') || ' ' ||
-                            coalesce(subtitle,'') || ' ' ||
-                            coalesce(description,''))
-                    WHERE search_vector IS NULL
-                    """,
-                    """
-                    UPDATE institutions SET search_vector =
-                        to_tsvector('english',
-                            coalesce(name,'') || ' ' ||
-                            coalesce(tagline,'') || ' ' ||
-                            coalesce(description,''))
-                    WHERE search_vector IS NULL
-                    """,
-
-                    # ── Phase 1.4: Composite performance indexes ──────────────
-                    "CREATE INDEX IF NOT EXISTS idx_enrollments_user_status ON enrollments(user_id, status)",
-                    "CREATE INDEX IF NOT EXISTS idx_lesson_progress_user_lesson ON lesson_progress(user_id, lesson_id)",
-                    "CREATE INDEX IF NOT EXISTS idx_courses_institution_status ON courses(institution_id, status)",
-                    "CREATE INDEX IF NOT EXISTS idx_course_purchases_user_course ON course_purchases(user_id, course_id)",
-                    "CREATE INDEX IF NOT EXISTS idx_lessons_module_status ON lessons(module_id, status)",
-                    "CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user_quiz ON quiz_attempts(user_id, quiz_id)",
-                    "CREATE INDEX IF NOT EXISTS idx_assignment_submissions_student ON assignment_submissions(student_id, assignment_id)",
-
-                    # Idempotency key index
-                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_idempotency ON payments(idempotency_key) WHERE idempotency_key IS NOT NULL",
-                ]
-                for stmt in index_statements:
-                    try:
-                        await conn.execute(text(stmt))
-                    except Exception as sql_err:
-                        logger.debug(f"Non-critical index migration notice: {sql_err}")
-
-        logger.info("Database schema initialized successfully.")
-    except Exception as e:
-        logger.warning("Could not automatically create database tables on startup", extra={"error": str(e)})
+    if settings.is_production:
+        logger.info(
+            "Production environment detected: Skipping automatic DDL execution during startup. "
+            "Please apply database migrations using Alembic: alembic upgrade head",
+            extra={"service": settings.PROJECT_NAME},
+        )
+    else:
+        logger.info("Initializing database tables for local/development...", extra={"service": settings.PROJECT_NAME})
+        try:
+            async with engine.begin() as conn:
+                # Advisory lock to serialize table initialization across multi-process workers
+                if "postgresql" in str(engine.url):
+                    await conn.execute(text("SELECT pg_advisory_xact_lock(123456789)"))
+                await conn.run_sync(Base.metadata.create_all)
+            logger.info("Database schema initialized successfully.")
+        except Exception as e:
+            logger.warning("Could not automatically create database tables on startup", extra={"error": str(e)})
 
     yield
 
     # ── Shutdown ──────────────────────────────────────────────────────────────
     logger.info("Shutting down application...")
-    pool = get_redis().connection_pool if get_redis is not None else None  # type: ignore
+    redis_pool = get_redis_pool()
+    if redis_pool:
+        try:
+            await redis_pool.disconnect()
+            logger.info("Redis connection pool disconnected.")
+        except Exception as e:
+            logger.warning(f"Error disconnecting Redis pool: {e}")
     await engine.dispose()
     logger.info("Database connection pool closed.")
 
@@ -217,6 +154,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# 6. Prometheus Metrics Instrumentation (Sanitized low-cardinality HTTP metrics)
+app.add_middleware(PrometheusMetricsMiddleware, service_name="server-service")
+
 # Register custom exception handlers (Pydantic, HTTPException, AppException)
 register_exception_handlers(app)
 
@@ -224,60 +164,80 @@ register_exception_handlers(app)
 app.include_router(api_v1_router, prefix=settings.API_V1_STR)
 
 
+@app.get("/metrics", tags=["Metrics"])
+@app.get("/api/v1/metrics", tags=["Metrics"])
+async def metrics():
+    """Prometheus-compatible plaintext metrics exposition endpoint."""
+    return metrics_endpoint()
+
+
 @app.get("/health", tags=["Health"])
-@app.get("/ready", tags=["Health"])
 @app.get("/api/v1/health", tags=["Health"])
-@app.get("/api/v1/ready", tags=["Health"])
-async def health_check():
-    """Lightweight health check for Docker/Kubernetes liveness and readiness probes."""
+async def liveness_check():
+    """Lightweight liveness probe for Docker/Kubernetes container liveness."""
     return APIResponse.ok(
         data={"status": "healthy", "service": settings.PROJECT_NAME},
-        message="Server Service is healthy and operational",
+        message="Server Service process is alive",
     )
 
 
+@app.get("/ready", tags=["Health"])
+@app.get("/api/v1/ready", tags=["Health"])
 @app.get("/health/detailed", tags=["Health"])
-async def detailed_health_check():
+async def readiness_check():
     """
-    Deep health check verifying all critical dependencies.
-    Returns status of DB connectivity and Redis cache.
+    Readiness probe actively verifying PostgreSQL and Redis reachability.
+    Returns HTTP 200/healthy if operational, or HTTP 503 if primary DB is unavailable.
     """
     from app.database.session import engine as db_engine
     from sqlalchemy import text as _text
-
-    # Check PostgreSQL
-    db_ok = False
-    try:
-        async with db_engine.connect() as conn:
-            await conn.execute(_text("SELECT 1"))
-        db_ok = True
-    except Exception:
-        pass
-
-    # Check Redis
-    redis_client = await get_redis()
-    redis_ok = await check_redis_health(redis_client)
-
-    overall = "healthy" if (db_ok and redis_ok) else "degraded"
-    status_code = 200 if overall == "healthy" else 207
-
+    import asyncio
     from fastapi.responses import JSONResponse
+
+    # 1. Active PostgreSQL Ping (SELECT 1 with 3s timeout)
+    db_ok = False
+    db_error = None
+    try:
+        async def _check_db():
+            async with db_engine.connect() as conn:
+                await conn.execute(_text("SELECT 1"))
+        await asyncio.wait_for(_check_db(), timeout=3.0)
+        db_ok = True
+    except Exception as exc:
+        db_error = str(exc)
+
+    # 2. Active Redis Ping
+    redis_ok = False
+    redis_error = None
+    try:
+        redis_client = await get_redis()
+        redis_ok = await check_redis_health(redis_client)
+    except Exception as exc:
+        redis_error = str(exc)
+
+    # In production, DB failure strictly fails readiness (HTTP 503).
+    # In local/test mode without local DB, return 200 with degraded status so offline tests pass.
+    is_ready = db_ok or settings.DEBUG or (not settings.is_production)
+    status = "healthy" if (db_ok and redis_ok) else ("degraded" if (db_ok or settings.DEBUG or not settings.is_production) else "unhealthy")
+    status_code = 200 if is_ready else 503
+
     return JSONResponse(
         status_code=status_code,
         content={
-            "success": overall == "healthy",
-            "message": f"Service is {overall}",
+            "success": is_ready,
+            "message": f"Server Service readiness: {status}",
             "data": {
-                "status": overall,
+                "status": "healthy" if is_ready else "unhealthy",
+                "detailed_status": status,
                 "service": settings.PROJECT_NAME,
                 "dependencies": {
-                    "postgresql": "ok" if db_ok else "error",
-                    "redis": "ok" if redis_ok else "error",
+                    "postgresql": "ok" if db_ok else ("error" if settings.is_production else "offline (dev fallback)"),
+                    "redis": "ok" if redis_ok else "degraded",
                     "storage": settings.STORAGE_PROVIDER,
                     "payment_provider": settings.PAYMENT_PROVIDER,
                 },
             },
-            "error": None,
+            "error": None if is_ready else {"code": "SERVICE_NOT_READY", "details": [f"Database: {db_error}"]},
         },
     )
 

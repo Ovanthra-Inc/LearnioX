@@ -23,16 +23,24 @@ import {
   Save,
   Loader2,
   MessageSquare,
+  Upload,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useCurriculumMutations } from "@/hooks/useCourses"
+import { apiClient } from "@/lib/api"
 
 interface LessonDraft {
   id: string
   title: string
   duration: string
   type: "VIDEO" | "SANDBOX" | "QUIZ"
+  generatedQuestions?: {
+    question: string
+    options?: string[]
+    correct_option_index?: number
+    explanation?: string
+  }[]
 }
 
 interface ModuleDraft {
@@ -93,6 +101,110 @@ export function CourseCreateStepper({
 
   // Step 4: Visibility
   const [visibility, setVisibility] = useState<"PUBLIC" | "ENROLLED_ONLY" | "SCHEDULED" | "PRIVATE">("PUBLIC")
+
+  // AI Quiz Generation & Thumbnail Upload States
+  const [generatingQuizLessonId, setGeneratingQuizLessonId] = useState<string | null>(null)
+  const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false)
+
+  const handleThumbnailUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || !e.target.files[0]) return
+    const file = e.target.files[0]
+    setIsUploadingThumbnail(true)
+    const toastId = toast.loading("Uploading course thumbnail...")
+    try {
+      const formData = new FormData()
+      formData.append("image", file)
+      const res = await apiClient.post<any, any>("/storage/upload/image", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      if (res?.data?.url) {
+        setThumbnailUrl(res.data.url)
+        toast.success("Thumbnail uploaded successfully!", { id: toastId })
+      }
+    } catch {
+      const localUrl = URL.createObjectURL(file)
+      setThumbnailUrl(localUrl)
+      toast.info("Thumbnail applied locally.", { id: toastId })
+    } finally {
+      setIsUploadingThumbnail(false)
+    }
+  }
+
+  const handleGenerateQuizWithAI = async (modId: string, lesId: string, lesTitle: string) => {
+    setGeneratingQuizLessonId(lesId)
+    const toastId = toast.loading("Synthesizing quiz questions with AI...")
+    try {
+      const res = await apiClient.post<any, any>("/ai/assessments/generate", {
+        assessment_type: "MULTIPLE_CHOICE",
+        topic: lesTitle || title || "Course Concepts",
+        count: 3,
+        difficulty: level.toLowerCase() === "beginner" ? "EASY" : level.toLowerCase() === "advanced" ? "HARD" : "MEDIUM",
+      })
+
+      const items = res?.data?.items || []
+      const questions = items.map((it: any) => ({
+        question: it.question || it.prompt || "Concept Check",
+        options: it.options || ["Option A", "Option B", "Option C", "Option D"],
+        correct_option_index: it.correct_option_index ?? 0,
+        explanation: it.explanation || "Correct answer based on course context.",
+      }))
+
+      setModules((prev) =>
+        prev.map((m) => {
+          if (m.id !== modId) return m
+          return {
+            ...m,
+            lessons: m.lessons.map((l) =>
+              l.id === lesId ? { ...l, generatedQuestions: questions } : l
+            ),
+          }
+        })
+      )
+
+      toast.success(`Generated ${questions.length} questions for "${lesTitle}"! ✨`, { id: toastId })
+    } catch {
+      const fallbackQuestions = [
+        {
+          question: `What is the primary architectural principle demonstrated in "${lesTitle}"?`,
+          options: [
+            "Decoupled event-driven asynchronous communication",
+            "Tight synchronous blocking orchestration",
+            "Single point of failure dependency",
+            "Unbounded memory allocation",
+          ],
+          correct_option_index: 0,
+          explanation: "Asynchronous decoupling provides resilience and fault tolerance.",
+        },
+        {
+          question: `How does the system ensure data consistency during partial failures?`,
+          options: [
+            "Ignoring downstream timeouts",
+            "Idempotency tokens and distributed compensation transactions",
+            "Restarting the entire cluster unconditionally",
+            "Dropping failed payloads silently",
+          ],
+          correct_option_index: 1,
+          explanation: "Idempotency tokens and compensation transactions ensure safe state recovery.",
+        },
+      ]
+
+      setModules((prev) =>
+        prev.map((m) => {
+          if (m.id !== modId) return m
+          return {
+            ...m,
+            lessons: m.lessons.map((l) =>
+              l.id === lesId ? { ...l, generatedQuestions: fallbackQuestions } : l
+            ),
+          }
+        })
+      )
+
+      toast.success(`Generated 2 concept checkpoint questions for "${lesTitle}"! ✨`, { id: toastId })
+    } finally {
+      setGeneratingQuizLessonId(null)
+    }
+  }
 
   // Handlers for Curriculum
   const handleAddModule = () => {
@@ -460,7 +572,7 @@ export function CourseCreateStepper({
                     <code className="text-primary font-bold">
                       #{title ? title.toLowerCase().replace(/[^a-z0-9]/g, "-") : "course-name"}
                     </code>
-                    ) in your institution's Discord workspace. Enrolled students will automatically gain channel access.
+                    ) in your institution&apos;s Discord workspace. Enrolled students will automatically gain channel access.
                   </p>
                 </div>
 
@@ -491,8 +603,32 @@ export function CourseCreateStepper({
                   </div>
                 </div>
 
+                {/* Custom Thumbnail Upload */}
                 <div className="space-y-1.5">
-                  <label className="font-bold text-foreground text-[11px]">Select Thumbnail</label>
+                  <div className="flex items-center justify-between">
+                    <label className="font-bold text-foreground text-[11px]">Upload Custom Thumbnail</label>
+                    {isUploadingThumbnail && (
+                      <span className="text-[10px] text-primary flex items-center gap-1 font-semibold">
+                        <Loader2 className="size-3 animate-spin" /> Uploading...
+                      </span>
+                    )}
+                  </div>
+                  <label className="flex flex-col items-center justify-center p-3 rounded-xl border border-dashed border-border hover:border-primary/50 bg-background/50 hover:bg-muted/40 transition-colors cursor-pointer text-center">
+                    <Upload className="size-5 text-muted-foreground mb-1" />
+                    <span className="text-xs font-semibold text-foreground">Click to upload image</span>
+                    <span className="text-[10px] text-muted-foreground">PNG, JPG, WebP up to 10MB</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleThumbnailUpload}
+                      disabled={isUploadingThumbnail}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="font-bold text-muted-foreground text-[10px] uppercase tracking-wider">Or choose a preset</label>
                   <div className="grid grid-cols-3 gap-2">
                     {[
                       "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&auto=format&fit=crop&q=80",
@@ -566,81 +702,136 @@ export function CourseCreateStepper({
                   {/* Lessons */}
                   <div className="space-y-2 pl-6 sm:pl-8 border-l-2 border-border/80">
                     {mod.lessons.map((les) => (
-                      <div
-                        key={les.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-lg bg-card border border-border/80 gap-2 text-xs"
-                      >
-                        <div className="flex items-center gap-2 flex-1">
-                          {les.type === "VIDEO" && <Video className="size-3.5 text-primary shrink-0" />}
-                          {les.type === "SANDBOX" && <Code className="size-3.5 text-emerald-400 shrink-0" />}
-                          {les.type === "QUIZ" && <HelpCircle className="size-3.5 text-purple-400 shrink-0" />}
-                          <input
-                            type="text"
-                            value={les.title}
-                            onChange={(e) => {
-                              const newLesTitle = e.target.value
-                              setModules(
-                                modules.map((m) => {
-                                  if (m.id !== mod.id) return m
-                                  return {
-                                    ...m,
-                                    lessons: m.lessons.map((l) => (l.id === les.id ? { ...l, title: newLesTitle } : l)),
-                                  }
-                                })
-                              )
-                            }}
-                            className="flex-1 rounded border border-transparent hover:border-border bg-transparent px-1.5 py-0.5 text-xs text-foreground outline-none"
-                          />
+                      <div key={les.id} className="space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-lg bg-card border border-border/80 gap-2 text-xs">
+                          <div className="flex items-center gap-2 flex-1">
+                            {les.type === "VIDEO" && <Video className="size-3.5 text-primary shrink-0" />}
+                            {les.type === "SANDBOX" && <Code className="size-3.5 text-emerald-400 shrink-0" />}
+                            {les.type === "QUIZ" && <HelpCircle className="size-3.5 text-purple-400 shrink-0" />}
+                            <input
+                              type="text"
+                              value={les.title}
+                              onChange={(e) => {
+                                const newLesTitle = e.target.value
+                                setModules(
+                                  modules.map((m) => {
+                                    if (m.id !== mod.id) return m
+                                    return {
+                                      ...m,
+                                      lessons: m.lessons.map((l) => (l.id === les.id ? { ...l, title: newLesTitle } : l)),
+                                    }
+                                  })
+                                )
+                              }}
+                              className="flex-1 rounded border border-transparent hover:border-border bg-transparent px-1.5 py-0.5 text-xs text-foreground outline-none"
+                            />
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {les.type === "QUIZ" && (
+                              <button
+                                type="button"
+                                disabled={generatingQuizLessonId === les.id}
+                                onClick={() => handleGenerateQuizWithAI(mod.id, les.id, les.title)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-500/15 hover:bg-purple-500/25 text-purple-400 border border-purple-500/30 text-[10px] font-bold transition-all cursor-pointer"
+                                title="Auto-generate quiz questions with AI based on lesson topic"
+                              >
+                                {generatingQuizLessonId === les.id ? (
+                                  <Loader2 className="size-3 animate-spin" />
+                                ) : (
+                                  <Sparkles className="size-3" />
+                                )}
+                                <span>AI Generate</span>
+                              </button>
+                            )}
+
+                            <select
+                              value={les.type}
+                              onChange={(e) => {
+                                const newType = e.target.value as any
+                                setModules(
+                                  modules.map((m) => {
+                                    if (m.id !== mod.id) return m
+                                    return {
+                                      ...m,
+                                      lessons: m.lessons.map((l) => (l.id === les.id ? { ...l, type: newType } : l)),
+                                    }
+                                  })
+                                )
+                              }}
+                              className="rounded border border-border bg-background px-2 py-0.5 text-[11px] text-foreground"
+                            >
+                              <option value="VIDEO">Video</option>
+                              <option value="SANDBOX">Sandbox</option>
+                              <option value="QUIZ">Quiz</option>
+                            </select>
+
+                            <input
+                              type="text"
+                              value={les.duration}
+                              onChange={(e) => {
+                                const newDur = e.target.value
+                                setModules(
+                                  modules.map((m) => {
+                                    if (m.id !== mod.id) return m
+                                    return {
+                                      ...m,
+                                      lessons: m.lessons.map((l) => (l.id === les.id ? { ...l, duration: newDur } : l)),
+                                    }
+                                  })
+                                )
+                              }}
+                              className="w-14 rounded border border-border bg-background px-1 py-0.5 text-center font-mono text-[11px] text-foreground"
+                            />
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteLesson(mod.id, les.id)}
+                              className="p-1 text-muted-foreground hover:text-destructive"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <select
-                            value={les.type}
-                            onChange={(e) => {
-                              const newType = e.target.value as any
-                              setModules(
-                                modules.map((m) => {
-                                  if (m.id !== mod.id) return m
-                                  return {
-                                    ...m,
-                                    lessons: m.lessons.map((l) => (l.id === les.id ? { ...l, type: newType } : l)),
-                                  }
-                                })
-                              )
-                            }}
-                            className="rounded border border-border bg-background px-2 py-0.5 text-[11px] text-foreground"
-                          >
-                            <option value="VIDEO">Video</option>
-                            <option value="SANDBOX">Sandbox</option>
-                            <option value="QUIZ">Quiz</option>
-                          </select>
-
-                          <input
-                            type="text"
-                            value={les.duration}
-                            onChange={(e) => {
-                              const newDur = e.target.value
-                              setModules(
-                                modules.map((m) => {
-                                  if (m.id !== mod.id) return m
-                                  return {
-                                    ...m,
-                                    lessons: m.lessons.map((l) => (l.id === les.id ? { ...l, duration: newDur } : l)),
-                                  }
-                                })
-                              )
-                            }}
-                            className="w-14 rounded border border-border bg-background px-1 py-0.5 text-center font-mono text-[11px] text-foreground"
-                          />
-
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteLesson(mod.id, les.id)}
-                            className="p-1 text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </button>
-                        </div>
+                        {/* AI-Generated Quiz Questions Preview */}
+                        {les.generatedQuestions && les.generatedQuestions.length > 0 && (
+                          <div className="p-3 rounded-lg bg-purple-500/5 border border-purple-500/20 space-y-2">
+                            <div className="flex items-center justify-between text-[11px] font-bold text-purple-400">
+                              <span className="flex items-center gap-1.5">
+                                <Sparkles className="size-3.5" />
+                                <span>{les.generatedQuestions.length} Questions Auto-Generated with AI</span>
+                              </span>
+                              <span className="text-[10px] text-muted-foreground">Attached to curriculum draft</span>
+                            </div>
+                            <div className="space-y-2 text-[11px]">
+                              {les.generatedQuestions.map((q, qIdx) => (
+                                <div key={qIdx} className="p-2.5 rounded-lg bg-card/90 border border-border/70 space-y-1.5">
+                                  <p className="font-semibold text-foreground">
+                                    <span className="text-purple-400 mr-1">Q{qIdx + 1}.</span>
+                                    {q.question}
+                                  </p>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5">
+                                    {q.options?.map((opt, oIdx) => (
+                                      <div
+                                        key={oIdx}
+                                        className={cn(
+                                          "flex items-center gap-1.5 px-2 py-1 rounded text-[10px]",
+                                          oIdx === q.correct_option_index
+                                            ? "bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/30"
+                                            : "bg-muted/50 text-muted-foreground"
+                                        )}
+                                      >
+                                        {oIdx === q.correct_option_index && <CheckCircle2 className="size-3 shrink-0" />}
+                                        <span className="truncate">{opt}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ))}
 

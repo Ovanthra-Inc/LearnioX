@@ -3,6 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import {
+  Award,
   BookOpen,
   Building2,
   Compass,
@@ -16,6 +17,7 @@ import {
   Search,
   Settings,
   Sparkles,
+  Shield,
 } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
 
@@ -48,6 +50,11 @@ const sidebarData = {
       icon: Compass,
     },
     {
+      title: "My Learning",
+      url: "/dashboard/my-learning",
+      icon: BookOpen,
+    },
+    {
       title: "Registered",
       url: "/registered",
       icon: GraduationCap,
@@ -61,6 +68,11 @@ const sidebarData = {
       title: "Institutions",
       url: "/institution",
       icon: Building2,
+    },
+    {
+      title: "Admin",
+      url: "/admin",
+      icon: Shield,
     },
   ],
   navSecondary: [
@@ -193,9 +205,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         icon: Compass,
       },
       {
-        title: "Registered",
-        url: "/registered",
-        icon: GraduationCap,
+        title: "My Learning",
+        url: "/dashboard/my-learning",
+        icon: Award,
       },
       {
         title: "Community",

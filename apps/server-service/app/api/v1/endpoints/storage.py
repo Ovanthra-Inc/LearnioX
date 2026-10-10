@@ -208,6 +208,33 @@ async def preview_file(
     return await service.preview_file(file_id=id, user_id=user_id)
 
 
+@router.get(
+    "/files/{id}/hls",
+    summary="Adaptive HLS Master Playlist Stream (CRIT-01)",
+)
+async def stream_hls_master(
+    id: UUID,
+    current_user: Optional[User] = Depends(get_optional_user),
+    service: StorageService = Depends(get_storage_service),
+):
+    user_id = current_user.id if current_user else None
+    return await service.get_hls_stream(file_id=id, segment=None, user_id=user_id)
+
+
+@router.get(
+    "/files/{id}/hls/{segment}",
+    summary="Adaptive HLS Segment or Sub-Playlist Stream (CRIT-01)",
+)
+async def stream_hls_segment(
+    id: UUID,
+    segment: str,
+    current_user: Optional[User] = Depends(get_optional_user),
+    service: StorageService = Depends(get_storage_service),
+):
+    user_id = current_user.id if current_user else None
+    return await service.get_hls_stream(file_id=id, segment=segment, user_id=user_id)
+
+
 @router.patch(
     "/files/{id}",
     summary="Update File Metadata",

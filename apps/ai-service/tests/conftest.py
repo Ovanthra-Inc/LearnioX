@@ -9,6 +9,7 @@ def auth_headers():
     return {
         "x-user-id": "test-ai-user-123",
         "x-user-email": "ai-tester@learniox.com",
+        "x-internal-key": "learniox_internal_diagnostic_key_2026",
     }
 
 

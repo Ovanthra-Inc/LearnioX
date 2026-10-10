@@ -29,4 +29,24 @@ export const API_ENDPOINTS = {
     BY_SLUG: (slug: string) => `/institutions/slug/${slug}`,
     MEMBERS: (id: string) => `/institutions/${id}/members`,
   },
+  COMMUNITY: {
+    CHANNELS: '/community/channels',
+    CHANNEL_DETAIL: (id: string) => `/community/channels/${id}`,
+    MESSAGES: (id: string) => `/community/channels/${id}/messages`,
+    MESSAGE_REACTIONS: (id: string) => `/community/messages/${id}/reactions`,
+    MESSAGE_PIN: (id: string) => `/community/messages/${id}/pin`,
+    JOIN: (id: string) => `/community/channels/${id}/join`,
+    LEAVE: (id: string) => `/community/channels/${id}/leave`,
+    MUTE: (id: string) => `/community/channels/${id}/mute`,
+    FACULTY: (id: string) => `/community/channels/${id}/faculty`,
+  },
+  SETUP_AGENT: {
+    PLAN: '/ai/setup-agent/plan',
+    EXECUTE: '/ai/setup-agent/execute',
+    GENERATE_AND_EXECUTE: '/ai/setup-agent/generate-and-execute',
+  },
+  TOOLS: {
+    REGISTRY: '/tools',
+  },
 } as const;
+

@@ -47,6 +47,31 @@ services:
     networks:
       - learniox-network
 
+  # 2.1 PgBouncer Connection Multiplexer (OPS-02)
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: learniox-pgbouncer
+    restart: always
+    environment:
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-learniox}
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 1000
+      DEFAULT_POOL_SIZE: 25
+      MIN_POOL_SIZE: 5
+      RESERVE_POOL_SIZE: 5
+      AUTH_TYPE: plain
+    ports:
+      - "6432:6432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - learniox-network
+
   # 3. Main Backend — FastAPI Server Service
   server-service:
     build:
@@ -60,6 +85,33 @@ services:
       - GUNICORN_WORKERS=4
     ports:
       - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./apps/server-service:/app
+      - uploads_data:/app/uploads
+      - app_logs:/var/log/learniox
+    networks:
+      - learniox-network
+
+  # 3.1 Background Distributed Task Worker (OPS-01)
+  task-worker:
+    build:
+      context: ./apps/server-service
+      dockerfile: Dockerfile
+    container_name: learniox-task-worker
+    restart: always
+    command: python -m app.worker
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import redis; r = redis.from_url(\"redis://redis:6379/0\"); r.ping()' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    env_file:
+      - .env
     depends_on:
       postgres:
         condition: service_healthy

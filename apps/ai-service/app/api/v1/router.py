@@ -5,6 +5,7 @@ from app.modules.transcription import transcription_router, legacy_test_router
 from app.modules.tutor import tutor_router
 from app.modules.curriculum import curriculum_router
 from app.modules.video_intelligence import video_intelligence_router
+from app.modules.setup_agent import setup_agent_router
 
 api_v1_router = APIRouter(prefix="/api/v1/ai")
 
@@ -26,5 +27,9 @@ api_v1_router.include_router(curriculum_router)
 # 6. Video Intelligence, Chapters & Summaries
 api_v1_router.include_router(video_intelligence_router)
 
-# 7. Backward compatibility alias for legacy tests
+# 7. Institution AI Setup Agent (Autonomous Academy Architect)
+api_v1_router.include_router(setup_agent_router)
+
+# 8. Backward compatibility alias for legacy tests
 api_v1_router.include_router(legacy_test_router)
+

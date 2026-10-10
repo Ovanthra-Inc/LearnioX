@@ -132,3 +132,78 @@ async def test_process_webhook_invalid_signature_raises_forbidden(payment_servic
 
             with pytest.raises(ForbiddenException):
                 await payment_service.process_webhook("razorpay", payload_bytes, "bad_signature")
+
+
+@pytest.mark.asyncio
+async def test_distributed_lock_token_ownership_release():
+    """Verify that only the holder of the matching lock token can release the lock via atomic Lua."""
+    from app.cache.redis_client import acquire_lock, release_lock
+
+    mock_redis = AsyncMock()
+    # Mock redis.set NX EX
+    # First acquire succeeds
+    mock_redis.set = AsyncMock(return_value=True)
+    res_a = await acquire_lock(mock_redis, "order_123", ttl=15)
+    assert bool(res_a) is True
+    token_a = res_a.token
+    assert len(token_a) > 0
+
+    # Mock eval to simulate Lua script behavior: return 1 only if token matches
+    async def mock_eval(script, numkeys, key, token):
+        if token == token_a:
+            return 1
+        return 0
+
+    mock_redis.eval = AsyncMock(side_effect=mock_eval)
+
+    # Alien client tries to release lock with wrong token -> fails
+    released_alien = await release_lock(mock_redis, "order_123", token="alien_token_999")
+    assert released_alien is False
+
+    # Legitimate owner releases lock with matching token -> succeeds
+    released_owner = await release_lock(mock_redis, "order_123", token=token_a)
+    assert released_owner is True
+
+
+@pytest.mark.asyncio
+async def test_process_webhook_concurrent_duplicate_locked(payment_service):
+    """Verify that concurrent duplicate webhooks return in_progress without double reconciliation."""
+    from app.cache.redis_client import LockResult
+
+    user_id = uuid.uuid4()
+    course_id = uuid.uuid4()
+    payment_id = uuid.uuid4()
+
+    fake_payment = MagicMock()
+    fake_payment.id = payment_id
+    fake_payment.status = PaymentStatus.PENDING
+    fake_payment.metadata_json = json.dumps({"user_id": str(user_id), "course_id": str(course_id)})
+
+    payment_service.repo.get_payment_by_provider_order_id = AsyncMock(return_value=fake_payment)
+    payment_service.course_repo.get_course_by_id = AsyncMock(return_value=None)
+    payment_service.redis = AsyncMock()
+
+    payload_dict = {
+        "event": "order.paid",
+        "payload": {"payment": {"entity": {"id": "pay_dup_123", "order_id": "order_dup_123"}}},
+    }
+    payload_bytes = json.dumps(payload_dict).encode("utf-8")
+
+    with patch("app.services.payment_service.settings.RAZORPAY_WEBHOOK_SECRET", "test_secret"), \
+         patch("app.services.payment_service.get_payment_provider") as mock_get_prov, \
+         patch("app.services.payment_service.acquire_lock", new_callable=AsyncMock) as mock_lock:
+
+        mock_prov = MagicMock()
+        mock_prov.verify_signature = AsyncMock(return_value=True)
+        mock_get_prov.return_value = mock_prov
+
+        # Simulate lock collision: another worker is currently reconciling
+        mock_lock.return_value = LockResult(False, "")
+
+        res = await payment_service.process_webhook("razorpay", payload_bytes, "valid_sig")
+        assert res["status"] == "in_progress"
+        assert res["received"] is True
+
+        # Database confirmation must NOT be called concurrently
+        payment_service.repo.confirm_payment.assert_not_called()
+        payment_service.repo.create_course_purchase.assert_not_called()

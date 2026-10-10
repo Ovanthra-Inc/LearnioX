@@ -172,3 +172,79 @@ async def test_attendance_reconciliation_computation():
     assert records[0].attendance_percentage >= 75.0
     assert records[1].status == AttendanceStatus.LATE
     assert records[2].status == AttendanceStatus.ABSENT
+
+
+@pytest.mark.asyncio
+async def test_redis_room_subscriber_recovery():
+    """Test that _redis_room_subscriber survives a Redis disconnection and reconnects with backoff."""
+    mgr = ClassroomConnectionManager()
+    session_id = "recovery-session"
+    conn_id = "conn-rec"
+    mock_ws = AsyncMock()
+    user_info = {"user_id": str(uuid.uuid4()), "display_name": "Charlie"}
+
+    mgr.active_rooms[session_id] = {conn_id: (mock_ws, user_info)}
+
+    # Mock Redis client: failure on first subscribe, success on second
+    mock_redis = MagicMock()
+    mock_pubsub_fail = AsyncMock()
+    mock_pubsub_fail.subscribe = AsyncMock(side_effect=ConnectionError("Redis connection lost"))
+    mock_pubsub_fail.unsubscribe = AsyncMock()
+    mock_pubsub_fail.aclose = AsyncMock()
+
+    mock_pubsub_ok = AsyncMock()
+    mock_pubsub_ok.subscribe = AsyncMock()
+    mock_pubsub_ok.unsubscribe = AsyncMock()
+    mock_pubsub_ok.aclose = AsyncMock()
+
+    async def sample_messages():
+        yield {"type": "message", "data": json.dumps({"type": "TEST_RECONNECT", "status": "ok"})}
+        # Remove room to exit loop
+        mgr.active_rooms.pop(session_id, None)
+
+    mock_pubsub_ok.listen = sample_messages
+
+    call_count = 0
+    def mock_pubsub_factory():
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return mock_pubsub_fail
+        return mock_pubsub_ok
+
+    mock_redis.pubsub = mock_pubsub_factory
+    mock_redis.aclose = AsyncMock()
+    mgr.get_redis = MagicMock(return_value=mock_redis)
+
+    ready_event = asyncio.Event()
+    with patch("asyncio.sleep", new_callable=AsyncMock):
+        await mgr._redis_room_subscriber(session_id, ready_event)
+
+    assert call_count >= 2
+    mock_ws.send_text.assert_called()
+    sent_data = json.loads(mock_ws.send_text.call_args[0][0])
+    assert sent_data["type"] == "TEST_RECONNECT"
+
+
+@pytest.mark.asyncio
+async def test_connection_manager_shutdown_clean():
+    """Test that connection manager shutdown cleanly cancels and awaits all pubsub tasks."""
+    mgr = ClassroomConnectionManager()
+
+    async def dummy_worker():
+        try:
+            while True:
+                await asyncio.sleep(0.1)
+        except asyncio.CancelledError:
+            pass
+
+    task1 = asyncio.create_task(dummy_worker())
+    task2 = asyncio.create_task(dummy_worker())
+    mgr.pubsub_tasks["room-1"] = task1
+    mgr.pubsub_tasks["room-2"] = task2
+
+    await mgr.shutdown()
+
+    assert task1.cancelled() or task1.done()
+    assert task2.cancelled() or task2.done()
+    assert len(mgr.pubsub_tasks) == 0

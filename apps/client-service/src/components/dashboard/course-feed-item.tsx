@@ -12,7 +12,9 @@ import {
   GraduationCap,
   CheckCircle2,
   MessagesSquare,
+  Bookmark,
 } from "lucide-react"
+import { toast } from "sonner"
 import { Course } from "@/hooks/useCourses"
 import { cn } from "@/lib/utils"
 
@@ -22,6 +24,37 @@ interface CourseFeedItemProps {
 }
 
 export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
+  const [isBookmarked, setIsBookmarked] = React.useState<boolean>(false)
+
+  React.useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("learniox_bookmarked_courses") || "[]")
+      setIsBookmarked(saved.includes(course.id))
+    } catch {
+      // ignore
+    }
+  }, [course.id])
+
+  const toggleBookmark = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    try {
+      const saved: string[] = JSON.parse(localStorage.getItem("learniox_bookmarked_courses") || "[]")
+      let updated: string[]
+      if (saved.includes(course.id)) {
+        updated = saved.filter((id) => id !== course.id)
+        setIsBookmarked(false)
+        toast.info("Course removed from your wishlist.")
+      } else {
+        updated = [...saved, course.id]
+        setIsBookmarked(true)
+        toast.success("Course saved to your wishlist! 🔖")
+      }
+      localStorage.setItem("learniox_bookmarked_courses", JSON.stringify(updated))
+    } catch {
+      setIsBookmarked(!isBookmarked)
+    }
+  }
   // Generate harmonious distinct gradient/palette for thumbnails based on index/slug
   const thumbnailThemes = [
     {
@@ -108,16 +141,33 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
               </h3>
             </div>
 
-            {/* Top-Right Crown / Diamond Badge */}
-            <div
-              title="Verified Course"
-              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-500 shadow-xs"
-            >
-              {index % 2 === 0 ? (
-                <Crown className="size-3.5 fill-amber-500/40" />
-              ) : (
-                <Sparkles className="size-3.5 fill-amber-500/40" />
-              )}
+            {/* Actions: Bookmark & Verified Badge */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={toggleBookmark}
+                title={isBookmarked ? "Remove from Wishlist" : "Save to Wishlist"}
+                className={cn(
+                  "flex size-7 items-center justify-center rounded-full border transition-all cursor-pointer shadow-xs",
+                  isBookmarked
+                    ? "bg-primary/20 border-primary/40 text-primary"
+                    : "bg-muted/60 border-border/60 text-muted-foreground hover:text-foreground hover:border-primary/40"
+                )}
+              >
+                <Bookmark className={cn("size-3.5", isBookmarked && "fill-primary")} />
+              </button>
+
+              {/* Top-Right Crown / Diamond Badge */}
+              <div
+                title="Verified Course"
+                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-500 shadow-xs"
+              >
+                {index % 2 === 0 ? (
+                  <Crown className="size-3.5 fill-amber-500/40" />
+                ) : (
+                  <Sparkles className="size-3.5 fill-amber-500/40" />
+                )}
+              </div>
             </div>
           </div>
 

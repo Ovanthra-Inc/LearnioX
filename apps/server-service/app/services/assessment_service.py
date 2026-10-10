@@ -417,7 +417,14 @@ class AssessmentService:
         generated_item = None
         try:
             async with httpx.AsyncClient(timeout=45.0) as client:
-                res = await client.post(f"{ai_service_url}/api/v1/ai/assessments/generate", json=req_payload)
+                res = await client.post(
+                    f"{ai_service_url}/api/v1/ai/assessments/generate",
+                    json=req_payload,
+                    headers={
+                        "X-User-ID": str(user_id),
+                        "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                    },
+                )
                 if res.status_code == 200:
                     resp_json = res.json()
                     items = resp_json.get("data", {}).get("items", [])
@@ -651,7 +658,14 @@ class AssessmentService:
 
         try:
             async with httpx.AsyncClient(timeout=45.0) as client:
-                res = await client.post(f"{ai_service_url}/api/v1/ai/assessments/grade", json=payload)
+                res = await client.post(
+                    f"{ai_service_url}/api/v1/ai/assessments/grade",
+                    json=payload,
+                    headers={
+                        "X-User-ID": str(submission.student_id),
+                        "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                    },
+                )
                 if res.status_code == 200:
                     resp_json = res.json()
                     grade_data = resp_json.get("data", {})
@@ -792,31 +806,29 @@ class AssessmentService:
                 # 3. Call AI Service with resilient timeout
                 grade_data = None
                 async with httpx.AsyncClient(timeout=60.0) as client:
-                    res = await client.post(f"{ai_service_url}/api/v1/ai/assessments/grade", json=payload)
+                    res = await client.post(
+                        f"{ai_service_url}/api/v1/ai/assessments/grade",
+                        json=payload,
+                        headers={
+                            "X-User-ID": str(sub.student_id),
+                            "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                        },
+                    )
                     if res.status_code == 200:
                         grade_data = res.json().get("data", {})
                     else:
                         logger.error(f"AI evaluation service failed with HTTP {res.status_code}: {res.text}")
 
                 if not grade_data:
-                    # Deterministic evaluation fallback
-                    score = int(assignment.total_marks * 0.8)
-                    grade_data = {
-                        "assessment_type": type_str,
-                        "score": score,
-                        "total_marks": assignment.total_marks,
-                        "percentage": 80.0,
-                        "passed": True,
-                        "summary_feedback": "Submission evaluated with passing performance.",
-                        "rubric_breakdown": [
-                            {
-                                "criterion_name": "Correctness",
-                                "max_points": assignment.total_marks,
-                                "awarded_points": score,
-                                "criterion_feedback": "Meets core functional criteria.",
-                            }
-                        ],
-                    }
+                    logger.error(f"AI evaluation service failed for task {task_id}. Aborting background grading without fabricating score.")
+                    task.update({
+                        "status": "FAILED",
+                        "progress": 100,
+                        "result": None,
+                        "error": "AI evaluation service failed or was unreachable. Submission was not graded.",
+                    })
+                    await self._save_task_to_redis(task_id, task)
+                    return
 
                 score = grade_data.get("score", 0)
                 feedback_str = json.dumps(grade_data)
@@ -919,7 +931,12 @@ class AssessmentService:
                 try:
                     async with httpx.AsyncClient(timeout=60.0) as client:
                         res = await client.post(
-                            f"{ai_service_url}/api/v1/ai/assessments/generate", json=req_payload
+                            f"{ai_service_url}/api/v1/ai/assessments/generate",
+                            json=req_payload,
+                            headers={
+                                "X-User-ID": str(user_id),
+                                "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                            },
                         )
                         if res.status_code == 200:
                             items = res.json().get("data", {}).get("items", [])

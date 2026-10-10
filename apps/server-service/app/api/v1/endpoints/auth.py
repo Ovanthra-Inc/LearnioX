@@ -1,6 +1,6 @@
 from typing import List, Optional
 from uuid import UUID
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -44,10 +44,12 @@ async def signup_email(
     request: Request,
     response: Response,
     body: SignupRequest,
+    background_tasks: BackgroundTasks,
     service: AuthService = Depends(get_auth_service),
 ):
     """
     Registers a new user account with email + password and triggers rich email verification.
+    Email dispatch is scheduled non-blocking via BackgroundTasks to eliminate SMTP latency.
     """
     ip_address = request.client.host if request.client else None
     user_agent = request.headers.get("User-Agent")
@@ -56,6 +58,7 @@ async def signup_email(
         payload=body,
         ip_address=ip_address,
         user_agent=user_agent,
+        background_tasks=background_tasks,
     )
     set_auth_cookies(
         response=response,
@@ -142,13 +145,14 @@ async def verify_email(
 @limiter.limit("5/minute")
 async def resend_verification(
     request: Request,
+    background_tasks: BackgroundTasks,
     email: str = Query(..., description="Account email address"),
     service: AuthService = Depends(get_auth_service),
 ):
     """
-    Resends a fresh account verification email.
+    Resends a fresh account verification email asynchronously via background tasks.
     """
-    await service.resend_verification_email(email=email)
+    await service.resend_verification_email(email=email, background_tasks=background_tasks)
     return APIResponse.ok(
         data={"sent": True},
         message="If an account exists with this email, a verification link has been sent.",
@@ -166,10 +170,11 @@ async def resend_verification(
 async def forgot_password(
     request: Request,
     body: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
     service: AuthService = Depends(get_auth_service),
 ):
     """
-    Generates a secure password reset token and sends instructions to user email.
+    Generates a secure password reset token and sends instructions to user email via background tasks.
     """
     ip_address = request.client.host if request.client else None
     user_agent = request.headers.get("User-Agent")
@@ -178,6 +183,7 @@ async def forgot_password(
         email=body.email,
         ip_address=ip_address,
         user_agent=user_agent,
+        background_tasks=background_tasks,
     )
     return APIResponse.ok(
         data={"sent": True},
@@ -194,10 +200,11 @@ async def forgot_password(
 async def reset_password(
     request: Request,
     body: ResetPasswordRequest,
+    background_tasks: BackgroundTasks,
     service: AuthService = Depends(get_auth_service),
 ):
     """
-    Resets account password using valid reset token and invalidates active sessions.
+    Resets account password using valid reset token and notifies user via background tasks.
     """
     ip_address = request.client.host if request.client else None
     user_agent = request.headers.get("User-Agent")
@@ -207,6 +214,7 @@ async def reset_password(
         new_password=body.new_password,
         ip_address=ip_address,
         user_agent=user_agent,
+        background_tasks=background_tasks,
     )
     return APIResponse.ok(
         data={"reset": True},

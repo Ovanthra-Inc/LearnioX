@@ -1,9 +1,30 @@
 from fastapi import APIRouter, status
+from fastapi.responses import StreamingResponse
 from app.schemas.response import APIResponse
 from app.modules.tutor.schemas import DoubtQueryRequest, TutorAnswerResponse
 from app.modules.tutor.service import tutor_module_service
 
 router = APIRouter(prefix="/tutor", tags=["AI Tutor & Doubt Resolver"])
+
+
+@router.post(
+    "/ask/stream",
+    summary="Ask In-Classroom AI Tutor with Real-Time SSE Token Streaming",
+)
+async def ask_tutor_stream(request: DoubtQueryRequest):
+    """
+    Evaluates student questions using course lecture context and streams
+    the response tokens in real-time via Server-Sent Events (SSE).
+    """
+    return StreamingResponse(
+        tutor_module_service.stream_doubt(request),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.post(

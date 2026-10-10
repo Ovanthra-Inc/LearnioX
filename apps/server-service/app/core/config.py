@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     SUPERADMIN_EMAILS: List[str] = ["admin@learniox.com"]
+    INTERNAL_API_KEY: str = "learniox_internal_diagnostic_key_2026"
 
     # Webhook HMAC secret — NO default; must come from .env
     WEBHOOK_SECRET: str = ""

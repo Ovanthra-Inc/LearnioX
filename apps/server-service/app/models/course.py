@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -179,4 +180,5 @@ class Course(Base):
         # GAP-11 FIX: course slug must be unique within an institution, not globally.
         # This lets Institution A and Institution B both have a course named "python-basics".
         UniqueConstraint("institution_id", "slug", name="uq_course_slug_per_institution"),
+        Index("idx_courses_institution_status", "institution_id", "status"),
     )

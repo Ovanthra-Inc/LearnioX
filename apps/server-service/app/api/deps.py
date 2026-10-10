@@ -2,6 +2,7 @@ from typing import Callable, Optional
 from uuid import UUID
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_
 
@@ -113,16 +114,27 @@ async def get_current_active_user(
     return current_user
 
 
+async def get_optional_user(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis),
+) -> Optional[User]:
+    """Extracts authenticated user if token present and valid, otherwise returns None gracefully."""
+    token: Optional[str] = credentials.credentials if (credentials and credentials.credentials) else request.cookies.get("access_token")
+    if not token:
+        return None
+    try:
+        return await get_current_user(request, credentials, db, redis)
+    except Exception:
+        return None
+
+
 async def require_platform_admin(
     current_user: User = Depends(get_current_active_user),
 ) -> User:
     """Only platform superusers (LearnioX staff) can manage global categories and tags."""
-    superadmin_emails = getattr(settings, "SUPERADMIN_EMAILS", ["admin@learniox.com"])
-    is_admin = bool(
-        getattr(current_user, "is_superuser", False)
-        or (current_user.email and current_user.email in superadmin_emails)
-    )
-    if not is_admin:
+    if not current_user.is_superuser:
         raise ForbiddenException(
             message="Platform admin access required",
             error_code="PLATFORM_ADMIN_REQUIRED",
@@ -130,32 +142,6 @@ async def require_platform_admin(
     return current_user
 
 
-async def get_optional_user(
-    request: Request,
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
-    db: AsyncSession = Depends(get_db),
-) -> Optional[User]:
-    """
-    Catches authentication/token errors gracefully.
-    Inspects Authorization header first, then HttpOnly access_token cookie.
-    """
-    token: Optional[str] = credentials.credentials if (credentials and credentials.credentials) else request.cookies.get("access_token")
-    if not token:
-        return None
-    try:
-        payload = decode_token(token)
-        if payload.get("type") != "access":
-            return None
-        user_id_str = payload.get("sub")
-        if not user_id_str:
-            return None
-        user_repo = UserRepository(db)
-        return await user_repo.get_by_id(UUID(user_id_str))
-    except (UnauthorizedException, ValueError):
-        # Expected token errors — silently treat as unauthenticated
-        return None
-    # NOTE: DB-level exceptions (sqlalchemy.exc, asyncpg errors) are NOT caught
-    # here intentionally — they will bubble up to the global 500 handler.
 
 
 def require_permission(permission_code: str) -> Callable:
@@ -294,22 +280,6 @@ def require_institution_owner() -> Callable:
     return owner_checker
 
 
-async def require_platform_admin(
-    current_user: User = Depends(get_current_active_user),
-) -> User:
-    """
-    Restricts access to LearnioX platform-level admin operations
-    (e.g. creating/deleting global categories and tags).
-
-    Only users whose is_superuser flag is True (set directly on the DB row)
-    can pass this guard. Regular institution owners cannot.
-    """
-    if not getattr(current_user, "is_superuser", False):
-        raise ForbiddenException(
-            message="Platform administrator access required for this operation.",
-            error_code="PLATFORM_ADMIN_REQUIRED",
-        )
-    return current_user
 
 
 # ─── Service DI Factories ─────────────────────────────────────────────────────
@@ -326,9 +296,12 @@ def get_user_service(db: AsyncSession = Depends(get_db)):
     return UserService(db)
 
 
-def get_course_service(db: AsyncSession = Depends(get_db)):
+def get_course_service(
+    db: AsyncSession = Depends(get_db),
+    redis: Optional[Redis] = Depends(get_redis),
+):
     from app.services.course_service import CourseService
-    return CourseService(db)
+    return CourseService(db, redis=redis)
 
 
 def get_curriculum_service(db: AsyncSession = Depends(get_db)):

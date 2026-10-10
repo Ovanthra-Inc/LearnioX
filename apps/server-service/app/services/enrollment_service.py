@@ -267,28 +267,38 @@ class EnrollmentService:
     ) -> LessonProgressResponse:
         prog = await self.repo.get_or_create_lesson_progress(user_id, lesson_id)
 
+        status_changed_to_completed = (
+            payload.progress_percentage >= 100 and prog.status != LessonProgressStatus.COMPLETED
+        )
+        status_changed_to_in_progress = (
+            prog.status == LessonProgressStatus.NOT_STARTED
+        )
+
         update_dict = {
             "watch_time": max(prog.watch_time, payload.watch_time),
             "last_position": payload.last_position,
             "progress_percentage": max(prog.progress_percentage, payload.progress_percentage),
         }
-        if prog.status == LessonProgressStatus.NOT_STARTED:
+        if status_changed_to_in_progress:
             update_dict["status"] = LessonProgressStatus.IN_PROGRESS
             update_dict["started_at"] = datetime.now(timezone.utc)
 
-        if payload.progress_percentage >= 100 and prog.status != LessonProgressStatus.COMPLETED:
+        if status_changed_to_completed:
             update_dict["status"] = LessonProgressStatus.COMPLETED
             update_dict["completed_at"] = datetime.now(timezone.utc)
 
         updated_prog = await self.repo.update_lesson_progress(prog, update_dict)
 
-        lesson = await self.curriculum_repo.get_lesson_by_id(lesson_id)
-        if lesson:
-            module = await self.curriculum_repo.get_module_by_id(lesson.module_id)
-            if module:
-                await self.repo.recalculate_course_progress(
-                    user_id, module.course_id, last_lesson_id=lesson_id
-                )
+        # PERF-02 FIX: Only recalculate full course progress on milestone transitions (started or completed),
+        # not on every 5-second playback heartbeat tick.
+        if status_changed_to_completed or status_changed_to_in_progress:
+            lesson = await self.curriculum_repo.get_lesson_by_id(lesson_id)
+            if lesson:
+                module = await self.curriculum_repo.get_module_by_id(lesson.module_id)
+                if module:
+                    await self.repo.recalculate_course_progress(
+                        user_id, module.course_id, last_lesson_id=lesson_id
+                    )
 
         return LessonProgressResponse(
             lesson_id=updated_prog.lesson_id,

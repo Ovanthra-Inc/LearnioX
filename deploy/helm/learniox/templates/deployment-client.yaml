@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "learniox.fullname" . }}-client
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+    app.kubernetes.io/component: client-service
+spec:
+  replicas: {{ .Values.clientService.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "learniox.name" . }}-client
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "learniox.name" . }}-client
+        app.kubernetes.io/component: client-service
+    spec:
+      containers:
+        - name: client-service
+          image: "{{ .Values.clientService.image.repository }}:{{ .Values.clientService.image.tag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: {{ .Values.clientService.port }}
+              name: http
+          envFrom:
+            - configMapRef:
+                name: {{ include "learniox.fullname" . }}-config
+          resources:
+            {{- toYaml .Values.clientService.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.clientService.probes.liveness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.clientService.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.clientService.probes.liveness.periodSeconds }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.clientService.probes.readiness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.clientService.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.clientService.probes.readiness.periodSeconds }}

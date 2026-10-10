@@ -80,6 +80,17 @@ from app.models.notification import Notification, NotificationType
 from app.models.review import CourseReview
 from app.models.certificate import Certificate
 from app.models.discussion import Discussion
+from app.models.community import (
+    CommunityChannel,
+    CommunityChannelMember,
+    CommunityMessage,
+    CommunityReaction,
+    CommunityRule,
+    CommunityType,
+    AccessLevel,
+    DiscordCategory,
+    MessageContentType,
+)
 
 __all__ = [
     "User",
@@ -150,4 +161,13 @@ __all__ = [
     "CourseReview",
     "Certificate",
     "Discussion",
+    "CommunityChannel",
+    "CommunityChannelMember",
+    "CommunityMessage",
+    "CommunityReaction",
+    "CommunityRule",
+    "CommunityType",
+    "AccessLevel",
+    "DiscordCategory",
+    "MessageContentType",
 ]

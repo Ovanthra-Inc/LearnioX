@@ -121,13 +121,8 @@ class EmailService:
         Sends an HTML email via SMTP asynchronously, or logs to development console if SMTP is not configured.
         """
         if not settings.SMTP_HOST or not settings.SMTP_USER:
-            # Development Mode: Log rich email notification
-            logger.info("=" * 70)
-            logger.info("📧 [LOCAL DEV EMAIL DISPATCHER]")
-            logger.info(f"To: {to_email}")
-            logger.info(f"Subject: {subject}")
-            logger.info("=" * 70)
-            print(f"\n[DEV EMAIL to {to_email}] Subject: {subject}\n")
+            # Development Mode: Log non-sensitive audit event without leaking sensitive credentials
+            logger.info(f"[DEV EMAIL MOCK] Email dispatched locally to {to_email} | Subject: '{subject}'")
             return True
 
         def _send_sync():
@@ -158,74 +153,90 @@ class EmailService:
     async def send_verification_email(cls, to_email: str, name: str, token: str) -> bool:
         """
         Sends rich account verification email with 24-hour expiration token.
+        Safe for background task execution (catches exceptions and logs without terminating process).
         """
-        verify_url = f"{settings.FRONTEND_URL}/verify-email?token={token}"
-        subject = "Verify your LearnioX account"
-        headline = "Welcome to LearnioX 👋"
-        content_html = f"""
-        <p>Hi <strong>{name}</strong>,</p>
-        <p>Thank you for creating your account on LearnioX. To access your courses, curriculum dashboard, and institutions, please verify your email address by clicking the button below.</p>
-        """
-        subtext = "This verification link is valid for <strong>24 hours</strong>. If you did not create a LearnioX account, please safely ignore this email."
+        try:
+            verify_url = f"{settings.FRONTEND_URL}/verify-email?token={token}"
+            subject = "Verify your LearnioX account"
+            headline = "Welcome to LearnioX 👋"
+            content_html = f"""
+            <p>Hi <strong>{name}</strong>,</p>
+            <p>Thank you for creating your account on LearnioX. To access your courses, curriculum dashboard, and institutions, please verify your email address by clicking the button below.</p>
+            """
+            subtext = "This verification link is valid for <strong>24 hours</strong>. If you did not create a LearnioX account, please safely ignore this email."
 
-        html = cls._base_email_template(
-            title=subject,
-            headline=headline,
-            content_html=content_html,
-            cta_text="Verify Email Address",
-            cta_url=verify_url,
-            subtext=subtext,
-        )
+            html = cls._base_email_template(
+                title=subject,
+                headline=headline,
+                content_html=content_html,
+                cta_text="Verify Email Address",
+                cta_url=verify_url,
+                subtext=subtext,
+            )
 
-        logger.info(f"Generated verification link for {to_email}: {verify_url}")
-        print(f"\n🔗 [VERIFICATION LINK]: {verify_url}\n")
-        return await cls.send_email(to_email, subject, html)
+            logger.info(f"Account verification email dispatched for {to_email}")
+            return await cls.send_email(to_email, subject, html)
+        except Exception as exc:
+            logger.error(f"Failed to dispatch verification email to {to_email}: {exc}", exc_info=True)
+            return False
 
     @classmethod
     async def send_password_reset_email(cls, to_email: str, name: str, token: str) -> bool:
         """
         Sends rich password reset email with 1-hour expiration token.
+        Safe for background task execution (catches exceptions and logs without terminating process).
         """
-        reset_url = f"{settings.FRONTEND_URL}/reset-password?token={token}"
-        subject = "Reset your LearnioX password"
-        headline = "Password Reset Request 🔐"
-        content_html = f"""
-        <p>Hi <strong>{name}</strong>,</p>
-        <p>We received a request to reset the password for your LearnioX account. You can set a new password by clicking the button below:</p>
-        """
-        subtext = "For security reasons, this reset link expires in <strong>1 hour</strong>. If you did not request a password reset, your account is safe and no changes have been made."
+        try:
+            reset_url = f"{settings.FRONTEND_URL}/reset-password?token={token}"
+            subject = "Reset your LearnioX password"
+            headline = "Password Reset Request 🔐"
+            content_html = f"""
+            <p>Hi <strong>{name}</strong>,</p>
+            <p>We received a request to reset the password for your LearnioX account. You can set a new password by clicking the button below:</p>
+            """
+            subtext = "For security reasons, this reset link expires in <strong>1 hour</strong>. If you did not request a password reset, your account is safe and no changes have been made."
 
-        html = cls._base_email_template(
-            title=subject,
-            headline=headline,
-            content_html=content_html,
-            cta_text="Reset My Password",
-            cta_url=reset_url,
-            subtext=subtext,
-        )
+            html = cls._base_email_template(
+                title=subject,
+                headline=headline,
+                content_html=content_html,
+                cta_text="Reset My Password",
+                cta_url=reset_url,
+                subtext=subtext,
+            )
 
-        logger.info(f"Generated password reset link for {to_email}: {reset_url}")
-        print(f"\n🔑 [PASSWORD RESET LINK]: {reset_url}\n")
-        return await cls.send_email(to_email, subject, html)
+            logger.info(f"Password reset email dispatched for {to_email}")
+            return await cls.send_email(to_email, subject, html)
+        except Exception as exc:
+            logger.error(f"Failed to dispatch password reset email to {to_email}: {exc}", exc_info=True)
+            return False
 
     @classmethod
     async def send_password_changed_notification(cls, to_email: str, name: str) -> bool:
         """
         Sends confirmation email that password was successfully reset.
+        Safe for background task execution (catches exceptions and logs without terminating process).
         """
-        subject = "Your LearnioX password was changed"
-        headline = "Password Successfully Updated ✅"
-        content_html = f"""
-        <p>Hi <strong>{name}</strong>,</p>
-        <p>The password for your LearnioX account has been successfully updated.</p>
-        <p>If you made this change, you can safely disregard this notice.</p>
-        """
-        subtext = "If you did NOT change your password, please contact our support team immediately to secure your account."
+        try:
+            subject = "Your LearnioX password was changed"
+            headline = "Password Successfully Updated ✅"
+            content_html = f"""
+            <p>Hi <strong>{name}</strong>,</p>
+            <p>The password for your LearnioX account has been successfully updated.</p>
+            <p>If you made this change, you can safely disregard this notice.</p>
+            """
+            subtext = "If you did NOT change your password, please contact our support team immediately to secure your account."
 
-        html = cls._base_email_template(
-            title=subject,
-            headline=headline,
-            content_html=content_html,
-            subtext=subtext,
-        )
-        return await cls.send_email(to_email, subject, html)
+            html = cls._base_email_template(
+                title=subject,
+                headline=headline,
+                content_html=content_html,
+                subtext=subtext,
+            )
+            return await cls.send_email(to_email, subject, html)
+        except Exception as exc:
+            logger.error(f"Failed to dispatch password changed notification to {to_email}: {exc}", exc_info=True)
+            return False
+
+
+email_service = EmailService

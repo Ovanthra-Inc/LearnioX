@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     AI_MODEL_NAME: str = "gemini-1.5-flash"
     AI_TEMPERATURE: float = 0.2
     AI_MAX_OUTPUT_TOKENS: int = 4096
+    AI_STREAMING_TIMEOUT_SECONDS: float = 10.0
 
     # Speech-to-Text & Lecture Transcription Testing Settings
     OPENAI_API_KEY: Optional[str] = None
@@ -82,6 +83,11 @@ class Settings(BaseSettings):
 
     # Redis Cache & Background Tasks
     REDIS_URL: str = "redis://redis:6379/1"
+
+    # Microservice mesh URLs
+    SERVER_SERVICE_URL: str = "http://server-service:8000"
+    LIVE_SERVICE_URL: str = "http://live-service:8003"
+    INTERNAL_API_KEY: str = "learniox_internal_diagnostic_key_2026"
 
     # Cross-Origin Resource Sharing (CORS)
     CORS_ORIGINS: List[str] = [

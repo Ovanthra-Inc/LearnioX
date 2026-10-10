@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "learniox.fullname" . }}-server
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server-service
+spec:
+  replicas: {{ .Values.serverService.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "learniox.name" . }}-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "learniox.name" . }}-server
+        app.kubernetes.io/component: server-service
+    spec:
+      containers:
+        - name: server-service
+          image: "{{ .Values.serverService.image.repository }}:{{ .Values.serverService.image.tag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: {{ .Values.serverService.port }}
+              name: http
+          envFrom:
+            - configMapRef:
+                name: {{ include "learniox.fullname" . }}-config
+            - secretRef:
+                name: {{ include "learniox.fullname" . }}-secrets
+          resources:
+            {{- toYaml .Values.serverService.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.serverService.probes.liveness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.serverService.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.serverService.probes.liveness.periodSeconds }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.serverService.probes.readiness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.serverService.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.serverService.probes.readiness.periodSeconds }}
+          volumeMounts:
+            - name: storage-volume
+              mountPath: {{ .Values.serverService.persistence.mountPath }}
+      volumes:
+        - name: storage-volume
+          persistentVolumeClaim:
+            claimName: {{ include "learniox.fullname" . }}-uploads-pvc

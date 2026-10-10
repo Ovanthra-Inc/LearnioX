@@ -84,7 +84,7 @@ export function DiscordCommunityView({
     createChannel,
     assignTeacherToChannel,
     removeTeacherFromChannel,
-  } = useCommunity()
+  } = useCommunity(undefined, { institutionId: institution.id })
 
   const [inputMessage, setInputMessage] = useState("")
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({})

@@ -166,6 +166,10 @@ export default function CoursesPage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedCategory, setSelectedCategory] = useState("all")
   const [selectedLevel, setSelectedLevel] = useState("ALL")
+  const [selectedPrice, setSelectedPrice] = useState<"ALL" | "FREE" | "UNDER_50" | "50_TO_100" | "OVER_100">("ALL")
+  const [selectedSort, setSelectedSort] = useState<"POPULAR" | "NEWEST" | "PRICE_ASC" | "PRICE_DESC">("POPULAR")
+  const [selectedDuration, setSelectedDuration] = useState<"ALL" | "SHORT" | "MEDIUM" | "COMPREHENSIVE">("ALL")
+  const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
 
   // API courses query with fallback to rich catalog
@@ -177,9 +181,9 @@ export default function CoursesPage() {
     return apiCourses && apiCourses.length > 0 ? apiCourses : CATALOG_COURSES
   }, [apiCourses])
 
-  // Filter courses by search, category, and level
+  // Filter courses by search, category, level, price, and duration
   const filteredCourses = useMemo(() => {
-    return allCourses.filter((course) => {
+    let result = allCourses.filter((course) => {
       // Search matching
       const matchesSearch =
         searchQuery.trim() === "" ||
@@ -206,9 +210,35 @@ export default function CoursesPage() {
         matchesCategory = course.title.toLowerCase().includes("security") || course.title.toLowerCase().includes("auth")
       }
 
-      return matchesSearch && matchesLevel && matchesCategory
+      // Price matching
+      let matchesPrice = true
+      const price = course.price ?? 0
+      if (selectedPrice === "FREE") matchesPrice = price === 0
+      else if (selectedPrice === "UNDER_50") matchesPrice = price > 0 && price <= 50
+      else if (selectedPrice === "50_TO_100") matchesPrice = price > 50 && price <= 100
+      else if (selectedPrice === "OVER_100") matchesPrice = price > 100
+
+      // Duration matching
+      let matchesDuration = true
+      const lessons = course.total_lessons ?? 0
+      if (selectedDuration === "SHORT") matchesDuration = lessons <= 10
+      else if (selectedDuration === "MEDIUM") matchesDuration = lessons > 10 && lessons <= 25
+      else if (selectedDuration === "COMPREHENSIVE") matchesDuration = lessons > 25
+
+      return matchesSearch && matchesLevel && matchesCategory && matchesPrice && matchesDuration
     })
-  }, [allCourses, searchQuery, selectedCategory, selectedLevel])
+
+    // Sort order
+    if (selectedSort === "PRICE_ASC") {
+      result = [...result].sort((a, b) => (a.price ?? 0) - (b.price ?? 0))
+    } else if (selectedSort === "PRICE_DESC") {
+      result = [...result].sort((a, b) => (b.price ?? 0) - (a.price ?? 0))
+    } else if (selectedSort === "NEWEST") {
+      result = [...result].sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())
+    }
+
+    return result
+  }, [allCourses, searchQuery, selectedCategory, selectedLevel, selectedPrice, selectedDuration, selectedSort])
 
   // Pagination calculation
   const totalPages = Math.max(1, Math.ceil(filteredCourses.length / ITEMS_PER_PAGE))
@@ -232,10 +262,19 @@ export default function CoursesPage() {
     setSearchQuery("")
     setSelectedCategory("all")
     setSelectedLevel("ALL")
+    setSelectedPrice("ALL")
+    setSelectedSort("POPULAR")
+    setSelectedDuration("ALL")
     setCurrentPage(1)
   }
 
-  const hasActiveFilters = searchQuery !== "" || selectedCategory !== "all" || selectedLevel !== "ALL"
+  const hasActiveFilters =
+    searchQuery !== "" ||
+    selectedCategory !== "all" ||
+    selectedLevel !== "ALL" ||
+    selectedPrice !== "ALL" ||
+    selectedDuration !== "ALL" ||
+    selectedSort !== "POPULAR"
 
   return (
     <SidebarProvider>
@@ -288,14 +327,41 @@ export default function CoursesPage() {
           </section>
 
           {/* 3. MAIN SPLIT SECTION: Left Filter Panel + Right Course Cards List */}
+          {/* Mobile Filter Toggle Button */}
+          <div className="flex lg:hidden items-center justify-between bg-card p-3 rounded-xl border border-border/80 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setIsMobileFiltersOpen(!isMobileFiltersOpen)}
+              className="inline-flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer"
+            >
+              <SlidersHorizontal className="size-4 text-primary" />
+              <span>{isMobileFiltersOpen ? "Hide Filters" : "Filter & Sort Courses"}</span>
+            </button>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="text-[11px] text-muted-foreground hover:text-primary cursor-pointer"
+              >
+                Reset All
+              </button>
+            )}
+          </div>
+
+          {/* 3. MAIN SPLIT SECTION: Left Filter Panel + Right Course Cards List */}
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             
-            {/* LEFT: Filter Section */}
-            <aside className="lg:col-span-4 xl:col-span-3 space-y-6 rounded-2xl border border-border/80 bg-card/60 p-5 shadow-xs">
+            {/* LEFT: Faceted Filter Sidebar */}
+            <aside
+              className={cn(
+                "space-y-6 rounded-2xl border border-border/80 bg-card/60 p-5 shadow-xs lg:col-span-4 xl:col-span-3",
+                isMobileFiltersOpen ? "block" : "hidden lg:block"
+              )}
+            >
               <div className="flex items-center justify-between border-b border-border/60 pb-3">
                 <div className="flex items-center gap-2">
                   <SlidersHorizontal className="size-4 text-primary" />
-                  <h2 className="text-sm font-bold text-foreground font-sans">Filter section</h2>
+                  <h2 className="text-sm font-bold text-foreground font-sans">Faceted Filters</h2>
                 </div>
                 {hasActiveFilters && (
                   <button
@@ -309,8 +375,28 @@ export default function CoursesPage() {
                 )}
               </div>
 
-              {/* Categories */}
+              {/* Sort Order */}
               <div className="space-y-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/90 font-sans">
+                  Sort Order
+                </span>
+                <select
+                  value={selectedSort}
+                  onChange={(e) => {
+                    setSelectedSort(e.target.value as any)
+                    setCurrentPage(1)
+                  }}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                >
+                  <option value="POPULAR">Most Popular</option>
+                  <option value="NEWEST">Newest Curricula</option>
+                  <option value="PRICE_ASC">Price: Low to High</option>
+                  <option value="PRICE_DESC">Price: High to Low</option>
+                </select>
+              </div>
+
+              {/* Categories */}
+              <div className="space-y-2 pt-3 border-t border-border/60">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/90 font-sans">
                   Categories
                 </span>
@@ -372,17 +458,115 @@ export default function CoursesPage() {
                   })}
                 </div>
               </div>
+
+              {/* Price Range */}
+              <div className="space-y-2 pt-3 border-t border-border/60">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/90 font-sans">
+                  Pricing Tier
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: "ALL", label: "All Prices" },
+                    { id: "FREE", label: "Free" },
+                    { id: "UNDER_50", label: "< $50" },
+                    { id: "50_TO_100", label: "$50–$100" },
+                    { id: "OVER_100", label: "$100+" },
+                  ].map((p) => {
+                    const isSelected = selectedPrice === p.id
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPrice(p.id as any)
+                          setCurrentPage(1)
+                        }}
+                        className={cn(
+                          "rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer border",
+                          isSelected
+                            ? "bg-amber-500 text-black border-amber-500 font-bold shadow-xs"
+                            : "bg-secondary/60 text-muted-foreground border-border hover:bg-secondary hover:text-foreground"
+                        )}
+                      >
+                        {p.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Curriculum Duration */}
+              <div className="space-y-2 pt-3 border-t border-border/60">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/90 font-sans">
+                  Curriculum Length
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: "ALL", label: "Any Length" },
+                    { id: "SHORT", label: "< 10 Lessons" },
+                    { id: "MEDIUM", label: "10–25 Lessons" },
+                    { id: "COMPREHENSIVE", label: "25+ Lessons" },
+                  ].map((d) => {
+                    const isSelected = selectedDuration === d.id
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDuration(d.id as any)
+                          setCurrentPage(1)
+                        }}
+                        className={cn(
+                          "rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer border",
+                          isSelected
+                            ? "bg-purple-500 text-white border-purple-500 font-bold shadow-xs"
+                            : "bg-secondary/60 text-muted-foreground border-border hover:bg-secondary hover:text-foreground"
+                        )}
+                      >
+                        {d.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
             </aside>
 
             {/* RIGHT: Course Cards List (Vertical stack) */}
             <main className="lg:col-span-8 xl:col-span-9 space-y-4">
-              <div className="flex items-center justify-between text-xs text-muted-foreground pb-1">
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground pb-1">
                 <span>
                   Showing <strong>{filteredCourses.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, filteredCourses.length)}</strong> of <strong>{filteredCourses.length}</strong> courses
                 </span>
-                <span className="hidden sm:inline">
-                  Verified Institution Curricula
-                </span>
+
+                {/* Active filter dismissible pills */}
+                {hasActiveFilters && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {selectedCategory !== "all" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-[10px] font-bold">
+                        {CATEGORIES.find((c) => c.id === selectedCategory)?.label}
+                        <button type="button" onClick={() => setSelectedCategory("all")} className="cursor-pointer hover:opacity-70"><X className="size-2.5" /></button>
+                      </span>
+                    )}
+                    {selectedLevel !== "ALL" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary text-foreground border border-border text-[10px] font-bold">
+                        {selectedLevel}
+                        <button type="button" onClick={() => setSelectedLevel("ALL")} className="cursor-pointer hover:opacity-70"><X className="size-2.5" /></button>
+                      </span>
+                    )}
+                    {selectedPrice !== "ALL" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/20 text-[10px] font-bold">
+                        {selectedPrice}
+                        <button type="button" onClick={() => setSelectedPrice("ALL")} className="cursor-pointer hover:opacity-70"><X className="size-2.5" /></button>
+                      </span>
+                    )}
+                    {selectedDuration !== "ALL" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 text-[10px] font-bold">
+                        {selectedDuration}
+                        <button type="button" onClick={() => setSelectedDuration("ALL")} className="cursor-pointer hover:opacity-70"><X className="size-2.5" /></button>
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Course Items List */}

@@ -475,8 +475,8 @@ class PaymentService:
 
         # 2. Acquire Redis distributed lock to prevent concurrent double purchase
         lock_key = f"purchase:{user_id}:{course_id}"
-        locked = await acquire_lock(self.redis, lock_key, ttl=15)
-        if not locked:
+        lock_res = await acquire_lock(self.redis, lock_key, ttl=15)
+        if not lock_res:
             raise ConflictException(
                 message="A purchase for this course is already in progress. Please wait a moment.",
                 error_code="PURCHASE_IN_PROGRESS",
@@ -606,7 +606,8 @@ class PaymentService:
                 requires_payment=(order_data.get("provider") != "MOCK"),
             )
         finally:
-            await release_lock(self.redis, lock_key)
+            if self.redis and lock_res.token:
+                await release_lock(self.redis, lock_key, lock_res.token)
 
     async def verify_course_payment(
         self,
@@ -661,33 +662,49 @@ class PaymentService:
                     error_code="PAYMENT_NOT_SUCCEEDED",
                 )
 
-        # Confirm payment record
-        await self.repo.confirm_payment(payment.id, provider_payment_id=payload.provider_payment_id)
+        # Acquire distributed lock during reconciliation
+        lock_key = f"purchase:{user_id}:{course_id}" if user_id and course_id else None
+        lock_token = None
+        if lock_key and self.redis:
+            lock_res = await acquire_lock(self.redis, lock_key, ttl=15)
+            if not lock_res:
+                raise ConflictException(
+                    message="Payment verification is already in progress. Please wait a moment.",
+                    error_code="VERIFICATION_IN_PROGRESS",
+                )
+            lock_token = lock_res.token
 
-        # Create CoursePurchase if not exists
-        existing_purchase = await self.repo.find_course_purchase(user_id, course_id)
-        if not existing_purchase:
-            await self.repo.create_course_purchase(
-                user_id=user_id,
-                course_id=course_id,
-                payment_id=payment.id,
-                amount=payment.amount,
-                currency=payment.currency,
-                status=PaymentStatus.SUCCESS,
-            )
+        try:
+            # Confirm payment record
+            await self.repo.confirm_payment(payment.id, provider_payment_id=payload.provider_payment_id)
 
-        # Create or activate enrollment
-        enr = await self.enrollment_repo.find_enrollment(user_id, course_id)
-        if not enr:
-            await self.enrollment_repo.create_enrollment(
-                user_id=user_id,
-                course_id=course_id,
-                institution_id=course.institution_id,
-                access_type=EnrollmentAccessType.PURCHASED,
-            )
-        elif enr.status != EnrollmentStatus.ACTIVE:
-            enr.status = EnrollmentStatus.ACTIVE
-            await self.db.flush()
+            # Create CoursePurchase if not exists
+            existing_purchase = await self.repo.find_course_purchase(user_id, course_id)
+            if not existing_purchase:
+                await self.repo.create_course_purchase(
+                    user_id=user_id,
+                    course_id=course_id,
+                    payment_id=payment.id,
+                    amount=payment.amount,
+                    currency=payment.currency,
+                    status=PaymentStatus.SUCCESS,
+                )
+
+            # Create or activate enrollment
+            enr = await self.enrollment_repo.find_enrollment(user_id, course_id)
+            if not enr:
+                await self.enrollment_repo.create_enrollment(
+                    user_id=user_id,
+                    course_id=course_id,
+                    institution_id=course.institution_id,
+                    access_type=EnrollmentAccessType.PURCHASED,
+                )
+            elif enr.status != EnrollmentStatus.ACTIVE:
+                enr.status = EnrollmentStatus.ACTIVE
+                await self.db.flush()
+        finally:
+            if lock_key and self.redis and lock_token:
+                await release_lock(self.redis, lock_key, lock_token)
 
         return PaymentVerifyResponse(
             success=True,
@@ -1117,11 +1134,23 @@ class PaymentService:
             }
 
         # 4. Atomic Database Reconciliation for Purchases
-        course = await self.course_repo.get_course_by_id(course_id) if course_id else None
-
         lock_key = f"purchase:{user_id}:{course_id}" if user_id and course_id else None
+        lock_token = None
         if lock_key and self.redis:
-            await acquire_lock(self.redis, lock_key, ttl=15)
+            lock_res = await acquire_lock(self.redis, lock_key, ttl=15)
+            if not lock_res:
+                logger.warning(
+                    f"Concurrent webhook processing in flight for {lock_key} - returning accepted for idempotency"
+                )
+                return {
+                    "status": "in_progress",
+                    "received": True,
+                    "message": "Payment processing is currently in progress",
+                    "payment_id": str(payment.id),
+                }
+            lock_token = lock_res.token
+
+        course = await self.course_repo.get_course_by_id(course_id) if course_id else None
 
         try:
             async with _atomic_transaction(self.db):
@@ -1162,8 +1191,8 @@ class PaymentService:
                             enr.status = EnrollmentStatus.ACTIVE
                             await self.db.flush()
         finally:
-            if lock_key and self.redis:
-                await release_lock(self.redis, lock_key)
+            if lock_key and self.redis and lock_token:
+                await release_lock(self.redis, lock_key, lock_token)
 
         logger.info(
             f"Successfully reconciled payment {payment.id} for user {user_id} on course {course_id}"

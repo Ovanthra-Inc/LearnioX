@@ -140,3 +140,55 @@ async def test_replace_role_permissions(role_service):
     await role_service.replace_role_permissions(role_id=role_id, user_id=user_id, payload=payload)
 
     role_service.repo.replace_role_permissions.assert_called_once_with(mock_role, [p1, p2])
+
+
+@pytest.mark.asyncio
+async def test_platform_admin_authorization_allows_superadmin_email():
+    """Test that user with email in settings.SUPERADMIN_EMAILS is granted platform admin access."""
+    from app.core.exceptions import ForbiddenException
+    from app.models.user import User
+    from app.api.deps import require_platform_admin
+
+    admin_user = User(
+        id=uuid.uuid4(),
+        email="admin@learniox.com",
+        name="Platform Admin",
+        is_active=True,
+    )
+    assert admin_user.is_superuser is True
+    result = await require_platform_admin(current_user=admin_user)
+    assert result.id == admin_user.id
+
+
+@pytest.mark.asyncio
+async def test_platform_admin_authorization_blocks_ordinary_user():
+    """Test that ordinary user cannot pass require_platform_admin."""
+    from app.core.exceptions import ForbiddenException
+    from app.models.user import User
+    from app.api.deps import require_platform_admin
+
+    normal_user = User(
+        id=uuid.uuid4(),
+        email="student@learniox.com",
+        name="Normal Student",
+        is_active=True,
+    )
+    assert normal_user.is_superuser is False
+    with pytest.raises(ForbiddenException) as exc_info:
+        await require_platform_admin(current_user=normal_user)
+    assert exc_info.value.error_code == "PLATFORM_ADMIN_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_ordinary_user_cannot_override_is_superuser():
+    """Verify that is_superuser is immutable on the User model and cannot be spoofed by assignment."""
+    from app.models.user import User
+
+    normal_user = User(
+        id=uuid.uuid4(),
+        email="hacker@learniox.com",
+        name="Hacker User",
+        is_active=True,
+    )
+    normal_user.is_superuser = True
+    assert normal_user.is_superuser is False

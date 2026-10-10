@@ -27,8 +27,8 @@ router = APIRouter(tags=["Coupons"])
     status_code=status.HTTP_201_CREATED,
 )
 async def create_coupon(
-    institution_id: UUID,
     body: CouponRequest,
+    institution_id: UUID = Query(...),
     _: bool = Depends(require_permission("payment.manage")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),

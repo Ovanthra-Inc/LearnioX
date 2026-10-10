@@ -1,4 +1,4 @@
-﻿"""
+"""
 LearnioX Redis Cache Layer
 --------------------------
 Async Redis connection pool with tenant-safe key namespacing.
@@ -165,25 +165,81 @@ async def cache_incr(redis: Optional[Redis], key: str, ttl: int = 60) -> int:
         return 0
 
 
-async def acquire_lock(redis: Optional[Redis], key: str, ttl: int = 30) -> bool:
+LUA_RELEASE_LOCK = """
+if redis.call("get", KEYS[1]) == ARGV[1] then
+    return redis.call("del", KEYS[1])
+else
+    return 0
+end
+"""
+
+
+class LockResult(tuple):
     """
-    Acquire a distributed lock using SET NX EX pattern.
-    Returns True if lock was acquired, False if already held by another worker.
-    Fails open (returns True) if Redis is unavailable to prevent deadlock.
+    Dual-type lock result that behaves as both a boolean and a (success, token) tuple.
+    Guarantees full backward compatibility with `if not locked:` while allowing token unpacking.
     """
+    def __new__(cls, acquired: bool, token: str):
+        return super().__new__(cls, (acquired, token))
+
+    def __bool__(self) -> bool:
+        return bool(self[0])
+
+    @property
+    def acquired(self) -> bool:
+        return self[0]
+
+    @property
+    def token(self) -> str:
+        return self[1]
+
+
+async def acquire_lock(
+    redis: Optional[Redis],
+    key: str,
+    ttl: int = 30,
+    token: Optional[str] = None,
+) -> LockResult:
+    """
+    Acquire a distributed lock with a unique token using SET NX EX pattern.
+    Returns LockResult(True, token) if acquired, LockResult(False, "") if held.
+    Fails open (returns LockResult(True, fallback_token)) if Redis is unavailable.
+    """
+    import uuid
+    lock_token = token or str(uuid.uuid4())
     if redis is None:
-        return True  # Fail open
+        return LockResult(True, lock_token)  # Fail open
     try:
-        result = await redis.set(f"lock:{key}", "1", nx=True, ex=ttl)
-        return result is True
+        result = await redis.set(f"lock:{key}", lock_token, nx=True, ex=ttl)
+        if result is True:
+            return LockResult(True, lock_token)
+        return LockResult(False, "")
     except RedisError as e:
         logger.warning("Cache LOCK failed", extra={"key": key, "error": str(e)})
-        return True  # Fail open
+        return LockResult(True, lock_token)  # Fail open
 
 
-async def release_lock(redis: Optional[Redis], key: str) -> None:
-    """Release a distributed lock."""
-    await cache_delete(redis, f"lock:{key}")
+async def release_lock(
+    redis: Optional[Redis],
+    key: str,
+    token: Optional[str] = None,
+) -> bool:
+    """
+    Release a distributed lock atomically using a Lua script to ensure ownership.
+    Prevents a delayed worker from releasing a lock acquired by another process.
+    """
+    if redis is None:
+        return True
+    try:
+        if token:
+            res = await redis.eval(LUA_RELEASE_LOCK, 1, f"lock:{key}", token)
+            return bool(res == 1)
+        else:
+            await cache_delete(redis, f"lock:{key}")
+            return True
+    except RedisError as e:
+        logger.warning("Cache UNLOCK failed", extra={"key": key, "error": str(e)})
+        return False
 
 
 async def check_redis_health(redis: Optional[Redis]) -> bool:

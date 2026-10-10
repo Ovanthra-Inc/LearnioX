@@ -49,81 +49,74 @@ class SearchRepository:
         page: int = 1,
         limit: int = 20,
     ) -> Tuple[List[dict], int]:
-        # Subquery for enrollment counts per course
-        enr_sub = (
-            select(Enrollment.course_id, func.count(Enrollment.id).label("enr_count"))
-            .group_by(Enrollment.course_id)
-            .subquery()
-        )
+        # Base filter conditions
+        conditions = [Course.status == CourseStatus.PUBLISHED]
+        if category_id:
+            conditions.append(Course.category_id == category_id)
+        if institution_id:
+            conditions.append(Course.institution_id == institution_id)
+        if level:
+            conditions.append(Course.level == level)
+        if access_type:
+            conditions.append(Course.access_type == access_type)
+        if min_price is not None:
+            conditions.append(Course.price >= min_price)
+        if max_price is not None:
+            conditions.append(Course.price <= max_price)
 
-        # Build relevance rank expression (only when q is provided)
-        ts_query = _fts_query(q) if q else None
-        rank_col = _ts_rank(Course.search_vector, ts_query).label("rank") if q else None
-
-        select_cols = [
-            Course,
-            Institution.name.label("institution_name"),
-            CourseCategory.name.label("category_name"),
-            func.coalesce(enr_sub.c.enr_count, 0).label("enrollment_count"),
-        ]
-        if rank_col is not None:
-            select_cols.append(rank_col)
-
-        query = (
-            select(*select_cols)
-            .outerjoin(Institution, Course.institution_id == Institution.id)
-            .outerjoin(CourseCategory, Course.category_id == CourseCategory.id)
-            .outerjoin(enr_sub, Course.id == enr_sub.c.course_id)
-            .where(Course.status == CourseStatus.PUBLISHED)
-        )
-
+        ts_query = None
         if q:
             clean_q = _clean_search_term(q)
-            # GAP-02 FIX: Full-text search with GIN index.
-            # Primary: tsvector @@ tsquery (uses GIN index, sub-20ms)
-            # Fallback: pg_trgm similarity for typo tolerance + substring ILIKE safety
+            ts_query = _fts_query(q)
             fts_match = Course.search_vector.op("@@")(ts_query)
             trgm_match = Course.title.op("%")(clean_q)
             ilike_match = or_(
                 Course.title.ilike(f"%{clean_q}%"),
                 Course.description.ilike(f"%{clean_q}%"),
             )
-            query = query.where(or_(fts_match, trgm_match, ilike_match))
+            conditions.append(or_(fts_match, trgm_match, ilike_match))
 
-        if category_id:
-            query = query.where(Course.category_id == category_id)
+        # PERF-01 FIX: Decoupled, lightweight count query.
+        # Avoids joining institutions, categories, and full-table enrollment aggregations just to count matches.
+        count_stmt = select(func.count(Course.id)).where(and_(*conditions))
+        if tag_id:
+            count_stmt = count_stmt.join(course_tag_map, Course.id == course_tag_map.c.course_id).where(
+                course_tag_map.c.tag_id == tag_id
+            )
+        count_res = await self.db.execute(count_stmt)
+        total = count_res.scalar_one()
 
-        if institution_id:
-            query = query.where(Course.institution_id == institution_id)
+        # Correlated scalar subquery for enrollment count on the paginated slice
+        enr_count_col = (
+            select(func.count(Enrollment.id))
+            .where(Enrollment.course_id == Course.id)
+            .scalar_subquery()
+            .label("enrollment_count")
+        )
 
-        if level:
-            query = query.where(Course.level == level)
+        select_cols = [
+            Course,
+            Institution.name.label("institution_name"),
+            CourseCategory.name.label("category_name"),
+            enr_count_col,
+        ]
 
-        if access_type:
-            query = query.where(Course.access_type == access_type)
-
-        if min_price is not None:
-            query = query.where(Course.price >= min_price)
-
-        if max_price is not None:
-            query = query.where(Course.price <= max_price)
-
+        query = (
+            select(*select_cols)
+            .outerjoin(Institution, Course.institution_id == Institution.id)
+            .outerjoin(CourseCategory, Course.category_id == CourseCategory.id)
+            .where(and_(*conditions))
+        )
         if tag_id:
             query = query.join(course_tag_map, Course.id == course_tag_map.c.course_id).where(
                 course_tag_map.c.tag_id == tag_id
             )
 
-        # Count total matches
-        count_stmt = select(func.count()).select_from(query.subquery())
-        count_res = await self.db.execute(count_stmt)
-        total = count_res.scalar_one()
-
         # Apply Sorting — FTS queries sort by relevance first, then by secondary sort
         if q and ts_query is not None:
-            # Primary: relevance rank (desc), secondary: sort_by selection
             secondary = Course.created_at.desc()
             if sort_by == "popular":
-                secondary = func.coalesce(enr_sub.c.enr_count, 0).desc()
+                secondary = enr_count_col.desc()
             elif sort_by == "price_asc":
                 secondary = Course.price.asc()
             elif sort_by == "price_desc":
@@ -133,7 +126,7 @@ class SearchRepository:
                 secondary,
             )
         elif sort_by == "popular":
-            query = query.order_by(func.coalesce(enr_sub.c.enr_count, 0).desc(), Course.created_at.desc())
+            query = query.order_by(enr_count_col.desc(), Course.created_at.desc())
         elif sort_by == "price_asc":
             query = query.order_by(Course.price.asc(), Course.created_at.desc())
         elif sort_by == "price_desc":
@@ -149,7 +142,7 @@ class SearchRepository:
             c = row[0]
             inst_name = row[1]
             cat_name = row[2]
-            enr_cnt = row[3]
+            enr_cnt = row[3] or 0
             items.append(
                 {
                     "id": c.id,
@@ -176,35 +169,9 @@ class SearchRepository:
     async def search_institutions(
         self, q: Optional[str] = None, page: int = 1, limit: int = 20
     ) -> Tuple[List[dict], int]:
-        course_sub = (
-            select(Course.institution_id, func.count(Course.id).label("c_count"))
-            .where(Course.status == CourseStatus.PUBLISHED)
-            .group_by(Course.institution_id)
-            .subquery()
-        )
-        mem_sub = (
-            select(
-                InstitutionMember.institution_id,
-                func.count(InstitutionMember.id).label("m_count"),
-            )
-            .where(InstitutionMember.status == MemberStatus.ACTIVE)
-            .group_by(InstitutionMember.institution_id)
-            .subquery()
-        )
-
-        query = (
-            select(
-                Institution,
-                func.coalesce(course_sub.c.c_count, 0).label("course_count"),
-                func.coalesce(mem_sub.c.m_count, 0).label("member_count"),
-            )
-            .outerjoin(course_sub, Institution.id == course_sub.c.institution_id)
-            .outerjoin(mem_sub, Institution.id == mem_sub.c.institution_id)
-            .where(Institution.status == InstitutionStatus.ACTIVE)
-        )
-
+        conditions = [Institution.status == InstitutionStatus.ACTIVE]
+        ts_query = None
         if q:
-            # GAP-02 FIX: Use institution FTS vector when available, with pg_trgm fallback + ilike
             clean_q = _clean_search_term(q)
             ts_query = _fts_query(clean_q)
             fts_match = Institution.search_vector.op("@@")(ts_query)
@@ -213,22 +180,42 @@ class SearchRepository:
                 Institution.name.ilike(f"%{clean_q}%"),
                 Institution.tagline.ilike(f"%{clean_q}%"),
             )
-            query = query.where(or_(fts_match, trgm_match, ilike_match))
+            conditions.append(or_(fts_match, trgm_match, ilike_match))
 
-        count_stmt = select(func.count()).select_from(query.subquery())
+        # PERF-01 FIX: Lightweight count query without subqueries
+        count_stmt = select(func.count(Institution.id)).where(and_(*conditions))
         total = (await self.db.execute(count_stmt)).scalar_one()
 
-        if q:
-            ts_query = _fts_query(q)
+        course_count_col = (
+            select(func.count(Course.id))
+            .where(and_(Course.institution_id == Institution.id, Course.status == CourseStatus.PUBLISHED))
+            .scalar_subquery()
+            .label("course_count")
+        )
+        mem_count_col = (
+            select(func.count(InstitutionMember.id))
+            .where(and_(InstitutionMember.institution_id == Institution.id, InstitutionMember.status == MemberStatus.ACTIVE))
+            .scalar_subquery()
+            .label("member_count")
+        )
+
+        query = (
+            select(
+                Institution,
+                course_count_col,
+                mem_count_col,
+            )
+            .where(and_(*conditions))
+        )
+
+        if q and ts_query is not None:
             query = query.order_by(
                 _ts_rank(Institution.search_vector, ts_query).desc(),
-                func.coalesce(mem_sub.c.m_count, 0).desc(),
+                mem_count_col.desc(),
                 Institution.created_at.desc(),
             )
         else:
-            query = (
-                query.order_by(func.coalesce(mem_sub.c.m_count, 0).desc(), Institution.created_at.desc())
-            )
+            query = query.order_by(mem_count_col.desc(), Institution.created_at.desc())
 
         query = query.offset((page - 1) * limit).limit(limit)
         res = await self.db.execute(query)

@@ -93,3 +93,50 @@ async def test_ai_grading_http_error_raises_app_exception(assessment_service):
         assert exc_info.value.error_code == "AI_EVALUATION_FAILED"
         # Confirm that the submission was NOT graded with a fake 80% score
         assessment_service.repo.grade_submission.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_background_grading_ai_failure_does_not_fabricate_grade(assessment_service):
+    """Verifies that background grading never persists an 80% fallback score if the AI service fails."""
+    task_id = "task-fail-123"
+    assignment_id = uuid.uuid4()
+    submission_id = uuid.uuid4()
+
+    fake_assignment = MagicMock()
+    fake_assignment.id = assignment_id
+    fake_assignment.assessment_type = AssessmentType.CODING_QUESTION
+    fake_assignment.total_marks = 100
+    fake_assignment.description = "Test problem"
+    fake_assignment.rubric_guidelines = None
+    fake_assignment.reference_solution = None
+
+    fake_submission = MagicMock()
+    fake_submission.id = submission_id
+    fake_submission.student_id = uuid.uuid4()
+    fake_submission.assignment_id = assignment_id
+    fake_submission.remarks = "My code"
+
+    mock_session = AsyncMock()
+    mock_repo = MagicMock()
+    mock_repo.get_assignment_by_id = AsyncMock(return_value=fake_assignment)
+    mock_repo.get_submission_by_id = AsyncMock(return_value=fake_submission)
+    mock_repo.grade_submission = AsyncMock()
+
+    mock_session_maker = MagicMock()
+    mock_session_maker.return_value.__aenter__.return_value = mock_session
+    mock_session_maker.return_value.__aexit__.return_value = None
+
+    assessment_service._save_task_to_redis = AsyncMock()
+
+    with patch("app.services.assessment_service.AsyncSessionLocal", mock_session_maker):
+        with patch("app.services.assessment_service.AssessmentRepository", return_value=mock_repo):
+            with patch("httpx.AsyncClient.post", side_effect=httpx.ConnectError("Connection refused")):
+                await assessment_service._process_submission_ai_evaluation_task(task_id, submission_id, fake_submission.student_id)
+
+    # Database grade_submission must NOT have been called with fabricated score
+    mock_repo.grade_submission.assert_not_called()
+    # Task must be marked FAILED
+    assessment_service._save_task_to_redis.assert_called()
+    saved_task = assessment_service._save_task_to_redis.call_args[0][1]
+    assert saved_task["status"] == "FAILED"
+    assert "Connection refused" in saved_task["error"] or "failed or was unreachable" in saved_task["error"]

@@ -2,6 +2,8 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import BackgroundTasks
+
 from app.core.exceptions import (
     ConflictException,
     NotFoundException,
@@ -34,10 +36,44 @@ from app.utils.oauth import get_google_auth_url, verify_and_get_google_user
 
 
 class AuthService:
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, background_tasks: Optional[BackgroundTasks] = None):
         self.db = db
         self.user_repo = UserRepository(db)
         self.token_repo = TokenRepository(db)
+        self.background_tasks = background_tasks
+
+    async def _dispatch_email(
+        self,
+        func,
+        *args,
+        background_tasks: Optional[BackgroundTasks] = None,
+        **kwargs,
+    ):
+        """
+        Dispatches email via FastAPI BackgroundTasks if provided, or awaits directly if None (e.g., in unit tests).
+        
+        NOTE (OPS-01 Delivery Guarantees):
+        In-process FastAPI BackgroundTasks run on the application process after the HTTP response
+        has been flushed to the client. This prevents slow/unresponsive SMTP handshakes from blocking
+        the API request lifecycle. In-process background tasks are NOT a durable message queue:
+        unhandled process terminations before task execution will drop the pending email.
+        For mission-critical distributed delivery guarantees at scale, an external task queue (such as Redis/Celery)
+        can be configured, but for local-first operations, BackgroundTasks provides non-blocking async execution.
+        """
+        bg = background_tasks or self.background_tasks
+        if bg is None:
+            await func(*args, **kwargs)
+            return
+
+        from app.core.task_queue import task_queue
+        task_name = getattr(func, "__name__", "send_email")
+        await task_queue.enqueue(
+            task_name,
+            *args,
+            background_tasks=bg,
+            fallback_func=func,
+            **kwargs,
+        )
 
     def generate_google_login_url(self, state: Optional[str] = None) -> str:
         return get_google_auth_url(state)
@@ -47,6 +83,7 @@ class AuthService:
         payload: SignupRequest,
         ip_address: Optional[str] = None,
         user_agent: Optional[str] = None,
+        background_tasks: Optional[BackgroundTasks] = None,
     ) -> TokenResponse:
         """
         Registers a new user with email & password, dispatches rich verification email,
@@ -83,11 +120,13 @@ class AuthService:
             details={"email": clean_email, "name": user.name},
         )
 
-        # Dispatch rich HTML verification email
-        await EmailService.send_verification_email(
+        # Dispatch rich HTML verification email out-of-band via background task
+        await self._dispatch_email(
+            EmailService.send_verification_email,
             to_email=user.email,
             name=user.name,
             token=verification_token,
+            background_tasks=background_tasks,
         )
 
         # Create session tokens
@@ -233,7 +272,11 @@ class AuthService:
         )
         return True
 
-    async def resend_verification_email(self, email: str) -> bool:
+    async def resend_verification_email(
+        self,
+        email: str,
+        background_tasks: Optional[BackgroundTasks] = None,
+    ) -> bool:
         """
         Resends email verification link. Returns True gracefully even if email not found.
         """
@@ -245,10 +288,12 @@ class AuthService:
         verification_expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
         await self.user_repo.set_verification_token(user.id, verification_token, verification_expires_at)
 
-        await EmailService.send_verification_email(
+        await self._dispatch_email(
+            EmailService.send_verification_email,
             to_email=user.email,
             name=user.name,
             token=verification_token,
+            background_tasks=background_tasks,
         )
         return True
 
@@ -257,6 +302,7 @@ class AuthService:
         email: str,
         ip_address: Optional[str] = None,
         user_agent: Optional[str] = None,
+        background_tasks: Optional[BackgroundTasks] = None,
     ) -> bool:
         """
         Generates secure password reset token and sends rich reset email.
@@ -279,10 +325,12 @@ class AuthService:
             status="SUCCESS",
         )
 
-        await EmailService.send_password_reset_email(
+        await self._dispatch_email(
+            EmailService.send_password_reset_email,
             to_email=user.email,
             name=user.name,
             token=reset_token,
+            background_tasks=background_tasks,
         )
         return True
 
@@ -292,6 +340,7 @@ class AuthService:
         new_password: str,
         ip_address: Optional[str] = None,
         user_agent: Optional[str] = None,
+        background_tasks: Optional[BackgroundTasks] = None,
     ) -> bool:
         """
         Resets user password using valid token and notifies user.
@@ -330,9 +379,11 @@ class AuthService:
             status="SUCCESS",
         )
 
-        await EmailService.send_password_changed_notification(
+        await self._dispatch_email(
+            EmailService.send_password_changed_notification,
             to_email=user.email,
             name=user.name,
+            background_tasks=background_tasks,
         )
         return True
 

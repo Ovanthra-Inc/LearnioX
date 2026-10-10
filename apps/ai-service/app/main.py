@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.logging_config import setup_logging
 from app.core.telemetry import setup_telemetry
+from app.core.metrics import AIMetricsMiddleware, metrics_endpoint
 from app.api.v1.router import api_v1_router
 from app.schemas.response import APIResponse
 
@@ -16,13 +17,16 @@ logger = setup_logging("ai-service", log_level="DEBUG" if settings.DEBUG else "I
 async def lifespan(app: FastAPI):
     setup_telemetry(app, "ai-service")
     logger.info(f"Starting LearnioX AI Microservice on port {settings.AI_SERVICE_PORT}...")
-    logger.info(f"Environment: {settings.ENVIRONMENT} | AI Model: {settings.AI_MODEL_NAME}")
-    if settings.GEMINI_API_KEY:
+    if settings.AI_PROVIDER.lower() == "azure" and settings.effective_azure_api_key:
+        logger.info("Azure OpenAI / AI Foundry Provider is configured and ready.")
+    elif settings.GEMINI_API_KEY:
         logger.info("Google Gemini AI API Key is configured and ready.")
     else:
         if settings.ENVIRONMENT.lower() == "production":
-            raise RuntimeError("CRITICAL CONFIGURATION ERROR: GEMINI_API_KEY must be set in production mode!")
-        logger.warning("GEMINI_API_KEY not set — running with local deterministic simulation mode.")
+            raise RuntimeError(
+                "CRITICAL CONFIGURATION ERROR: An AI Provider API Key (AZURE_OPENAI_API_KEY or GEMINI_API_KEY) must be set in production mode!"
+            )
+        logger.warning("No AI API keys set — running with local deterministic simulation mode.")
     yield
     logger.info("Shutting down LearnioX AI Microservice...")
 
@@ -44,6 +48,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(AIMetricsMiddleware, service_name="ai-service")
 
 from app.middleware.auth import AIAuthRateLimitMiddleware
 app.add_middleware(AIAuthRateLimitMiddleware)
@@ -90,14 +95,39 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # Health check on root & ingress prefix
 @app.get("/health", tags=["Health"])
-@app.get("/ready", tags=["Health"])
 @app.get("/api/v1/ai/health", tags=["Health"])
-@app.get("/api/v1/ai/ready", tags=["Health"])
 async def root_health():
+    """Liveness probe: verifies AI service process is responding."""
     return APIResponse.ok(
         data={"service": "ai-service", "status": "healthy"},
         message="LearnioX AI Service is operational",
     )
+
+
+@app.get("/ready", tags=["Health"])
+@app.get("/api/v1/ai/ready", tags=["Health"])
+async def root_ready():
+    """Readiness probe: validates AI provider configuration and readiness."""
+    configured = (
+        (settings.AI_PROVIDER.lower() == "azure" and bool(settings.effective_azure_api_key))
+        or bool(settings.GEMINI_API_KEY)
+        or settings.ENVIRONMENT.lower() != "production"
+    )
+    return APIResponse.ok(
+        data={
+            "service": "ai-service",
+            "status": "healthy" if configured else "unhealthy",
+            "provider": settings.AI_PROVIDER,
+            "configured": configured,
+        },
+        message="AI Service readiness verified",
+    )
+
+
+@app.get("/metrics", tags=["Metrics"])
+@app.get("/api/v1/ai/metrics", tags=["Metrics"])
+async def ai_metrics():
+    return metrics_endpoint()
 
 
 # Register API v1

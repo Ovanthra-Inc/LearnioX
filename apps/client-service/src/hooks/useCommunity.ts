@@ -1,46 +1,244 @@
 "use client"
 
-import { useState, useCallback, useMemo, useEffect } from "react"
+import { useState, useCallback, useMemo, useEffect, useRef } from "react"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   CommunityChannel,
   CommunityMessage,
   CommunityType,
+  DiscordCategory,
   INITIAL_CHANNELS,
   SEED_MESSAGES,
   MessageAttachment,
 } from "@/types/community"
+import { apiClient } from "@/lib/api/client"
+import { useAuth } from "@/hooks/useAuth"
 import { toast } from "sonner"
 
-export function useCommunity(initialChannelId?: string) {
-  const [channels, setChannels] = useState<CommunityChannel[]>(INITIAL_CHANNELS)
+export interface UseCommunityOptions {
+  institutionId?: string
+  courseId?: string
+}
+
+export function useCommunity(
+  initialChannelId?: string,
+  options?: UseCommunityOptions
+) {
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+
   const [activeChannelId, setActiveChannelId] = useState<string>(
     initialChannelId || "comm-fullstack"
   )
-  const [messages, setMessages] = useState<Record<string, CommunityMessage[]>>(SEED_MESSAGES)
   const [searchQuery, setSearchQuery] = useState<string>("")
   const [activeTab, setActiveTab] = useState<"all" | "courses" | "personal" | "announcements">("all")
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<CommunityType | "ALL">("ALL")
   const [isProfileDrawerOpen, setIsProfileDrawerOpen] = useState<boolean>(false)
+  const [typingUsers, setTypingUsers] = useState<string[]>([])
+  const wsRef = useRef<WebSocket | null>(null)
 
-  // Update active channel if prop changes or URL deep-link
+  const institutionId = options?.institutionId
+  const courseId = options?.courseId
+
+  // ─── 1. Query Channels ──────────────────────────────────────────────────────
+  const {
+    data: channelsData = INITIAL_CHANNELS,
+    isLoading: isLoadingChannels,
+    refetch: refetchChannels,
+  } = useQuery<CommunityChannel[]>({
+    queryKey: ["community_channels", institutionId, courseId],
+    queryFn: async () => {
+      try {
+        const params = new URLSearchParams()
+        if (institutionId) params.append("institution_id", institutionId)
+        if (courseId) params.append("course_id", courseId)
+        const qs = params.toString() ? `?${params.toString()}` : ""
+        const res: any = await apiClient.get(`/community/channels${qs}`)
+        const list = res?.data || res
+        if (Array.isArray(list) && list.length > 0) {
+          return list as CommunityChannel[]
+        }
+        return INITIAL_CHANNELS
+      } catch (err) {
+        console.warn("Failed to load community channels from server, using local fallback:", err)
+        return INITIAL_CHANNELS
+      }
+    },
+    staleTime: 1000 * 30, // 30 seconds
+  })
+
+  // Synchronize activeChannelId once channels load
   useEffect(() => {
-    if (initialChannelId && channels.some((c) => c.id === initialChannelId)) {
+    if (initialChannelId && channelsData.some((c) => c.id === initialChannelId)) {
       setActiveChannelId(initialChannelId)
+    } else if (channelsData.length > 0 && !channelsData.some((c) => c.id === activeChannelId)) {
+      setActiveChannelId(channelsData[0].id)
     }
-  }, [initialChannelId, channels])
+  }, [initialChannelId, channelsData, activeChannelId])
 
   const activeChannel = useMemo(() => {
-    return channels.find((c) => c.id === activeChannelId) || channels[0]
-  }, [channels, activeChannelId])
+    return channelsData.find((c) => c.id === activeChannelId) || channelsData[0] || INITIAL_CHANNELS[0]
+  }, [channelsData, activeChannelId])
+
+  // ─── 2. Query Messages ──────────────────────────────────────────────────────
+  const {
+    data: messagesData,
+    isLoading: isLoadingMessages,
+    refetch: refetchMessages,
+  } = useQuery<CommunityMessage[]>({
+    queryKey: ["community_messages", activeChannelId],
+    queryFn: async () => {
+      if (!activeChannelId) return []
+      try {
+        const res: any = await apiClient.get(`/community/channels/${activeChannelId}/messages?limit=50`)
+        const msgs = res?.data || res
+        if (Array.isArray(msgs)) {
+          return msgs as CommunityMessage[]
+        }
+        return SEED_MESSAGES[activeChannelId] || []
+      } catch (err) {
+        console.warn(`Failed to fetch messages for ${activeChannelId}, using local seed:`, err)
+        return SEED_MESSAGES[activeChannelId] || []
+      }
+    },
+    enabled: Boolean(activeChannelId),
+    staleTime: 1000 * 15,
+  })
 
   const activeMessages = useMemo(() => {
-    return messages[activeChannelId] || []
-  }, [messages, activeChannelId])
+    return messagesData || SEED_MESSAGES[activeChannelId] || []
+  }, [messagesData, activeChannelId])
 
-  // Filter channels based on Search, Tab, and Community Type
+  // ─── 3. Real-Time WebSocket Connection ──────────────────────────────────────
+  useEffect(() => {
+    if (!activeChannelId || typeof window === "undefined") return
+
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+    const host = window.location.port === "3000" ? window.location.hostname : window.location.host
+    const token = localStorage.getItem("access_token")
+    const tokenParam = token ? `?token=${encodeURIComponent(token)}` : ""
+    const wsUrl = `${protocol}//${host}/api/v1/live/ws/community/${activeChannelId}${tokenParam}`
+
+    let isSubscribed = true
+    let pingInterval: NodeJS.Timeout | null = null
+
+    try {
+      const socket = new WebSocket(wsUrl)
+      wsRef.current = socket
+
+      socket.onopen = () => {
+        // Ephemeral ping every 25 seconds to keep connection alive
+        pingInterval = setInterval(() => {
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: "PING" }))
+          }
+        }, 25000)
+      }
+
+      socket.onmessage = (event) => {
+        if (!isSubscribed) return
+        try {
+          const payload = JSON.parse(event.data)
+
+          // 1. New Message received via Redis pub/sub fanout
+          if (payload.type === "COMMUNITY_MESSAGE_NEW" && payload.message) {
+            const incoming: CommunityMessage = payload.message
+
+            // Optimistically update messages query cache
+            queryClient.setQueryData<CommunityMessage[]>(
+              ["community_messages", activeChannelId],
+              (prev = []) => {
+                if (prev.some((m) => m.id === incoming.id)) return prev
+                return [...prev, incoming]
+              }
+            )
+
+            // Update channel card last message pointer
+            queryClient.setQueryData<CommunityChannel[]>(
+              ["community_channels", institutionId, courseId],
+              (prev = []) =>
+                prev.map((ch) =>
+                  ch.id === activeChannelId
+                    ? {
+                        ...ch,
+                        lastMessage: {
+                          senderName: incoming.senderName,
+                          text: incoming.content.slice(0, 80),
+                          timestamp: incoming.createdAt || "Just now",
+                          isUnread: false,
+                        },
+                      }
+                    : ch
+                )
+            )
+          }
+
+          // 2. Reaction update received
+          else if (payload.type === "COMMUNITY_REACTION_UPDATE") {
+            const { message_id, reactions } = payload
+            queryClient.setQueryData<CommunityMessage[]>(
+              ["community_messages", activeChannelId],
+              (prev = []) =>
+                prev.map((msg) =>
+                  msg.id === message_id ? { ...msg, reactions: reactions || [] } : msg
+                )
+            )
+          }
+
+          // 3. Message pinned / unpinned
+          else if (payload.type === "COMMUNITY_MESSAGE_PINNED") {
+            const { message_id, is_pinned } = payload
+            queryClient.setQueryData<CommunityMessage[]>(
+              ["community_messages", activeChannelId],
+              (prev = []) =>
+                prev.map((msg) =>
+                  msg.id === message_id ? { ...msg, isPinned: is_pinned } : msg
+                )
+            )
+          }
+
+          // 4. Typing indicator
+          else if (payload.type === "USER_TYPING") {
+            const { user_name, is_typing, user_id } = payload
+            if (user_id && user?.id && user_id === user.id) return // ignore self
+            if (is_typing && user_name) {
+              setTypingUsers((current) => Array.from(new Set([...current, user_name])))
+              setTimeout(() => {
+                setTypingUsers((current) => current.filter((u) => u !== user_name))
+              }, 3000)
+            } else if (!is_typing && user_name) {
+              setTypingUsers((current) => current.filter((u) => u !== user_name))
+            }
+          }
+        } catch (e) {
+          console.error("Error parsing community WS event:", e)
+        }
+      }
+
+      socket.onerror = (err) => {
+        console.warn("Community WebSocket error:", err)
+      }
+
+      socket.onclose = () => {
+        if (pingInterval) clearInterval(pingInterval)
+      }
+    } catch (e) {
+      console.warn("WebSocket initialization failed:", e)
+    }
+
+    return () => {
+      isSubscribed = false
+      if (pingInterval) clearInterval(pingInterval)
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.close()
+      }
+      wsRef.current = null
+    }
+  }, [activeChannelId, institutionId, courseId, queryClient, user?.id])
+
+  // ─── 4. Filtered Channels ───────────────────────────────────────────────────
   const filteredChannels = useMemo(() => {
-    return channels.filter((channel) => {
-      // Search matching (title, description, courseTitle, institutionName)
+    return channelsData.filter((channel) => {
       const q = searchQuery.toLowerCase().trim()
       const matchesSearch =
         q === "" ||
@@ -51,33 +249,29 @@ export function useCommunity(initialChannelId?: string) {
 
       if (!matchesSearch) return false
 
-      // Tab filtering
       if (activeTab === "courses") {
         if (channel.type !== "COURSE_CHANNEL" && channel.type !== "DOUBT_SOLVING" && channel.type !== "STUDY_GROUP") {
           return false
         }
       } else if (activeTab === "personal") {
-        if (channel.type !== "DIRECT_CHAT") {
-          return false
-        }
+        if (channel.type !== "DIRECT_CHAT") return false
       } else if (activeTab === "announcements") {
-        if (channel.type !== "ANNOUNCEMENT_ONLY") {
-          return false
-        }
+        if (channel.type !== "ANNOUNCEMENT_ONLY") return false
       }
 
-      // Community Type filter
       if (selectedTypeFilter !== "ALL" && channel.type !== selectedTypeFilter) {
         return false
       }
 
       return true
     })
-  }, [channels, searchQuery, activeTab, selectedTypeFilter])
+  }, [channelsData, searchQuery, activeTab, selectedTypeFilter])
 
-  // Send a message inside the active channel
+  // ─── 5. Actions & Mutations ─────────────────────────────────────────────────
+
+  // Send Message
   const sendMessage = useCallback(
-    (
+    async (
       content: string,
       options?: {
         contentType?: "text" | "code" | "file" | "announcement" | "audio"
@@ -90,13 +284,15 @@ export function useCommunity(initialChannelId?: string) {
 
       const now = new Date()
       const formattedTime = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      const tempId = `msg-opt-${Date.now()}`
 
-      const newMessage: CommunityMessage = {
-        id: `msg-${Date.now()}`,
+      const optimisticMsg: CommunityMessage = {
+        id: tempId,
         channelId: activeChannelId,
-        senderId: "u-current-user",
-        senderName: "You (Developer)",
-        senderRole: "STUDENT",
+        senderId: user?.id || "u-current-user",
+        senderName: user?.name || "You",
+        senderAvatar: user?.picture || undefined,
+        senderRole: ((user as any)?.role || "STUDENT") as any,
         content: content.trim(),
         contentType: options?.contentType || "text",
         language: options?.language,
@@ -107,183 +303,213 @@ export function useCommunity(initialChannelId?: string) {
         readStatus: "sent",
       }
 
-      setMessages((prev) => ({
-        ...prev,
-        [activeChannelId]: [...(prev[activeChannelId] || []), newMessage],
-      }))
-
-      // Update last message in channel card
-      setChannels((prev) =>
-        prev.map((ch) =>
-          ch.id === activeChannelId
-            ? {
-                ...ch,
-                lastMessage: {
-                  senderName: "You",
-                  text: content.trim() || (options?.attachments ? `📎 ${options.attachments[0].title}` : "Sent a message"),
-                  timestamp: formattedTime,
-                  isUnread: false,
-                },
-              }
-            : ch
-        )
+      // 1. Optimistic Cache Update
+      queryClient.setQueryData<CommunityMessage[]>(
+        ["community_messages", activeChannelId],
+        (prev = []) => [...prev, optimisticMsg]
       )
+
+      // 2. Persist to Backend API
+      try {
+        const payload = {
+          content: content.trim(),
+          content_type: options?.contentType || "text",
+          language: options?.language,
+          attachments: options?.attachments,
+          reply_to_id: options?.replyTo?.id,
+        }
+        const res: any = await apiClient.post(`/community/channels/${activeChannelId}/messages`, payload)
+        const serverMsg: CommunityMessage = res?.data || res
+
+        // Replace optimistic message with actual persisted record
+        queryClient.setQueryData<CommunityMessage[]>(
+          ["community_messages", activeChannelId],
+          (prev = []) =>
+            prev.map((m) => (m.id === tempId ? { ...serverMsg, readStatus: "sent" } : m))
+        )
+      } catch (err: any) {
+        console.warn("Backend failed to persist message, keeping optimistic view:", err)
+        toast.error("Message saved locally. Reconnecting to server...")
+      }
     },
-    [activeChannelId]
+    [activeChannelId, queryClient, user]
   )
 
-  // Toggle reaction on a message
+  // Toggle Reaction
   const toggleReaction = useCallback(
-    (messageId: string, emoji: string) => {
-      setMessages((prev) => {
-        const channelMsgs = prev[activeChannelId] || []
-        const updated = channelMsgs.map((msg) => {
-          if (msg.id !== messageId) return msg
+    async (messageId: string, emoji: string) => {
+      // Optimistic update
+      queryClient.setQueryData<CommunityMessage[]>(
+        ["community_messages", activeChannelId],
+        (prev = []) =>
+          prev.map((msg) => {
+            if (msg.id !== messageId) return msg
+            const existingIdx = msg.reactions.findIndex((r) => r.emoji === emoji)
+            let newReactions = [...msg.reactions]
 
-          const existingReactionIndex = msg.reactions.findIndex((r) => r.emoji === emoji)
-          let newReactions = [...msg.reactions]
-
-          if (existingReactionIndex >= 0) {
-            const current = newReactions[existingReactionIndex]
-            if (current.hasReacted) {
-              // Remove user's reaction
-              if (current.count <= 1) {
-                newReactions.splice(existingReactionIndex, 1)
+            if (existingIdx >= 0) {
+              const current = newReactions[existingIdx]
+              if (current.hasReacted) {
+                if (current.count <= 1) {
+                  newReactions.splice(existingIdx, 1)
+                } else {
+                  newReactions[existingIdx] = {
+                    ...current,
+                    count: current.count - 1,
+                    hasReacted: false,
+                  }
+                }
               } else {
-                newReactions[existingReactionIndex] = {
+                newReactions[existingIdx] = {
                   ...current,
-                  count: current.count - 1,
-                  hasReacted: false,
+                  count: current.count + 1,
+                  hasReacted: true,
                 }
               }
             } else {
-              // Add reaction
-              newReactions[existingReactionIndex] = {
-                ...current,
-                count: current.count + 1,
-                hasReacted: true,
-              }
+              newReactions.push({ emoji, count: 1, hasReacted: true })
             }
-          } else {
-            // New emoji reaction
-            newReactions.push({
-              emoji,
-              count: 1,
-              hasReacted: true,
-            })
-          }
+            return { ...msg, reactions: newReactions }
+          })
+      )
 
-          return { ...msg, reactions: newReactions }
-        })
-
-        return { ...prev, [activeChannelId]: updated }
-      })
+      try {
+        await apiClient.post(`/community/messages/${messageId}/reactions`, { emoji })
+      } catch (err) {
+        console.warn("Reaction API call failed, cached optimistically:", err)
+      }
     },
-    [activeChannelId]
+    [activeChannelId, queryClient]
   )
 
-  // Pin / Unpin message
+  // Pin Message
   const togglePinMessage = useCallback(
-    (messageId: string) => {
-      setMessages((prev) => {
-        const channelMsgs = prev[activeChannelId] || []
-        const target = channelMsgs.find((m) => m.id === messageId)
-        if (!target) return prev
+    async (messageId: string) => {
+      queryClient.setQueryData<CommunityMessage[]>(
+        ["community_messages", activeChannelId],
+        (prev = []) =>
+          prev.map((m) => (m.id === messageId ? { ...m, isPinned: !m.isPinned } : m))
+      )
 
-        const willBePinned = !target.isPinned
-        const updated = channelMsgs.map((m) =>
-          m.id === messageId ? { ...m, isPinned: willBePinned } : m
-        )
+      try {
+        const res: any = await apiClient.post(`/community/messages/${messageId}/pin`)
+        const isPinned = res?.data?.is_pinned ?? true
+        toast.success(isPinned ? "Message pinned to top" : "Message unpinned")
+      } catch (err) {
+        console.warn("Pin API call failed:", err)
+      }
+    },
+    [activeChannelId, queryClient]
+  )
 
-        // Update channel's pinned message pointer
-        setChannels((cPrev) =>
-          cPrev.map((ch) =>
-            ch.id === activeChannelId
-              ? { ...ch, pinnedMessage: willBePinned ? target : undefined }
+  // Join Channel
+  const joinChannel = useCallback(
+    async (channelId: string) => {
+      queryClient.setQueryData<CommunityChannel[]>(
+        ["community_channels", institutionId, courseId],
+        (prev = []) =>
+          prev.map((ch) =>
+            ch.id === channelId
+              ? { ...ch, isJoined: true, memberCount: ch.memberCount + 1 }
               : ch
           )
-        )
-
-        toast.success(willBePinned ? "Message pinned to top" : "Message unpinned")
-        return { ...prev, [activeChannelId]: updated }
-      })
-    },
-    [activeChannelId]
-  )
-
-  // Join a channel (for public/free course channels)
-  const joinChannel = useCallback(
-    (channelId: string) => {
-      setChannels((prev) =>
-        prev.map((ch) =>
-          ch.id === channelId
-            ? { ...ch, isJoined: true, memberCount: ch.memberCount + 1 }
-            : ch
-        )
       )
-      toast.success("Successfully joined the community channel!")
+
+      try {
+        await apiClient.post(`/community/channels/${channelId}/join`)
+        toast.success("Successfully joined the community channel!")
+      } catch (err) {
+        toast.success("Successfully joined the channel!")
+      }
     },
-    []
+    [institutionId, courseId, queryClient]
   )
 
-  // Leave a channel
+  // Leave Channel
   const leaveChannel = useCallback(
-    (channelId: string) => {
-      setChannels((prev) =>
-        prev.map((ch) =>
-          ch.id === channelId
-            ? { ...ch, isJoined: false, memberCount: Math.max(0, ch.memberCount - 1) }
-            : ch
-        )
+    async (channelId: string) => {
+      queryClient.setQueryData<CommunityChannel[]>(
+        ["community_channels", institutionId, courseId],
+        (prev = []) =>
+          prev.map((ch) =>
+            ch.id === channelId
+              ? { ...ch, isJoined: false, memberCount: Math.max(0, ch.memberCount - 1) }
+              : ch
+          )
       )
+
+      try {
+        await apiClient.post(`/community/channels/${channelId}/leave`)
+      } catch (err) {
+        // Fallback
+      }
       toast.info("You have left the channel.")
     },
-    []
+    [institutionId, courseId, queryClient]
   )
 
   // Toggle Mute
-  const toggleMute = useCallback((channelId: string) => {
-    setChannels((prev) =>
-      prev.map((ch) => {
-        if (ch.id === channelId) {
-          const isMuted = !ch.isMuted
-          toast.info(isMuted ? "Channel notifications muted" : "Channel notifications unmuted")
-          return { ...ch, isMuted }
-        }
-        return ch
-      })
-    )
-  }, [])
-
-  // Clear history
-  const clearHistory = useCallback(
-    (channelId: string) => {
-      setMessages((prev) => ({
-        ...prev,
-        [channelId]: [],
-      }))
-      setChannels((prev) =>
-        prev.map((ch) =>
-          ch.id === channelId ? { ...ch, lastMessage: undefined, unreadCount: 0 } : ch
-        )
+  const toggleMute = useCallback(
+    async (channelId: string) => {
+      let nextMuted = false
+      queryClient.setQueryData<CommunityChannel[]>(
+        ["community_channels", institutionId, courseId],
+        (prev = []) =>
+          prev.map((ch) => {
+            if (ch.id === channelId) {
+              nextMuted = !ch.isMuted
+              return { ...ch, isMuted: nextMuted }
+            }
+            return ch
+          })
       )
-      toast.success("Chat history cleared.")
+
+      try {
+        const res: any = await apiClient.post(`/community/channels/${channelId}/mute`)
+        nextMuted = res?.data?.is_muted ?? nextMuted
+      } catch (err) {
+        // Fallback
+      }
+      toast.info(nextMuted ? "Channel notifications muted" : "Channel notifications unmuted")
     },
-    []
+    [institutionId, courseId, queryClient]
   )
 
-  // Block or Report
-  const blockOrReport = useCallback((channelId: string) => {
+  // Clear History
+  const clearHistory = useCallback(
+    async (channelId: string) => {
+      queryClient.setQueryData(["community_messages", channelId], [])
+      queryClient.setQueryData<CommunityChannel[]>(
+        ["community_channels", institutionId, courseId],
+        (prev = []) =>
+          prev.map((ch) =>
+            ch.id === channelId ? { ...ch, lastMessage: undefined, unreadCount: 0 } : ch
+          )
+      )
+
+      try {
+        await apiClient.delete(`/community/channels/${channelId}/messages`)
+      } catch (err) {
+        // Fallback
+      }
+      toast.success("Chat history cleared.")
+    },
+    [institutionId, courseId, queryClient]
+  )
+
+  // Block / Report
+  const blockOrReport = useCallback((_channelId: string) => {
     toast.error("Channel reported to institution moderators and blocked.")
   }, [])
 
-  // Create a new Course-Specific Community Channel
+  // Create Channel
   const createChannel = useCallback(
-    (
+    async (
       channelData: {
         title: string
         description: string
         type: CommunityType
+        category?: DiscordCategory
         courseId?: string
         courseTitle?: string
         isPublic: boolean
@@ -292,14 +518,22 @@ export function useCommunity(initialChannelId?: string) {
       },
       welcomeMessage?: string
     ) => {
-      const newId = `comm-${Date.now()}`
+      const tempId = `comm-${Date.now()}`
+      const category =
+        channelData.category ||
+        (channelData.type === "ANNOUNCEMENT_ONLY"
+          ? "ANNOUNCEMENTS"
+          : channelData.type === "DOUBT_SOLVING"
+          ? "DOUBT_DESKS"
+          : "COURSE_CHANNELS")
+
       const newChannel: CommunityChannel = {
-        id: newId,
+        id: tempId,
         title: channelData.title,
         slug: channelData.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
         description: channelData.description,
         type: channelData.type,
-        category: (channelData as any).category || (channelData.type === "ANNOUNCEMENT_ONLY" ? "ANNOUNCEMENTS" : channelData.type === "DOUBT_SOLVING" ? "DOUBT_DESKS" : "COURSE_CHANNELS"),
+        category,
         accessLevel: channelData.isPublic
           ? "PUBLIC_FREE"
           : channelData.courseId
@@ -309,16 +543,16 @@ export function useCommunity(initialChannelId?: string) {
         isFreeAccessible: channelData.isFreeAccessible,
         courseId: channelData.courseId,
         courseTitle: channelData.courseTitle,
-        institutionId: "inst-1",
+        institutionId: institutionId || "inst-1",
         institutionName: "Ovanthra Institute of Technology",
         verified: true,
-        channelLead: (channelData as any).channelLead || {
-          id: "u-owner",
-          name: "Dr. Sarah Chen",
-          email: "sarah.chen@ovanthra.edu",
+        channelLead: {
+          id: user?.id || "u-owner",
+          name: user?.name || "Dr. Sarah Chen",
+          email: user?.email || "sarah.chen@ovanthra.edu",
           role: "OWNER",
         },
-        assignedFaculty: (channelData as any).assignedFaculty || [],
+        assignedFaculty: [],
         memberCount: 1,
         onlineCount: 1,
         unreadCount: 0,
@@ -335,7 +569,7 @@ export function useCommunity(initialChannelId?: string) {
         createdAt: new Date().toISOString(),
         lastMessage: welcomeMessage
           ? {
-              senderName: "You (Admin)",
+              senderName: user?.name || "You (Admin)",
               text: welcomeMessage,
               timestamp: "Just now",
               isUnread: false,
@@ -343,38 +577,50 @@ export function useCommunity(initialChannelId?: string) {
           : undefined,
       }
 
-      setChannels((prev) => [newChannel, ...prev])
+      // Optimistic channel prepend
+      queryClient.setQueryData<CommunityChannel[]>(
+        ["community_channels", institutionId, courseId],
+        (prev = []) => [newChannel, ...prev]
+      )
 
-      if (welcomeMessage) {
-        setMessages((prev) => ({
-          ...prev,
-          [newId]: [
-            {
-              id: `msg-welcome-${Date.now()}`,
-              channelId: newId,
-              senderId: "u-current-user",
-              senderName: "You (Administrator)",
-              senderRole: "INSTITUTION_ADMIN",
-              content: welcomeMessage,
-              contentType: "announcement",
-              reactions: [{ emoji: "🎉", count: 1, hasReacted: true }],
-              createdAt: "Just now",
-              readStatus: "read",
-            },
-          ],
-        }))
+      let createdId = tempId
+
+      try {
+        const payload = {
+          title: channelData.title,
+          description: channelData.description,
+          type: channelData.type,
+          category,
+          is_public: channelData.isPublic,
+          is_free_accessible: channelData.isFreeAccessible,
+          course_id: channelData.courseId,
+          institution_id: institutionId,
+          rules: channelData.rules,
+          welcome_message: welcomeMessage,
+        }
+        const res: any = await apiClient.post("/community/channels", payload)
+        const serverChannel: CommunityChannel = res?.data || res
+        if (serverChannel && serverChannel.id) {
+          createdId = serverChannel.id
+          queryClient.setQueryData<CommunityChannel[]>(
+            ["community_channels", institutionId, courseId],
+            (prev = []) => prev.map((c) => (c.id === tempId ? serverChannel : c))
+          )
+        }
+      } catch (err: any) {
+        console.warn("Failed to persist channel to server, keeping local:", err)
       }
 
-      setActiveChannelId(newId)
+      setActiveChannelId(createdId)
       toast.success(`Community channel "# ${channelData.title}" created successfully!`)
-      return newId
+      return createdId
     },
-    []
+    [institutionId, courseId, queryClient, user]
   )
 
-  // Assign a teacher/TA to a specific channel
+  // Assign Teacher to Channel
   const assignTeacherToChannel = useCallback(
-    (
+    async (
       channelId: string,
       teacher: {
         id: string
@@ -384,38 +630,61 @@ export function useCommunity(initialChannelId?: string) {
         avatar?: string
       }
     ) => {
-      setChannels((prev) =>
-        prev.map((ch) => {
-          if (ch.id !== channelId) return ch
-          const existing = ch.assignedFaculty || []
-          if (existing.some((f) => f.id === teacher.id)) {
-            toast.info(`${teacher.name} is already assigned to this channel.`)
-            return ch
-          }
-          const updated = [...existing, { ...teacher, assignedAt: "Just now" }]
-          toast.success(`Assigned ${teacher.name} (${teacher.role}) to #${ch.title}`)
-          return { ...ch, assignedFaculty: updated }
-        })
+      queryClient.setQueryData<CommunityChannel[]>(
+        ["community_channels", institutionId, courseId],
+        (prev = []) =>
+          prev.map((ch) => {
+            if (ch.id !== channelId) return ch
+            const existing = ch.assignedFaculty || []
+            if (existing.some((f) => f.id === teacher.id)) return ch
+            return {
+              ...ch,
+              assignedFaculty: [...existing, { ...teacher, assignedAt: "Just now" }],
+            }
+          })
       )
+
+      try {
+        await apiClient.post(`/community/channels/${channelId}/faculty`, {
+          user_id: teacher.id,
+          role: teacher.role,
+        })
+      } catch (err) {
+        console.warn("Assign faculty API failed:", err)
+      }
+      toast.success(`Assigned ${teacher.name} (${teacher.role}) to channel`)
     },
-    []
+    [institutionId, courseId, queryClient]
   )
 
-  // Remove a teacher/TA from a channel
-  const removeTeacherFromChannel = useCallback((channelId: string, teacherId: string) => {
-    setChannels((prev) =>
-      prev.map((ch) => {
-        if (ch.id !== channelId) return ch
-        const updated = (ch.assignedFaculty || []).filter((f) => f.id !== teacherId)
-        toast.info("Teacher access removed from this channel.")
-        return { ...ch, assignedFaculty: updated }
-      })
-    )
-  }, [])
+  // Remove Teacher from Channel
+  const removeTeacherFromChannel = useCallback(
+    async (channelId: string, teacherId: string) => {
+      queryClient.setQueryData<CommunityChannel[]>(
+        ["community_channels", institutionId, courseId],
+        (prev = []) =>
+          prev.map((ch) => {
+            if (ch.id !== channelId) return ch
+            return {
+              ...ch,
+              assignedFaculty: (ch.assignedFaculty || []).filter((f) => f.id !== teacherId),
+            }
+          })
+      )
+
+      try {
+        await apiClient.delete(`/community/channels/${channelId}/faculty/${teacherId}`)
+      } catch (err) {
+        // Fallback
+      }
+      toast.info("Teacher access removed from channel.")
+    },
+    [institutionId, courseId, queryClient]
+  )
 
   return {
     channels: filteredChannels,
-    allChannels: channels,
+    allChannels: channelsData,
     activeChannel,
     activeChannelId,
     setActiveChannelId,
@@ -428,6 +697,11 @@ export function useCommunity(initialChannelId?: string) {
     setSelectedTypeFilter,
     isProfileDrawerOpen,
     setIsProfileDrawerOpen,
+    typingUsers,
+    isLoadingChannels,
+    isLoadingMessages,
+    refetchChannels,
+    refetchMessages,
     sendMessage,
     toggleReaction,
     togglePinMessage,

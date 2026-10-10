@@ -1,10 +1,11 @@
 "use client"
 
-import React, { useState, useMemo, useEffect } from "react"
+import React, { useState, useMemo, useEffect, useRef } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { AppSidebar } from "@/components/app-sidebar"
 import { NavUser } from "@/components/nav-user"
+import { AITutorDrawer } from "@/components/classroom/ai-tutor-drawer"
 import {
   SidebarInset,
   SidebarProvider,
@@ -17,6 +18,8 @@ import {
   VolumeX,
   Maximize2,
   CheckCircle2,
+  PictureInPicture2,
+  Settings,
   Clock,
   MessageSquare,
   FileText,
@@ -202,7 +205,7 @@ export default function CourseLearningWorkspacePage() {
 
   // Active Lesson State
   const [activeLessonId, setActiveLessonId] = useState<string>("")
-  const [activeTab, setActiveTab] = useState<"live" | "qa" | "notes" | "discussions" | "resources">("live")
+  const [activeTab, setActiveTab] = useState<"live" | "transcript" | "qa" | "notes" | "discussions" | "resources">("live")
 
   // Update activeLessonId when modules change
   useEffect(() => {
@@ -218,6 +221,74 @@ export default function CourseLearningWorkspacePage() {
   const [isPlaying, setIsPlaying] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
   const [playbackSpeed, setPlaybackSpeed] = useState("1x")
+  const [videoQuality, setVideoQuality] = useState("Auto (1080p)")
+  const [isTutorOpen, setIsTutorOpen] = useState(false)
+  const [savedPosition, setSavedPosition] = useState<number>(0)
+  const [currentPlaybackTime, setCurrentPlaybackTime] = useState<number>(0)
+  const [transcriptSearch, setTranscriptSearch] = useState<string>("")
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const videoContainerRef = useRef<HTMLDivElement>(null)
+
+  const QUALITIES = ["Auto (1080p)", "1080p HD", "720p HD", "480p SD"]
+
+  const handleCycleQuality = () => {
+    const nextIdx = (QUALITIES.indexOf(videoQuality) + 1) % QUALITIES.length
+    const nextQ = QUALITIES[nextIdx]
+    setVideoQuality(nextQ)
+    toast.info(`Switched video resolution to ${nextQ} (Adaptive HLS)`)
+  }
+
+  const handleToggleFullscreen = () => {
+    if (!videoContainerRef.current) return
+    if (!document.fullscreenElement) {
+      videoContainerRef.current.requestFullscreen?.().catch(() => {})
+      toast.info("Entered fullscreen mode")
+    } else {
+      document.exitFullscreen?.().catch(() => {})
+      toast.info("Exited fullscreen mode")
+    }
+  }
+
+  const handleTogglePiP = () => {
+    if (videoRef.current) {
+      if (document.pictureInPictureElement) {
+        document.exitPictureInPicture?.().catch(() => {})
+      } else if (videoRef.current.requestPictureInPicture) {
+        videoRef.current.requestPictureInPicture().catch(() => {})
+        toast.info("Picture-in-Picture active")
+      }
+    }
+  }
+
+  // Synchronize playback rate and mute state to video element
+  useEffect(() => {
+    if (videoRef.current) {
+      const rate = parseFloat(playbackSpeed.replace("x", "")) || 1
+      videoRef.current.playbackRate = rate
+      videoRef.current.muted = isMuted
+    }
+  }, [playbackSpeed, isMuted])
+
+  // Fetch saved video progress and resume playback
+  useEffect(() => {
+    if (!activeLessonId || activeLessonId === "empty") return
+    apiClient
+      .get(`/lessons/${activeLessonId}/progress`)
+      .then((res: any) => {
+        const lastPos = res?.data?.last_position || 0
+        if (lastPos > 0) {
+          setSavedPosition(lastPos)
+          if (videoRef.current) {
+            videoRef.current.currentTime = lastPos
+          }
+          const mins = Math.floor(lastPos / 60)
+          const secs = String(Math.floor(lastPos % 60)).padStart(2, "0")
+          toast.info(`Resumed lecture playback at ${mins}:${secs}`)
+        }
+      })
+      .catch(() => {})
+  }, [activeLessonId])
+
   const [notesList, setNotesList] = useState<{ id: string; time: string; text: string }[]>([
     {
       id: "n-1",
@@ -332,10 +403,11 @@ export default function CourseLearningWorkspacePage() {
   useEffect(() => {
     if (!isPlaying || !activeLessonId || activeLessonId === "empty") return
     const timer = setInterval(() => {
+      const currentPos = videoRef.current ? Math.floor(videoRef.current.currentTime) : 15
       updateProgress({
         lessonId: activeLessonId,
         watchTime: 15,
-        lastPosition: 15,
+        lastPosition: currentPos,
       }).catch(() => {})
     }, 15000)
     return () => clearInterval(timer)
@@ -365,6 +437,74 @@ export default function CourseLearningWorkspacePage() {
     readTime: "0 min",
     completed: false,
     description: "This course does not contain published lessons yet.",
+  }
+
+  // Whisper / AI Synchronized Transcript Cues
+  const transcriptCues = useMemo(() => {
+    const raw = currentLesson.transcript || ""
+    if (!raw) {
+      return [
+        { id: "c-0", start: 0, end: 120, time: "00:00", text: "Welcome to this lecture. Let's start with the architectural principles and core foundations." },
+        { id: "c-1", start: 120, end: 300, time: "02:00", text: "Examining runtime configuration, service isolation, and execution bounds." },
+        { id: "c-2", start: 300, end: 540, time: "05:00", text: "Deep dive into production deployment telemetry, tracing, and distributed logs." },
+        { id: "c-3", start: 540, end: 720, time: "09:00", text: "Hands-on implementation review and summary of best practices." },
+      ]
+    }
+
+    const lines = raw.split("\n").filter((l) => l.trim().length > 0)
+    const parsed: { id: string; start: number; end: number; time: string; text: string }[] = []
+    let fallbackSeconds = 0
+
+    lines.forEach((line, idx) => {
+      const match = line.match(/\[(\d{1,2}):(\d{2})\]\s*(.*)/)
+      if (match) {
+        const mins = parseInt(match[1], 10)
+        const secs = parseInt(match[2], 10)
+        const total = mins * 60 + secs
+        parsed.push({
+          id: `cue-${idx}`,
+          start: total,
+          end: total + 30,
+          time: `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`,
+          text: match[3],
+        })
+      } else {
+        const mins = Math.floor(fallbackSeconds / 60)
+        const secs = fallbackSeconds % 60
+        parsed.push({
+          id: `cue-${idx}`,
+          start: fallbackSeconds,
+          end: fallbackSeconds + 25,
+          time: `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`,
+          text: line.trim(),
+        })
+        fallbackSeconds += 25
+      }
+    })
+
+    return parsed
+  }, [currentLesson.transcript])
+
+  const filteredCues = useMemo(() => {
+    if (!transcriptSearch.trim()) return transcriptCues
+    return transcriptCues.filter((c) =>
+      c.text.toLowerCase().includes(transcriptSearch.toLowerCase())
+    )
+  }, [transcriptCues, transcriptSearch])
+
+  const handleSeekToTranscript = (seconds: number, timeStr: string) => {
+    if (videoRef.current) {
+      videoRef.current.currentTime = seconds
+      videoRef.current.play?.()
+      setIsPlaying(true)
+      toast.info(`Jumped lecture playback to ${timeStr}`)
+    }
+  }
+
+  const handleSeekToSeconds = (seconds: number) => {
+    const mins = Math.floor(seconds / 60)
+    const secs = seconds % 60
+    handleSeekToTranscript(seconds, `${mins}:${secs < 10 ? "0" : ""}${secs}`)
   }
 
   const completedCount = allLessons.filter((l) => l.completed).length
@@ -783,9 +923,25 @@ export default function CourseLearningWorkspacePage() {
                   )}
                 </div>
               ) : (
-                <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-border/80 bg-neutral-950 shadow-2xl flex flex-col justify-between group">
+                <div
+                  ref={videoContainerRef}
+                  className="relative aspect-video w-full overflow-hidden rounded-2xl border border-border/80 bg-neutral-950 shadow-2xl flex flex-col justify-between group"
+                >
+                  {/* Top-Right Adaptive HLS Resolution Badge */}
+                  <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5 pointer-events-auto">
+                    <button
+                      type="button"
+                      onClick={handleCycleQuality}
+                      className="inline-flex items-center gap-1 rounded-md bg-black/75 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono font-bold text-white border border-white/10 hover:border-primary/40 hover:text-primary transition-all cursor-pointer shadow-lg"
+                    >
+                      <span className="size-1.5 rounded-full bg-emerald-400" />
+                      {videoQuality}
+                    </button>
+                  </div>
+
                   {currentLesson?.videoUrl ? (
                     <video
+                      ref={videoRef}
                       key={currentLesson.videoUrl}
                       src={currentLesson.videoUrl}
                       controls
@@ -794,6 +950,12 @@ export default function CourseLearningWorkspacePage() {
                       onPlay={() => setIsPlaying(true)}
                       onPause={() => setIsPlaying(false)}
                       onEnded={handleCompleteActiveLesson}
+                      onTimeUpdate={(e) => setCurrentPlaybackTime(e.currentTarget.currentTime)}
+                      onLoadedMetadata={(e) => {
+                        if (savedPosition > 0) {
+                          e.currentTarget.currentTime = savedPosition
+                        }
+                      }}
                     />
                   ) : (
                   <>
@@ -860,7 +1022,16 @@ export default function CourseLearningWorkspacePage() {
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2 sm:gap-3">
+                          {/* Quality Selector */}
+                          <button
+                            type="button"
+                            onClick={handleCycleQuality}
+                            className="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                          >
+                            {videoQuality}
+                          </button>
+
                           {/* Playback Speed Picker */}
                           <button
                             type="button"
@@ -874,10 +1045,22 @@ export default function CourseLearningWorkspacePage() {
                             {playbackSpeed}
                           </button>
 
+                          {/* Picture-in-Picture */}
                           <button
                             type="button"
-                            onClick={() => toast.info("Fullscreen toggled")}
+                            onClick={handleTogglePiP}
                             className="hover:text-primary transition-colors cursor-pointer"
+                            title="Picture in Picture"
+                          >
+                            <PictureInPicture2 className="size-4" />
+                          </button>
+
+                          {/* Fullscreen */}
+                          <button
+                            type="button"
+                            onClick={handleToggleFullscreen}
+                            className="hover:text-primary transition-colors cursor-pointer"
+                            title="Toggle Fullscreen"
                           >
                             <Maximize2 className="size-4" />
                           </button>
@@ -907,6 +1090,20 @@ export default function CourseLearningWorkspacePage() {
                   >
                     <Radio className="size-3.5" />
                     <span>Overview & Live</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("transcript")}
+                    className={cn(
+                      "flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer",
+                      activeTab === "transcript"
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+                    )}
+                  >
+                    <Sparkles className="size-3.5 text-purple-400" />
+                    <span>Transcript ({transcriptCues.length})</span>
                   </button>
 
                   <button
@@ -1010,6 +1207,75 @@ export default function CourseLearningWorkspacePage() {
                         {currentLesson.transcript ||
                           `[00:00] Initializing autonomous watcher daemon... \n[02:15] Ingesting CrashLoopBackOff pod telemetry...\n[04:30] Executing RBAC permission checks for namespace 'production-services'...`}
                       </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Tab Content: Synchronized Video Transcript */}
+                {activeTab === "transcript" && (
+                  <div className="rounded-2xl border border-border/80 bg-card/60 p-5 space-y-4 animate-in fade-in-0 duration-200">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-foreground font-sans flex items-center gap-2">
+                          <Sparkles className="size-4 text-purple-400" />
+                          <span>AI Whisper Synchronized Transcript</span>
+                        </h3>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Click any timestamp badge to jump video playback directly to that sentence.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={transcriptSearch}
+                          onChange={(e) => setTranscriptSearch(e.target.value)}
+                          placeholder="Search dialogue..."
+                          className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary w-40"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                      {filteredCues.map((cue) => {
+                        const isCueActive = currentPlaybackTime >= cue.start && currentPlaybackTime < cue.end
+                        return (
+                          <div
+                            key={cue.id}
+                            onClick={() => handleSeekToTranscript(cue.start, cue.time)}
+                            className={cn(
+                              "group flex items-start gap-3 p-3 rounded-xl border transition-all cursor-pointer",
+                              isCueActive
+                                ? "bg-purple-500/10 border-purple-500/40 text-foreground shadow-xs"
+                                : "bg-card/40 border-border/50 hover:bg-secondary/40 text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "shrink-0 px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-colors",
+                                isCueActive
+                                  ? "bg-purple-500 text-white shadow-xs"
+                                  : "bg-secondary text-muted-foreground group-hover:text-foreground"
+                              )}
+                            >
+                              {cue.time}
+                            </span>
+                            <p
+                              className={cn(
+                                "text-xs leading-relaxed transition-colors",
+                                isCueActive ? "font-semibold text-foreground" : "text-muted-foreground group-hover:text-foreground"
+                              )}
+                            >
+                              {cue.text}
+                            </p>
+                          </div>
+                        )
+                      })}
+                      {filteredCues.length === 0 && (
+                        <div className="p-8 text-center text-xs text-muted-foreground">
+                          No spoken dialogue found matching "{transcriptSearch}"
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1289,6 +1555,34 @@ export default function CourseLearningWorkspacePage() {
 
           </div>
         </div>
+
+        {/* Floating AI Doubt Resolver Action Button */}
+        <div className="fixed bottom-6 right-6 z-40">
+          <button
+            type="button"
+            onClick={() => setIsTutorOpen(true)}
+            className="group relative flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs shadow-xl shadow-indigo-500/30 border border-white/20 transition-all hover:scale-105 active:scale-95 cursor-pointer"
+          >
+            <span className="relative flex size-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full size-2 bg-emerald-400" />
+            </span>
+            <Sparkles className="size-4 text-amber-300" />
+            <span>Ask 24/7 AI Tutor</span>
+          </button>
+        </div>
+
+        {/* Contextual AI Tutor Drawer */}
+        <AITutorDrawer
+          isOpen={isTutorOpen}
+          onClose={() => setIsTutorOpen(false)}
+          courseId={courseId}
+          courseTitle={COURSE_PLAYLIST_DATA.title}
+          lessonId={activeLessonId}
+          lessonTitle={currentLesson.title}
+          lessonContext={currentLesson.description}
+          onSeekVideo={handleSeekToSeconds}
+        />
       </SidebarInset>
     </SidebarProvider>
   )

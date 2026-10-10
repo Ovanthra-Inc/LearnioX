@@ -1,0 +1,222 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# LearnioX Platform — Production Helm Values Configuration
+# ─────────────────────────────────────────────────────────────────────────────
+
+global:
+  environment: production
+  domain: learniox.com
+  imagePullPolicy: IfNotPresent
+  storageClass: "standard"
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "500m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_clear_input_headers "X-User-ID" "X-User-Role" "X-User-Email" "X-Institution-ID";
+  hosts:
+    - host: learniox.com
+      paths:
+        - path: /api/v1/live/ws
+          pathType: Prefix
+          service: live-service
+          port: 8003
+        - path: /api/v1
+          pathType: Prefix
+          service: api-gateway
+          port: 8080
+        - path: /uploads
+          pathType: Prefix
+          service: server-service
+          port: 8000
+        - path: /
+          pathType: Prefix
+          service: client-service
+          port: 3000
+  tls:
+    - secretName: learniox-prod-tls
+      hosts:
+        - learniox.com
+
+# Microservice Configurations
+apiGateway:
+  replicaCount: 2
+  image:
+    repository: learniox/api-gateway
+    tag: "1.2.0"
+  port: 8080
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1024Mi
+    requests:
+      cpu: 200m
+      memory: 256Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: 80
+  probes:
+    liveness:
+      path: /health
+      initialDelaySeconds: 15
+      periodSeconds: 10
+    readiness:
+      path: /ready
+      initialDelaySeconds: 10
+      periodSeconds: 5
+
+serverService:
+  replicaCount: 3
+  image:
+    repository: learniox/server-service
+    tag: "1.2.0"
+  port: 8000
+  resources:
+    limits:
+      cpu: 2000m
+      memory: 2048Mi
+    requests:
+      cpu: 500m
+      memory: 512Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 15
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 75
+  probes:
+    liveness:
+      path: /health
+      initialDelaySeconds: 20
+      periodSeconds: 15
+    readiness:
+      path: /ready
+      initialDelaySeconds: 15
+      periodSeconds: 5
+  persistence:
+    enabled: true
+    size: 50Gi
+    mountPath: /app/uploads
+
+liveService:
+  replicaCount: 2
+  image:
+    repository: learniox/live-service
+    tag: "1.2.0"
+  port: 8003
+  resources:
+    limits:
+      cpu: 2000m
+      memory: 2048Mi
+    requests:
+      cpu: 300m
+      memory: 384Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 75
+  probes:
+    liveness:
+      path: /health
+      initialDelaySeconds: 15
+      periodSeconds: 10
+    readiness:
+      path: /ready
+      initialDelaySeconds: 10
+      periodSeconds: 5
+
+aiService:
+  replicaCount: 2
+  image:
+    repository: learniox/ai-service
+    tag: "1.2.0"
+  port: 8001
+  resources:
+    limits:
+      cpu: 2000m
+      memory: 2048Mi
+    requests:
+      cpu: 250m
+      memory: 512Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 80
+  probes:
+    liveness:
+      path: /health
+      initialDelaySeconds: 20
+      periodSeconds: 15
+    readiness:
+      path: /ready
+      initialDelaySeconds: 10
+      periodSeconds: 5
+
+clientService:
+  replicaCount: 2
+  image:
+    repository: learniox/client-service
+    tag: "1.2.0"
+  port: 3000
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1024Mi
+    requests:
+      cpu: 200m
+      memory: 256Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 75
+  probes:
+    liveness:
+      path: /
+      initialDelaySeconds: 20
+      periodSeconds: 15
+    readiness:
+      path: /
+      initialDelaySeconds: 15
+      periodSeconds: 5
+
+taskWorker:
+  replicaCount: 2
+  image:
+    repository: learniox/server-service
+    tag: "1.2.0"
+  command: ["python", "-m", "app.worker"]
+  resources:
+    limits:
+      cpu: 2000m
+      memory: 2048Mi
+    requests:
+      cpu: 300m
+      memory: 512Mi
+
+# Database connection pooling proxy
+pgbouncer:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: edoburu/pgbouncer
+    tag: "v1.22.1"
+  port: 6432
+  poolMode: "transaction"
+  maxClientConn: 1000
+  defaultPoolSize: 50
+
+# Pod Disruption Budgets for Zero-Downtime Rolling Updates
+podDisruptionBudgets:
+  enabled: true
+  minAvailable: 1

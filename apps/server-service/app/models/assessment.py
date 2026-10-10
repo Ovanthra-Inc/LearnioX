@@ -8,6 +8,7 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -178,6 +179,10 @@ class QuizAttempt(Base):
     quiz = relationship("Quiz")
     user = relationship("User")
     answers = relationship("QuizAnswer", back_populates="attempt", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("idx_quiz_attempts_user_quiz", "user_id", "quiz_id"),
+    )
 
 
 class QuizAnswer(Base):

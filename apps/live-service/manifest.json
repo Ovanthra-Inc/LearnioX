@@ -1,0 +1,41 @@
+{
+  "id": "learniox-live-classroom",
+  "name": "LearnioX Live Classroom & WebSockets Hub",
+  "version": "1.0.0",
+  "category": "REAL_TIME_MEDIA",
+  "description": "Ultra-low latency virtual classroom WebSockets hub with HMAC cryptographic join tickets, 200ms reaction sliding window, shared whiteboard sync, polls, Q&A, and attendance reconciliation.",
+  "service_port": 8003,
+  "route_prefix": "/api/v1/live",
+  "capabilities": [
+    "classroom.webrtc_signaling",
+    "classroom.livekit_sfu_grants",
+    "classroom.reaction_storm_batching",
+    "whiteboard.vector_sync",
+    "attendance.automated_reconciliation",
+    "community.realtime_websocket_fanout"
+  ],
+  "endpoints": [
+    {
+      "path": "/api/v1/live/classrooms",
+      "method": "POST",
+      "description": "Create a virtual live classroom."
+    },
+    {
+      "path": "/api/v1/live/sessions/{id}/join-ticket",
+      "method": "POST",
+      "description": "Issue cryptographically signed HMAC join tickets for learners."
+    },
+    {
+      "path": "/api/v1/live/ws/{session_id}",
+      "method": "WEBSOCKET",
+      "description": "Bidirectional real-time classroom WebSocket signaling hub."
+    },
+    {
+      "path": "/api/v1/live/ws/community/{channel_id}",
+      "method": "WEBSOCKET",
+      "description": "Real-time Redis Pub/Sub fanout WebSocket hub for community channels."
+    }
+  ],
+  "standalone_usable": true,
+  "auth_methods": ["Bearer JWT", "X-API-Key", "Join Ticket"]
+}

@@ -36,6 +36,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useMyEnrollments } from "@/hooks/useCourses"
+import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
 
 interface EnrolledCourse {
   id: string
@@ -169,6 +170,16 @@ export default function RegisteredPage() {
   const [activeTab, setActiveTab] = useState<"ALL" | "IN_PROGRESS" | "COMPLETED" | "CERTIFICATES">("ALL")
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedCertificate, setSelectedCertificate] = useState<EnrolledCourse | null>(null)
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false)
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const onboarded = localStorage.getItem("learniox_onboarded")
+      if (!onboarded) {
+        setIsOnboardingOpen(true)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (!isAuthLoading && !isAuthenticated) {
@@ -235,14 +246,6 @@ export default function RegisteredPage() {
   const totalHoursLearned = totalCourses > 0 ? totalCourses * 12.5 : 0
   const streakDays = totalCourses > 0 ? 3 : 0
 
-  if (isAuthLoading || !isAuthenticated) {
-    return (
-      <div className="flex min-h-svh items-center justify-center bg-background">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    )
-  }
-
   // Filter courses
   const filteredCourses = useMemo(() => {
     return registeredCoursesList.filter((course) => {
@@ -266,6 +269,14 @@ export default function RegisteredPage() {
     })
   }, [activeTab, searchQuery, registeredCoursesList])
 
+  if (isAuthLoading || !isAuthenticated) {
+    return (
+      <div className="flex min-h-svh items-center justify-center bg-background">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
   const handleCopyCertificateLink = (certId: string) => {
     if (typeof window !== "undefined") {
       navigator.clipboard.writeText(`https://verify.learniox.com/cert/${certId}`)
@@ -287,17 +298,28 @@ export default function RegisteredPage() {
         <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-16 space-y-8">
           
           {/* 1. HERO HEADER */}
-          <section className="space-y-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-primary uppercase tracking-wider">
-              <GraduationCap className="size-4" />
-              <span>Student Dashboard</span>
+          <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-primary uppercase tracking-wider">
+                <GraduationCap className="size-4" />
+                <span>Student Dashboard</span>
+              </div>
+              <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground font-sans">
+                Registered Courses & Learning Tracks
+              </h1>
+              <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
+                Track your enrolled institution curricula, resume lecture progress, join community channels, and view earned certifications.
+              </p>
             </div>
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground font-sans">
-              Registered Courses & Learning Tracks
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
-              Track your enrolled institution curricula, resume lecture progress, join community channels, and view earned certifications.
-            </p>
+
+            <button
+              type="button"
+              onClick={() => setIsOnboardingOpen(true)}
+              className="inline-flex items-center gap-2 self-start sm:self-auto rounded-xl border border-primary/30 bg-primary/10 px-4 py-2 text-xs font-semibold text-primary hover:bg-primary/20 transition-all shadow-xs cursor-pointer"
+            >
+              <Sparkles className="size-3.5 text-primary" />
+              <span>Personalize Workspace</span>
+            </button>
           </section>
 
           {/* 2. STATS & PROGRESS METRICS BENTO */}
@@ -673,6 +695,9 @@ export default function RegisteredPage() {
             </DialogContent>
           </Dialog>
         )}
+
+        {/* Role-Aware Onboarding Wizard Modal */}
+        <OnboardingWizard open={isOnboardingOpen} onOpenChange={setIsOnboardingOpen} />
 
       </SidebarInset>
     </SidebarProvider>

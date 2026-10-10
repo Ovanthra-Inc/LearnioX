@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.database.session import AsyncSessionLocal
 from app.repositories.classroom_repository import ClassroomRepository
 from app.ws.connection_manager import ws_manager
+from app.ws.community_connection_manager import community_ws_manager
 
 logger = logging.getLogger("live-service.ws-endpoint")
 router = APIRouter()
@@ -102,13 +103,19 @@ async def classroom_websocket_endpoint(
 
             # 4. In-flight Whiteboard Stroke
             elif event_type == "WHITEBOARD_STROKE":
-                # Realtime ephemeral drawing path forwarded to participants
+                # Realtime ephemeral drawing path forwarded to participants with Lamport sequence ordering
+                client_seq = data.get("seq_id") or data.get("sequence")
+                seq_id = ws_manager.next_sequence(session_id, client_seq)
                 await ws_manager.publish_event(
                     session_id,
                     {
                         "type": "WHITEBOARD_STROKE",
                         "stroke": data.get("stroke"),
                         "page": data.get("page", 1),
+                        "page_number": data.get("page_number", data.get("page", 1)),
+                        "seq_id": seq_id,
+                        "server_ts": datetime.now(timezone.utc).isoformat(),
+                        "client_ts": data.get("client_ts"),
                         "sender_id": str(user_info.get("user_id")),
                     },
                 )
@@ -129,3 +136,83 @@ async def classroom_websocket_endpoint(
     except Exception as e:
         logger.error(f"WebSocket error in session {session_id}: {e}")
         await ws_manager.disconnect(session_id, connection_id)
+
+
+# ─── Community Real-Time WebSocket Hub ────────────────────────────────────────
+
+@router.websocket("/ws/community/{channel_id}")
+async def community_websocket_endpoint(
+    websocket: WebSocket,
+    channel_id: str,
+    token: Optional[str] = Query(None),
+):
+    """
+    Real-Time WebSocket Hub for Community Channels.
+    Listens to Redis Pub/Sub events for the channel and broadcasts to active clients.
+    Supports instant message fanout, reaction sync, and typing indicators.
+    """
+    connection_id = str(uuid.uuid4())
+    user_info = {
+        "user_id": None,
+        "display_name": "Guest Learner",
+        "role": "GUEST",
+        "is_guest": True,
+    }
+
+    # Authenticate token if provided
+    if token:
+        try:
+            payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            user_info["user_id"] = payload.get("sub") or payload.get("user_id")
+            user_info["display_name"] = payload.get("name") or payload.get("display_name", "Learner")
+            user_info["role"] = payload.get("role", "STUDENT")
+            user_info["is_guest"] = False
+        except jwt.PyJWTError as e:
+            if settings.DEBUG and (token.startswith("test_") or token.startswith("mock_")):
+                user_info["user_id"] = token
+                user_info["display_name"] = f"Learner-{token[:8]}"
+                user_info["role"] = "STUDENT"
+                user_info["is_guest"] = False
+            else:
+                logger.info(f"Invalid token for community WS, continuing as Guest: {e}")
+
+    await community_ws_manager.connect(channel_id, connection_id, websocket, user_info)
+
+    try:
+        while True:
+            raw_text = await websocket.receive_text()
+            community_ws_manager.update_activity(connection_id)
+            try:
+                data = json.loads(raw_text)
+            except json.JSONDecodeError:
+                continue
+
+            event_type = data.get("type")
+
+            # 1. Ephemeral Ping/Pong Keepalive
+            if event_type == "PING":
+                await websocket.send_text(json.dumps({"type": "PONG"}))
+                continue
+            elif event_type == "PONG":
+                continue
+
+            # 2. Ephemeral Typing Indicator
+            elif event_type == "USER_TYPING":
+                is_typing = bool(data.get("is_typing", True))
+                await community_ws_manager.publish_event(
+                    channel_id,
+                    {
+                        "type": "USER_TYPING",
+                        "channel_id": channel_id,
+                        "user_id": str(user_info.get("user_id")),
+                        "user_name": user_info.get("display_name"),
+                        "is_typing": is_typing,
+                    },
+                )
+
+    except WebSocketDisconnect:
+        await community_ws_manager.disconnect(channel_id, connection_id)
+    except Exception as e:
+        logger.error(f"WebSocket error in community channel {channel_id}: {e}")
+        await community_ws_manager.disconnect(channel_id, connection_id)
+

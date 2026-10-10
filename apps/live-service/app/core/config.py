@@ -32,6 +32,7 @@ class LiveSettings(BaseSettings):
     # Security & JWT
     SECRET_KEY: str = "learniox_super_secret_jwt_key_2026_change_in_production"
     ALGORITHM: str = "HS256"
+    INTERNAL_API_KEY: str = "learniox_internal_diagnostic_key_2026"
     JOIN_TICKET_EXPIRE_SECONDS: int = 120
 
     # PostgreSQL Database

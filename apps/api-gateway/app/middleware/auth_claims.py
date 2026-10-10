@@ -21,6 +21,7 @@ class GatewayAuthClaimsMiddleware(BaseHTTPMiddleware):
                 if sub:
                     request.state.user_id = sub
                     request.state.user_email = payload.get("email")
+                    request.state.user_role = payload.get("role")
             except Exception:
                 # Invalid or expired token — leave state unpopulated.
                 # Downstream microservices enforce strict 401 if route is protected.

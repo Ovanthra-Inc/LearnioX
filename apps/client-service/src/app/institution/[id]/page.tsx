@@ -33,6 +33,7 @@ import {
   Trash2,
   Radio,
   Lock,
+  Crown,
 } from 'lucide-react';
 import {
   Select,
@@ -50,6 +51,7 @@ import { InstitutionNavbar } from '@/components/institution/institution-navbar';
 import { DiscordCommunityView } from '@/components/institution/discord-community-view';
 import { YouTubeStudioView } from '@/components/institution/studio/youtube-studio-view';
 import { useAuth } from '@/hooks/useAuth';
+import { useStudioMembershipPlans, useSubscribeMembershipPlan } from '@/hooks/useStudio';
 import { cn } from '@/lib/utils';
 
 export default function InstitutionAdminPage() {
@@ -155,6 +157,11 @@ export default function InstitutionAdminPage() {
     },
     enabled: Boolean(institutionId),
   });
+
+  // 4. Fetch Institution Membership Plans & Subscription Mutation
+  const { data: membershipPlans = [] } = useStudioMembershipPlans(institutionId);
+  const subscribePlanMutation = useSubscribeMembershipPlan();
+  const [subscribingPlanId, setSubscribingPlanId] = useState<string | null>(null);
 
   // Invite Member Mutation
   const inviteMutation = useMutation({
@@ -369,6 +376,75 @@ export default function InstitutionAdminPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Academy All-Access Membership Tiers */}
+                {membershipPlans && membershipPlans.length > 0 && (
+                  <div className="rounded-2xl border border-purple-500/30 bg-purple-500/5 p-6 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-black text-foreground font-sans flex items-center gap-2">
+                          <Crown className="size-5 text-purple-400" />
+                          <span>All-Access Academy Membership Passes</span>
+                        </h3>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Subscribe to unlock full access to all curricula tracks, Discord mastermind rooms, and live office hours.
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-purple-500/15 text-purple-400 border border-purple-500/30 px-3 py-1 text-xs font-bold uppercase tracking-wider self-start sm:self-auto">
+                        Patreon Model
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
+                      {membershipPlans.map((plan) => (
+                        <div
+                          key={plan.id}
+                          className="rounded-xl border border-border/80 bg-card p-5 space-y-4 flex flex-col justify-between shadow-xs hover:border-purple-500/50 transition-colors"
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-black uppercase tracking-wider text-purple-400">{plan.name}</span>
+                              <span className="text-[10px] font-bold text-muted-foreground uppercase">{plan.billing_cycle}</span>
+                            </div>
+                            <div className="text-2xl font-black text-foreground font-sans">
+                              ₹{Number(plan.price).toLocaleString()}
+                              <span className="text-xs font-normal text-muted-foreground ml-1">
+                                / {plan.billing_cycle === 'MONTHLY' ? 'month' : plan.billing_cycle === 'YEARLY' ? 'year' : 'lifetime'}
+                              </span>
+                            </div>
+                            {plan.description && (
+                              <p className="text-xs text-muted-foreground line-clamp-2">{plan.description}</p>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={subscribingPlanId === plan.id || subscribePlanMutation.isPending}
+                            onClick={async () => {
+                              try {
+                                setSubscribingPlanId(plan.id);
+                                await subscribePlanMutation.mutateAsync({ planId: plan.id });
+                                toast.success(`Subscribed to ${plan.name}! All academy courses are now unlocked in your dashboard.`);
+                              } catch (err: any) {
+                                toast.error(err?.response?.data?.message || 'Subscription failed. Please check payment method.');
+                              } finally {
+                                setSubscribingPlanId(null);
+                              }
+                            }}
+                            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white py-2 px-3 text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shadow-xs active:scale-98"
+                          >
+                            {subscribingPlanId === plan.id ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <Crown className="size-3.5" />
+                            )}
+                            <span>Join Academy Pass</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

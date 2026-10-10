@@ -131,6 +131,44 @@ async def test_progress_heartbeat_and_completion(enrollment_service):
 
 
 @pytest.mark.asyncio
+async def test_video_heartbeat_progress_skips_redundant_recalculation(enrollment_service):
+    """Test that periodic playback heartbeats update position without recalculating full course progress."""
+    user_id = uuid.uuid4()
+    lesson_id = uuid.uuid4()
+
+    fake_prog = MagicMock()
+    fake_prog.lesson_id = lesson_id
+    fake_prog.watch_time = 45
+    fake_prog.last_position = 45
+    fake_prog.progress_percentage = 30
+    fake_prog.status = LessonProgressStatus.IN_PROGRESS
+    fake_prog.started_at = datetime.now(timezone.utc)
+    fake_prog.completed_at = None
+
+    updated_prog = MagicMock()
+    updated_prog.lesson_id = lesson_id
+    updated_prog.watch_time = 50
+    updated_prog.last_position = 50
+    updated_prog.progress_percentage = 35
+    updated_prog.status = LessonProgressStatus.IN_PROGRESS
+    updated_prog.started_at = fake_prog.started_at
+    updated_prog.completed_at = None
+
+    enrollment_service.repo.get_or_create_lesson_progress = AsyncMock(return_value=fake_prog)
+    enrollment_service.repo.update_lesson_progress = AsyncMock(return_value=updated_prog)
+    enrollment_service.repo.recalculate_course_progress = AsyncMock()
+
+    payload = UpdateProgressRequest(watch_time=50, last_position=50, progress_percentage=35)
+    res = await enrollment_service.update_progress(user_id=user_id, lesson_id=lesson_id, payload=payload)
+
+    assert res.last_position == 50
+    assert res.progress_percentage == 35
+    assert res.status == "IN_PROGRESS"
+    # Ensure recalculate_course_progress was NOT called on routine heartbeat
+    enrollment_service.repo.recalculate_course_progress.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_certificate_issuance_completion_guard(mock_db):
     """Test certificate issuance is blocked until the course enrollment is COMPLETED."""
     cert_service = CertificateService(db=mock_db)

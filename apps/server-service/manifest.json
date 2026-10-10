@@ -1,0 +1,41 @@
+{
+  "id": "learniox-core-os",
+  "name": "LearnioX Core Ed-Tech Operating System",
+  "version": "1.0.0",
+  "category": "LMS_CORE_COMMUNITY_PAYMENTS",
+  "description": "Multi-tenant coaching operating system with course authoring, Discord & Telegram-style community channels, role-based access control, PostgreSQL FTS search, and atomic payment processing.",
+  "service_port": 8000,
+  "route_prefix": "/api/v1",
+  "capabilities": [
+    "courses.full_lifecycle_authoring",
+    "community.discord_telegram_channels",
+    "rbac.custom_institution_roles",
+    "search.fts_trigram_engine",
+    "payments.atomic_redis_locks",
+    "certificates.automated_generation"
+  ],
+  "endpoints": [
+    {
+      "path": "/api/v1/courses",
+      "method": "GET / POST",
+      "description": "List, search, and author courses and curriculum modules."
+    },
+    {
+      "path": "/api/v1/community/channels",
+      "method": "GET / POST",
+      "description": "Manage community discussion channels, doubt desks, and announcements."
+    },
+    {
+      "path": "/api/v1/institutions",
+      "method": "GET / POST",
+      "description": "Multi-tenant institution workspace management with branding and settings."
+    },
+    {
+      "path": "/api/v1/payments",
+      "method": "POST",
+      "description": "Stripe & Razorpay payment order creation and webhook reconciliation."
+    }
+  ],
+  "standalone_usable": true,
+  "auth_methods": ["Bearer JWT", "X-API-Key"]
+}

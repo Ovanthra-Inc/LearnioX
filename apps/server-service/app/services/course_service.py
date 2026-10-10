@@ -1,8 +1,10 @@
 from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import UUID
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cache.redis_client import cache_delete_pattern, cache_get, cache_set, search_key
 from app.core.config import settings
 from app.core.exceptions import (
     ConflictException,
@@ -41,11 +43,16 @@ from app.schemas.course import (
 
 
 class CourseService:
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, redis: Optional[Redis] = None):
         self.db = db
         self.repo = CourseRepository(db)
         self.inst_repo = InstitutionRepository(db)
         self.member_repo = MemberRepository(db)
+        self.redis = redis
+
+    async def _invalidate_course_cache(self) -> None:
+        if self.redis:
+            await cache_delete_pattern(self.redis, "search:course_list:*")
 
     async def _check_institution_access(self, institution_id: UUID, user_id: UUID) -> None:
         inst = await self.inst_repo.get_by_id(institution_id)
@@ -140,6 +147,7 @@ class CourseService:
             allow_reviews=payload.allow_reviews,
             allow_download=payload.allow_download,
         )
+        await self._invalidate_course_cache()
         return await self._to_course_response(course)
 
     async def get_course(self, course_id: UUID) -> CourseDetailResponse:
@@ -167,6 +175,23 @@ class CourseService:
         search: Optional[str] = None,
         sort: str = "desc",
     ) -> CourseListResponse:
+        cache_k = search_key(
+            "course_list",
+            page=page,
+            limit=limit,
+            institution_id=str(institution_id) if institution_id else None,
+            category_id=str(category_id) if category_id else None,
+            level=level,
+            status=status,
+            visibility=visibility,
+            access_type=access_type,
+            search=search,
+            sort=sort,
+        )
+        cached = await cache_get(self.redis, cache_k)
+        if cached:
+            return CourseListResponse.model_validate(cached)
+
         courses, total = await self.repo.list_courses(
             page=page,
             limit=limit,
@@ -180,7 +205,9 @@ class CourseService:
             sort=sort,
         )
         responses = [await self._to_course_response(c) for c in courses]
-        return CourseListResponse(total=total, page=page, limit=limit, items=responses)
+        res = CourseListResponse(total=total, page=page, limit=limit, items=responses)
+        await cache_set(self.redis, cache_k, res.model_dump(mode="json"), ttl=settings.CACHE_TTL_COURSE_LISTING)
+        return res
 
     async def update_course(
         self, course_id: UUID, user_id: UUID, payload: UpdateCourseRequest
@@ -204,12 +231,14 @@ class CourseService:
                 update_dict["slug"] = slug
 
         updated = await self.repo.update_course(course, update_dict)
+        await self._invalidate_course_cache()
         return await self._to_course_detail_response(updated)
 
     async def soft_delete_course(self, course_id: UUID, user_id: UUID) -> None:
         success = await self.repo.soft_delete_course(course_id)
         if not success:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._invalidate_course_cache()
 
     async def publish_course(self, course_id: UUID, user_id: UUID) -> CourseDetailResponse:
         course = await self.repo.get_course_by_id(course_id)
@@ -225,14 +254,15 @@ class CourseService:
         updated = await self.repo.update_course(
             course, {"status": CourseStatus.PUBLISHED, "published_at": now}
         )
+        await self._invalidate_course_cache()
         return await self._to_course_detail_response(updated)
 
     async def draft_course(self, course_id: UUID, user_id: UUID) -> CourseDetailResponse:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
-
         updated = await self.repo.update_course(course, {"status": CourseStatus.DRAFT})
+        await self._invalidate_course_cache()
         return await self._to_course_detail_response(updated)
 
     async def archive_course(self, course_id: UUID, user_id: UUID) -> CourseDetailResponse:
@@ -241,6 +271,7 @@ class CourseService:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
 
         updated = await self.repo.update_course(course, {"status": CourseStatus.ARCHIVED})
+        await self._invalidate_course_cache()
         return await self._to_course_detail_response(updated)
 
     async def restore_course(self, course_id: UUID, user_id: UUID) -> CourseDetailResponse:
@@ -251,6 +282,7 @@ class CourseService:
         updated = await self.repo.update_course(
             course, {"is_deleted": False, "deleted_at": None, "status": CourseStatus.DRAFT}
         )
+        await self._invalidate_course_cache()
         return await self._to_course_detail_response(updated)
 
     async def duplicate_course(self, course_id: UUID, user_id: UUID) -> CourseDetailResponse:
@@ -285,6 +317,7 @@ class CourseService:
             allow_reviews=course.allow_reviews,
             allow_download=course.allow_download,
         )
+        await self._invalidate_course_cache()
         return await self._to_course_detail_response(new_course)
 
     # Media & Pricing Updates

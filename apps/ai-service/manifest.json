@@ -1,0 +1,46 @@
+{
+  "id": "learniox-ai-intelligence",
+  "name": "LearnioX AI Intelligence & Assessment Engine",
+  "version": "1.0.0",
+  "category": "AI_ASSESSMENT_AND_RAG",
+  "description": "Enterprise automated assessment generation across 14 question types, AI essay grading, Whisper speech-to-text, web-RAG research, and 24/7 student tutoring.",
+  "service_port": 8001,
+  "route_prefix": "/api/v1/ai",
+  "capabilities": [
+    "assessments.generate_14_types",
+    "assessments.automated_rubric_grading",
+    "transcription.whisper_stt",
+    "curriculum.syllabus_ai_generator",
+    "tutor.rag_doubt_resolver",
+    "search.tavily_web_rag"
+  ],
+  "endpoints": [
+    {
+      "path": "/api/v1/ai/assessments/generate",
+      "method": "POST",
+      "description": "Generate questions for any of 14 assessment types with customizable difficulty."
+    },
+    {
+      "path": "/api/v1/ai/assessments/grade",
+      "method": "POST",
+      "description": "Evaluate student answers against deterministic pedagogical rubrics."
+    },
+    {
+      "path": "/api/v1/ai/transcription/audio",
+      "method": "POST",
+      "description": "Transcribe lecture audio into timestamped subtitle tracks."
+    },
+    {
+      "path": "/api/v1/ai/curriculum/generate",
+      "method": "POST",
+      "description": "Generate 4 to 12 week curriculum structures with lesson outlines."
+    },
+    {
+      "path": "/api/v1/ai/setup-agent/execute",
+      "method": "POST",
+      "description": "Autonomous Agentic Chat pipeline to provision entire academies via natural language."
+    }
+  ],
+  "standalone_usable": true,
+  "auth_methods": ["Bearer JWT", "X-API-Key"]
+}

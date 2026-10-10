@@ -22,11 +22,8 @@ function CommunityContent() {
   const searchParams = useSearchParams()
   const initialChannelParam = searchParams.get("channel") || undefined
 
-  useEffect(() => {
-    if (!isAuthLoading && !isAuthenticated) {
-      router.replace("/login?redirect=/community")
-    }
-  }, [isAuthLoading, isAuthenticated, router])
+  // Zero-login public channel browsing allowed per platform vision
+  // Authentication is only required when performing member-specific actions
 
   const {
     channels,
@@ -62,7 +59,7 @@ function CommunityContent() {
     setMobileShowChat(true)
   }
 
-  if (isAuthLoading || !isAuthenticated) {
+  if (isAuthLoading) {
     return (
       <div className="flex min-h-svh items-center justify-center bg-background">
         <Loader2 className="size-6 animate-spin text-primary" />

@@ -1,0 +1,49 @@
+{{- if .Values.podDisruptionBudgets.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "learniox.fullname" . }}-gateway-pdb
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudgets.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "learniox.name" . }}-gateway
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "learniox.fullname" . }}-server-pdb
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudgets.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "learniox.name" . }}-server
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "learniox.fullname" . }}-live-pdb
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudgets.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "learniox.name" . }}-live
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "learniox.fullname" . }}-ai-pdb
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudgets.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "learniox.name" . }}-ai
+{{- end }}

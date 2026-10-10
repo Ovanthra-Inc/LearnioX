@@ -9,6 +9,7 @@ from app.api.v1.router import api_v1_router
 from app.core.config import settings
 from app.core.logging_config import setup_logging
 from app.core.telemetry import setup_telemetry
+from app.core.metrics import LiveMetricsMiddleware, metrics_endpoint
 from app.database.base import Base
 from app.database.session import engine
 from app.ws.connection_manager import ws_manager
@@ -23,12 +24,15 @@ async def lifespan(app: FastAPI):
     logger.info(f"Environment: {settings.ENVIRONMENT} | Port: {settings.PORT} | Media Provider: {settings.MEDIA_PROVIDER}")
 
     # 1. Initialize PostgreSQL database tables
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        logger.info("Live Classroom database tables verified/created successfully.")
-    except Exception as e:
-        logger.error(f"Failed to initialize database tables: {e}")
+    if settings.ENVIRONMENT != "production":
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            logger.info("Live Classroom database tables verified/created successfully.")
+        except Exception as e:
+            logger.error(f"Failed to initialize database tables: {e}")
+    else:
+        logger.info("Production mode detected: skipping automatic DDL table creation. Managed via versioned migrations.")
 
     # 2. Initialize Redis connection pool for WebSocket Pub/Sub
     try:
@@ -39,13 +43,18 @@ async def lifespan(app: FastAPI):
             max_connections=50,
         )
         ws_manager.initialize_redis(redis_pool)
-        logger.info("Redis Pub/Sub Connection Pool initialized for live-service.")
+        from app.ws.community_connection_manager import community_ws_manager
+        community_ws_manager.initialize_redis(redis_pool)
+        logger.info("Redis Pub/Sub Connection Pool initialized for live-service and community hub.")
     except Exception as e:
         logger.warning(f"Could not connect to Redis: {e}. Running with in-memory fallback.")
 
     yield
 
     logger.info("Shutting down LearnioX Live Classroom Service...")
+    await ws_manager.shutdown()
+    from app.ws.community_connection_manager import community_ws_manager
+    await community_ws_manager.shutdown()
     if ws_manager.redis_pool:
         await ws_manager.redis_pool.disconnect()
     await engine.dispose()
@@ -68,6 +77,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(LiveMetricsMiddleware, service_name="live-service")
 
 
 @app.middleware("http")
@@ -96,13 +106,12 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # Health check endpoints
 @app.get("/health", tags=["Health"])
-@app.get("/ready", tags=["Health"])
 @app.get("/api/v1/live/health", tags=["Health"])
-@app.get("/api/v1/live/ready", tags=["Health"])
 async def live_health():
+    """Liveness probe: verifies ASGI process is operational."""
     return {
         "success": True,
-        "message": "Live Classroom service is healthy and operational",
+        "message": "Live Classroom service process is alive",
         "data": {
             "status": "healthy",
             "service": "live-service",
@@ -111,6 +120,61 @@ async def live_health():
         },
         "error": None,
     }
+
+
+@app.get("/ready", tags=["Health"])
+@app.get("/api/v1/live/ready", tags=["Health"])
+async def live_readiness():
+    """Readiness probe: validates PostgreSQL and Redis Pub/Sub reachability."""
+    from sqlalchemy import text as _text
+    import asyncio
+    from redis.asyncio import Redis
+
+    db_ok = False
+    db_err = None
+    try:
+        async def _check_db():
+            async with engine.connect() as conn:
+                await conn.execute(_text("SELECT 1"))
+        await asyncio.wait_for(_check_db(), timeout=3.0)
+        db_ok = True
+    except Exception as exc:
+        db_err = str(exc)
+
+    redis_ok = False
+    redis_err = None
+    try:
+        if ws_manager.redis_pool:
+            r = Redis(connection_pool=ws_manager.redis_pool)
+            redis_ok = await asyncio.wait_for(r.ping(), timeout=2.0)
+    except Exception as exc:
+        redis_err = str(exc)
+
+    is_ready = db_ok or settings.DEBUG or settings.ENVIRONMENT != "production"
+    status_code = 200 if is_ready else 503
+
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "success": is_ready,
+            "message": f"Live Service readiness: {'healthy' if db_ok and redis_ok else ('degraded' if db_ok else 'unhealthy')}",
+            "data": {
+                "status": "healthy" if is_ready else "unhealthy",
+                "service": "live-service",
+                "dependencies": {
+                    "postgresql": "ok" if db_ok else "error",
+                    "redis": "ok" if redis_ok else "degraded",
+                },
+            },
+            "error": None if is_ready else {"code": "SERVICE_NOT_READY", "details": [f"Database: {db_err}"]},
+        },
+    )
+
+
+@app.get("/metrics", tags=["Metrics"])
+@app.get("/api/v1/live/metrics", tags=["Metrics"])
+async def live_metrics():
+    return metrics_endpoint()
 
 
 # Include API v1 Router explicitly with /api/v1/live

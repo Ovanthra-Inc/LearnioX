@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -126,6 +127,10 @@ class Lesson(Base):
     creator = relationship("User")
     content = relationship("LessonContent", uselist=False, back_populates="lesson", cascade="all, delete-orphan")
     resources = relationship("LessonResource", back_populates="lesson", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("idx_lessons_module_status", "module_id", "status"),
+    )
 
 
 class LessonContent(Base):

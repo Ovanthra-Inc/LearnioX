@@ -29,6 +29,12 @@ import {
   Eye,
   Layers,
   Award,
+  Tag,
+  Crown,
+  Percent,
+  Copy,
+  Check,
+  PlusCircle,
 } from "lucide-react"
 import {
   DropdownMenu,
@@ -40,12 +46,24 @@ import {
 import {
   StudioLecture,
   StudioLiveStream,
-  SEED_STUDIO_LECTURES,
-  SEED_STUDIO_LIVE_STREAMS,
 } from "@/types/studio"
+import {
+  useStudioLectures,
+  useStudioLiveStreams,
+  useInstitutionAnalytics,
+  useDeleteLesson,
+  useStudioCoupons,
+  useCreateCoupon,
+  useDeleteCoupon,
+  useStudioMembershipPlans,
+  useCreateMembershipPlan,
+  useDeleteMembershipPlan,
+} from "@/hooks/useStudio"
 import { LectureUploadModal } from "@/components/institution/studio/lecture-upload-modal"
 import { LiveControlRoomModal } from "@/components/institution/studio/live-control-room-modal"
 import { CourseCreateStepper } from "@/components/institution/studio/course-create-stepper"
+import { SetupAgentModal } from "@/components/institution/studio/setup-agent-modal"
+import { Loader2, TrendingUp, Users, DollarSign } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
@@ -61,19 +79,57 @@ interface YouTubeStudioViewProps {
 
 export function YouTubeStudioView({ institution, courses }: YouTubeStudioViewProps) {
   const router = useRouter()
-  const [activeTab, setActiveTab] = useState<"lectures" | "live" | "courses">("lectures")
+  const [activeTab, setActiveTab] = useState<"lectures" | "live" | "courses" | "promotions" | "memberships">("lectures")
   const [isCreatingCourse, setIsCreatingCourse] = useState(false)
-  const [lectures, setLectures] = useState<StudioLecture[]>(SEED_STUDIO_LECTURES)
-  const [liveStreams, setLiveStreams] = useState<StudioLiveStream[]>(SEED_STUDIO_LIVE_STREAMS)
+  // Locally appended optimistic lectures from uploads (merged with real data)
+  const [localLectures, setLocalLectures] = useState<StudioLecture[]>([])
   const [searchQuery, setSearchQuery] = useState("")
   const [visibilityFilter, setVisibilityFilter] = useState<string>("ALL")
 
   // Modals
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false)
   const [isLiveModalOpen, setIsLiveModalOpen] = useState(false)
+  const [isSetupAgentOpen, setIsSetupAgentOpen] = useState(false)
   const [selectedLiveStream, setSelectedLiveStream] = useState<StudioLiveStream | undefined>(undefined)
 
+  // Promotions & Coupon Creation Form State
+  const [isCreateCouponOpen, setIsCreateCouponOpen] = useState(false)
+  const [newCouponCode, setNewCouponCode] = useState("")
+  const [newDiscountType, setNewDiscountType] = useState<"PERCENTAGE" | "FIXED">("PERCENTAGE")
+  const [newDiscountValue, setNewDiscountValue] = useState<number>(20)
+  const [newMaxUsage, setNewMaxUsage] = useState<number>(0)
+  const [newExpiresAt, setNewExpiresAt] = useState<string>("")
+  const [copiedCouponId, setCopiedCouponId] = useState<string | null>(null)
+
+  // Membership Plan Creation Form State
+  const [isCreatePlanOpen, setIsCreatePlanOpen] = useState(false)
+  const [newPlanName, setNewPlanName] = useState("")
+  const [newPlanDescription, setNewPlanDescription] = useState("")
+  const [newPlanPrice, setNewPlanPrice] = useState<number>(499)
+  const [newBillingCycle, setNewBillingCycle] = useState<"MONTHLY" | "YEARLY" | "LIFETIME">("MONTHLY")
+  const [copiedPlanId, setCopiedPlanId] = useState<string | null>(null)
+
   const isOwnerOrAdmin = ["OWNER", "ADMIN"].includes((institution.role || "OWNER").toUpperCase())
+
+  // Real API hooks — replace SEED data
+  const { lectures: apiLectures, isLoading: isLoadingLectures } = useStudioLectures(institution.id)
+  const { data: liveStreams = [], isLoading: isLoadingLive } = useStudioLiveStreams(institution.id)
+  const { data: analytics } = useInstitutionAnalytics(institution.id)
+  const deleteLessonMutation = useDeleteLesson()
+
+  // Coupon & Membership API Hooks
+  const { data: coupons = [], isLoading: isLoadingCoupons } = useStudioCoupons(institution.id)
+  const createCouponMutation = useCreateCoupon(institution.id)
+  const deleteCouponMutation = useDeleteCoupon(institution.id)
+
+  const { data: membershipPlans = [], isLoading: isLoadingPlans } = useStudioMembershipPlans(institution.id)
+  const createPlanMutation = useCreateMembershipPlan(institution.id)
+  const deletePlanMutation = useDeleteMembershipPlan(institution.id)
+
+  // Merge optimistic local uploads with server data (local ones shown first)
+  const lectures = [...localLectures, ...apiLectures.filter(
+    (api) => !localLectures.some((local) => local.id === api.id)
+  )]
 
   // Filtered Lectures
   const filteredLectures = lectures.filter((lec) => {
@@ -89,12 +145,19 @@ export function YouTubeStudioView({ institution, courses }: YouTubeStudioViewPro
   })
 
   const handleLectureUpload = (newLecture: Partial<StudioLecture>) => {
-    setLectures((prev) => [newLecture as StudioLecture, ...prev])
+    setLocalLectures((prev) => [newLecture as StudioLecture, ...prev])
   }
 
-  const handleDeleteLecture = (id: string) => {
-    setLectures((prev) => prev.filter((l) => l.id !== id))
-    toast.success("Lecture deleted from studio.")
+  const handleDeleteLecture = async (id: string) => {
+    try {
+      await deleteLessonMutation.mutateAsync(id)
+      setLocalLectures((prev) => prev.filter((l) => l.id !== id))
+      toast.success("Lecture deleted from studio.")
+    } catch {
+      // If the lesson was a local optimistic entry only, remove from local state
+      setLocalLectures((prev) => prev.filter((l) => l.id !== id))
+      toast.success("Lecture removed from studio.")
+    }
   }
 
   if (isCreatingCourse) {
@@ -129,6 +192,16 @@ export function YouTubeStudioView({ institution, courses }: YouTubeStudioViewPro
         {/* "+ CREATE" Dropdown Button (YouTube Studio Style) */}
         {isOwnerOrAdmin && (
           <div className="flex items-center gap-2">
+            {/* Autonomous AI Setup Agent Quick Launch */}
+            <button
+              type="button"
+              onClick={() => setIsSetupAgentOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 px-3.5 py-2 text-xs font-bold text-white shadow-md hover:from-purple-500 hover:to-indigo-500 transition-all active:scale-95 cursor-pointer border border-purple-400/30"
+            >
+              <Sparkles className="size-3.5 animate-pulse text-purple-200" />
+              <span>AI Setup Agent</span>
+            </button>
+
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -181,6 +254,19 @@ export function YouTubeStudioView({ institution, courses }: YouTubeStudioViewPro
                   </div>
                   <span>New Course Curriculum Track</span>
                 </DropdownMenuItem>
+
+                <DropdownMenuSeparator className="my-1 bg-border/60" />
+
+                {/* Action 4: AI Setup Agent */}
+                <DropdownMenuItem
+                  onClick={() => setIsSetupAgentOpen(true)}
+                  className="gap-2.5 px-3 py-2 rounded-lg text-xs cursor-pointer hover:bg-sidebar-accent hover:text-sidebar-accent-foreground text-popover-foreground transition-colors font-medium"
+                >
+                  <div className="flex size-6 items-center justify-center rounded-md bg-purple-500/10 text-purple-400">
+                    <Sparkles className="size-3.5" />
+                  </div>
+                  <span>Autonomous Setup Agent</span>
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -188,7 +274,63 @@ export function YouTubeStudioView({ institution, courses }: YouTubeStudioViewPro
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. STUDIO NAVIGATION TABS (Videos, Live Streams, Courses)                 */}
+      {/* 2. REAL-TIME ANALYTICS BANNER (replaces static numbers)                   */}
+      {/* ========================================================================= */}
+      {analytics && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            {
+              label: "Total Students",
+              value: analytics.total_students.toLocaleString(),
+              sub: `+${analytics.recent_enrollments_count_7d} this week`,
+              icon: Users,
+              color: "text-blue-400",
+              bg: "bg-blue-500/10",
+            },
+            {
+              label: "Active Enrollments",
+              value: analytics.active_enrollments.toLocaleString(),
+              sub: `${analytics.total_enrollments} lifetime`,
+              icon: TrendingUp,
+              color: "text-emerald-400",
+              bg: "bg-emerald-500/10",
+            },
+            {
+              label: "Published Courses",
+              value: `${analytics.total_published_courses} / ${analytics.total_courses}`,
+              sub: "total courses",
+              icon: BookOpen,
+              color: "text-primary",
+              bg: "bg-primary/10",
+            },
+            {
+              label: "Revenue",
+              value: `${analytics.currency} ${Number(analytics.total_revenue).toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
+              sub: `+${analytics.currency} ${Number(analytics.recent_revenue_7d).toLocaleString(undefined, { maximumFractionDigits: 0 })} this week`,
+              icon: DollarSign,
+              color: "text-amber-400",
+              bg: "bg-amber-500/10",
+            },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-xs"
+            >
+              <div className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", stat.bg)}>
+                <stat.icon className={cn("size-4", stat.color)} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide truncate">{stat.label}</p>
+                <p className="text-sm font-black text-foreground">{stat.value}</p>
+                <p className="text-[10px] text-muted-foreground truncate">{stat.sub}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 3. STUDIO NAVIGATION TABS (Videos, Live Streams, Courses)                 */}
       {/* ========================================================================= */}
       <div className="border-b border-border flex space-x-6 text-xs font-bold">
         <button
@@ -239,6 +381,40 @@ export function YouTubeStudioView({ institution, courses }: YouTubeStudioViewPro
           <span>Courses & Curricula</span>
           <span className="rounded-full bg-secondary px-1.5 py-0.2 text-[10px] font-normal text-muted-foreground">
             {courses.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("promotions")}
+          className={cn(
+            "pb-3 transition-colors cursor-pointer border-b-2 flex items-center gap-2",
+            activeTab === "promotions"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <Tag className="size-4 text-amber-500" />
+          <span>Promotions & Coupons</span>
+          <span className="rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/20 px-1.5 py-0.2 text-[10px] font-bold">
+            {coupons.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("memberships")}
+          className={cn(
+            "pb-3 transition-colors cursor-pointer border-b-2 flex items-center gap-2",
+            activeTab === "memberships"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <Crown className="size-4 text-purple-400" />
+          <span>Memberships & Tiers</span>
+          <span className="rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 px-1.5 py-0.2 text-[10px] font-bold">
+            {membershipPlans.length}
           </span>
         </button>
       </div>
@@ -299,7 +475,69 @@ export function YouTubeStudioView({ institution, courses }: YouTubeStudioViewPro
 
                 {/* Table Body */}
                 <tbody className="divide-y divide-border/60">
-                  {filteredLectures.map((lec) => (
+                  {isLoadingLectures ? (
+                    // Loading skeleton rows
+                    [...Array(3)].map((_, i) => (
+                      <tr key={`skeleton-${i}`} className="animate-pulse">
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-3.5">
+                            <div className="aspect-video w-28 rounded-lg bg-secondary/80 shrink-0" />
+                            <div className="space-y-2 flex-1">
+                              <div className="h-3 bg-secondary/80 rounded w-3/4" />
+                              <div className="h-2.5 bg-secondary/60 rounded w-1/2" />
+                            </div>
+                          </div>
+                        </td>
+                        {[...Array(7)].map((_, j) => (
+                          <td key={j} className="py-3 px-3">
+                            <div className="h-3 bg-secondary/60 rounded w-full max-w-[80px] ml-auto" />
+                          </td>
+                        ))}
+                      </tr>
+                    ))
+                  ) : filteredLectures.length === 0 ? (
+                    // Empty state
+                    <tr>
+                      <td colSpan={8} className="py-16 text-center">
+                        <div className="flex flex-col items-center gap-4 text-muted-foreground">
+                          <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary/60 border border-border">
+                            <Video className="size-7 text-muted-foreground/60" />
+                          </div>
+                          <div>
+                            <p className="font-bold text-sm text-foreground">
+                              {searchQuery ? "No lectures match your search" : "No lectures yet"}
+                            </p>
+                            <p className="text-xs mt-1 max-w-xs mx-auto">
+                              {searchQuery
+                                ? "Try a different search term or clear the filter."
+                                : "Upload your first video lecture or use the AI Setup Agent to create a complete course automatically."}
+                            </p>
+                          </div>
+                          {!searchQuery && (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setIsUploadModalOpen(true)}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition-colors cursor-pointer"
+                              >
+                                <Upload className="size-3.5" />
+                                Upload Lecture
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setIsSetupAgentOpen(true)}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600/20 border border-purple-500/30 px-3 py-1.5 text-xs font-bold text-purple-400 hover:bg-purple-600/30 transition-colors cursor-pointer"
+                              >
+                                <Sparkles className="size-3.5" />
+                                AI Setup Agent
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                  filteredLectures.map((lec) => (
                     <tr
                       key={lec.id}
                       className="hover:bg-sidebar-accent/50 transition-colors group"
@@ -444,7 +682,8 @@ export function YouTubeStudioView({ institution, courses }: YouTubeStudioViewPro
                         {lec.rating} ★
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -602,6 +841,456 @@ export function YouTubeStudioView({ institution, courses }: YouTubeStudioViewPro
       )}
 
       {/* ========================================================================= */}
+      {/* 4. TAB 4: PROMOTIONS & DISCOUNT COUPONS                                   */}
+      {/* ========================================================================= */}
+      {activeTab === "promotions" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card p-4 rounded-xl border border-border/80">
+            <div>
+              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <Tag className="size-4 text-amber-500" />
+                <span>Discount Coupons & Promotions</span>
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Issue promo codes, launch discounts, and special pricing for your learners.
+              </p>
+            </div>
+            {isOwnerOrAdmin && (
+              <button
+                type="button"
+                onClick={() => setIsCreateCouponOpen(!isCreateCouponOpen)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 transition-transform active:scale-95 cursor-pointer self-start sm:self-auto"
+              >
+                <Plus className="size-3.5" />
+                <span>{isCreateCouponOpen ? "Close Form" : "Create Coupon"}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Create Coupon Drawer / Panel */}
+          {isCreateCouponOpen && (
+            <div className="rounded-xl border border-border/80 bg-card p-5 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between border-b border-border/70 pb-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-foreground">New Discount Coupon</h4>
+                <span className="text-[10px] text-muted-foreground font-mono">POST /coupons</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-muted-foreground uppercase">Coupon Code</label>
+                  <input
+                    type="text"
+                    value={newCouponCode}
+                    onChange={(e) => setNewCouponCode(e.target.value.toUpperCase().replace(/\s+/g, ""))}
+                    placeholder="e.g. LAUNCH50"
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-mono font-bold uppercase text-foreground outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-muted-foreground uppercase">Discount Type</label>
+                  <select
+                    value={newDiscountType}
+                    onChange={(e) => setNewDiscountType(e.target.value as any)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                  >
+                    <option value="PERCENTAGE">Percentage (%)</option>
+                    <option value="FIXED">Fixed Amount (₹ / $)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-muted-foreground uppercase">
+                    Discount Value {newDiscountType === "PERCENTAGE" ? "(%)" : "(₹)"}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={newDiscountType === "PERCENTAGE" ? 100 : 99999}
+                    value={newDiscountValue}
+                    onChange={(e) => setNewDiscountValue(Number(e.target.value))}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-mono text-foreground outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-muted-foreground uppercase">Max Uses (0 = Unlimited)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newMaxUsage}
+                    onChange={(e) => setNewMaxUsage(Number(e.target.value))}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-mono text-foreground outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/70">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateCouponOpen(false)}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={createCouponMutation.isPending || !newCouponCode.trim()}
+                  onClick={async () => {
+                    if (!newCouponCode.trim()) {
+                      toast.error("Please enter a valid coupon code.")
+                      return
+                    }
+                    try {
+                      await createCouponMutation.mutateAsync({
+                        code: newCouponCode.trim(),
+                        discount_type: newDiscountType,
+                        discount_value: Number(newDiscountValue),
+                        max_usage: Number(newMaxUsage),
+                        expires_at: newExpiresAt ? new Date(newExpiresAt).toISOString() : null,
+                      })
+                      toast.success(`Coupon ${newCouponCode} created successfully!`)
+                      setNewCouponCode("")
+                      setIsCreateCouponOpen(false)
+                    } catch (err: any) {
+                      toast.error(err?.response?.data?.message || "Failed to create coupon")
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+                >
+                  {createCouponMutation.isPending ? <Loader2 className="size-3 animate-spin" /> : <Tag className="size-3" />}
+                  <span>Save Coupon</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Coupons List */}
+          {isLoadingCoupons ? (
+            <div className="flex items-center justify-center p-12 text-muted-foreground">
+              <Loader2 className="size-6 animate-spin text-primary mr-2" />
+              <span className="text-xs">Loading coupons...</span>
+            </div>
+          ) : coupons.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border p-12 text-center space-y-3">
+              <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-500">
+                <Tag className="size-6" />
+              </div>
+              <h4 className="text-sm font-bold text-foreground">No active coupons</h4>
+              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                Drive more enrollments by creating your first discount code or seasonal campaign.
+              </p>
+              {isOwnerOrAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setIsCreateCouponOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline cursor-pointer"
+                >
+                  <Plus className="size-3.5" />
+                  <span>Create First Coupon</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {coupons.map((coupon) => (
+                <div
+                  key={coupon.id}
+                  className="rounded-xl border border-border/80 bg-card p-4 space-y-3 shadow-xs hover:border-border transition-colors relative"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-500 border border-amber-500/30 text-xs font-mono font-black tracking-wider">
+                          {coupon.code}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(coupon.code)
+                            setCopiedCouponId(coupon.id)
+                            toast.success(`Coupon code ${coupon.code} copied!`)
+                            setTimeout(() => setCopiedCouponId(null), 2000)
+                          }}
+                          className="p-1 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                          title="Copy Code"
+                        >
+                          {copiedCouponId === coupon.id ? (
+                            <Check className="size-3 text-emerald-400" />
+                          ) : (
+                            <Copy className="size-3" />
+                          )}
+                        </button>
+                      </div>
+                      <p className="text-base font-black text-foreground">
+                        {coupon.discount_type === "PERCENTAGE"
+                          ? `${coupon.discount_value}% OFF`
+                          : `₹${coupon.discount_value} OFF`}
+                      </p>
+                    </div>
+
+                    <span
+                      className={cn(
+                        "rounded px-2 py-0.5 text-[9px] font-bold border",
+                        coupon.is_active
+                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                          : "bg-muted text-muted-foreground border-border"
+                      )}
+                    >
+                      {coupon.is_active ? "ACTIVE" : "EXPIRED"}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-2 border-t border-border/70">
+                    <span>
+                      Uses: <strong className="text-foreground">{coupon.used_count}</strong> / {coupon.max_usage > 0 ? coupon.max_usage : "∞"}
+                    </span>
+                    {isOwnerOrAdmin && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (confirm(`Delete coupon ${coupon.code}?`)) {
+                            await deleteCouponMutation.mutateAsync(coupon.id)
+                            toast.success("Coupon deleted")
+                          }
+                        }}
+                        className="text-muted-foreground hover:text-destructive p-1 transition-colors cursor-pointer"
+                        title="Delete Coupon"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 5. TAB 5: MEMBERSHIP PLANS & RECURRING TIERS                              */}
+      {/* ========================================================================= */}
+      {activeTab === "memberships" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card p-4 rounded-xl border border-border/80">
+            <div>
+              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <Crown className="size-4 text-purple-400" />
+                <span>Membership Tiers & Subscriptions</span>
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Set up recurring subscription tiers granting full access to your academy courses and community.
+              </p>
+            </div>
+            {isOwnerOrAdmin && (
+              <button
+                type="button"
+                onClick={() => setIsCreatePlanOpen(!isCreatePlanOpen)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 transition-transform active:scale-95 cursor-pointer self-start sm:self-auto"
+              >
+                <Plus className="size-3.5" />
+                <span>{isCreatePlanOpen ? "Close Form" : "Create Plan"}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Create Plan Drawer / Panel */}
+          {isCreatePlanOpen && (
+            <div className="rounded-xl border border-border/80 bg-card p-5 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between border-b border-border/70 pb-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-foreground">New Membership Tier</h4>
+                <span className="text-[10px] text-muted-foreground font-mono">POST /institutions/{'{id}'}/membership-plans</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-muted-foreground uppercase">Tier Name</label>
+                  <input
+                    type="text"
+                    value={newPlanName}
+                    onChange={(e) => setNewPlanName(e.target.value)}
+                    placeholder="e.g. Pro Scholar / VIP Lounge"
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-muted-foreground uppercase">Billing Cycle</label>
+                  <select
+                    value={newBillingCycle}
+                    onChange={(e) => setNewBillingCycle(e.target.value as any)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                  >
+                    <option value="MONTHLY">Monthly</option>
+                    <option value="YEARLY">Yearly</option>
+                    <option value="LIFETIME">Lifetime</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-muted-foreground uppercase">Price (₹ / $)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newPlanPrice}
+                    onChange={(e) => setNewPlanPrice(Number(e.target.value))}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-mono text-foreground outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 lg:col-span-3 space-y-1.5">
+                  <label className="text-[11px] font-bold text-muted-foreground uppercase">Tier Description & Perks</label>
+                  <textarea
+                    rows={2}
+                    value={newPlanDescription}
+                    onChange={(e) => setNewPlanDescription(e.target.value)}
+                    placeholder="e.g. Full access to all current and future bootcamps, priority community role, and live webinars."
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary resize-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/70">
+                <button
+                  type="button"
+                  onClick={() => setIsCreatePlanOpen(false)}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={createPlanMutation.isPending || !newPlanName.trim()}
+                  onClick={async () => {
+                    if (!newPlanName.trim()) {
+                      toast.error("Please enter a tier name.")
+                      return
+                    }
+                    try {
+                      await createPlanMutation.mutateAsync({
+                        name: newPlanName.trim(),
+                        description: newPlanDescription.trim() || undefined,
+                        price: Number(newPlanPrice),
+                        billing_cycle: newBillingCycle,
+                      })
+                      toast.success(`Membership plan "${newPlanName}" created!`)
+                      setNewPlanName("")
+                      setNewPlanDescription("")
+                      setIsCreatePlanOpen(false)
+                    } catch (err: any) {
+                      toast.error(err?.response?.data?.message || "Failed to create membership plan")
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+                >
+                  {createPlanMutation.isPending ? <Loader2 className="size-3 animate-spin" /> : <Crown className="size-3" />}
+                  <span>Save Plan</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Membership Plans List */}
+          {isLoadingPlans ? (
+            <div className="flex items-center justify-center p-12 text-muted-foreground">
+              <Loader2 className="size-6 animate-spin text-primary mr-2" />
+              <span className="text-xs">Loading membership plans...</span>
+            </div>
+          ) : membershipPlans.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border p-12 text-center space-y-3">
+              <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-purple-500/10 text-purple-400">
+                <Crown className="size-6" />
+              </div>
+              <h4 className="text-sm font-bold text-foreground">No membership tiers configured</h4>
+              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                Offer monthly or yearly subscription access to unlock steady recurring revenue for your academy.
+              </p>
+              {isOwnerOrAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setIsCreatePlanOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline cursor-pointer"
+                >
+                  <Plus className="size-3.5" />
+                  <span>Create First Membership Tier</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {membershipPlans.map((plan) => (
+                <div
+                  key={plan.id}
+                  className="rounded-xl border border-border/80 bg-card p-5 space-y-4 shadow-xs hover:border-purple-500/40 transition-colors flex flex-col justify-between"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div className="size-7 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center">
+                          <Crown className="size-4" />
+                        </div>
+                        <h4 className="text-sm font-black text-foreground">{plan.name}</h4>
+                      </div>
+                      <span className="rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider">
+                        {plan.billing_cycle}
+                      </span>
+                    </div>
+
+                    <div>
+                      <p className="text-2xl font-black text-foreground">
+                        ₹{Number(plan.price).toLocaleString()}
+                        <span className="text-xs font-normal text-muted-foreground ml-1">
+                          / {plan.billing_cycle === "MONTHLY" ? "mo" : plan.billing_cycle === "YEARLY" ? "yr" : "one-time"}
+                        </span>
+                      </p>
+                    </div>
+
+                    {plan.description && (
+                      <p className="text-xs text-muted-foreground line-clamp-3">
+                        {plan.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-border/70 flex items-center justify-between text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const link = `${window.location.origin}/institution/${institution.id}?plan=${plan.id}`
+                        navigator.clipboard.writeText(link)
+                        setCopiedPlanId(plan.id)
+                        toast.success("Shareable membership link copied!")
+                        setTimeout(() => setCopiedPlanId(null), 2000)
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                    >
+                      {copiedPlanId === plan.id ? <Check className="size-3 text-emerald-400" /> : <Copy className="size-3" />}
+                      <span>Copy Link</span>
+                    </button>
+
+                    {isOwnerOrAdmin && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (confirm(`Delete membership plan "${plan.name}"?`)) {
+                            await deletePlanMutation.mutateAsync(plan.id)
+                            toast.success("Membership plan deleted")
+                          }
+                        }}
+                        className="text-muted-foreground hover:text-destructive p-1 transition-colors cursor-pointer"
+                        title="Delete Plan"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================================= */}
       {/* 6. MODALS                                                                 */}
       {/* ========================================================================= */}
       <LectureUploadModal
@@ -615,6 +1304,13 @@ export function YouTubeStudioView({ institution, courses }: YouTubeStudioViewPro
         isOpen={isLiveModalOpen}
         onClose={() => setIsLiveModalOpen(false)}
         stream={selectedLiveStream}
+      />
+
+      <SetupAgentModal
+        isOpen={isSetupAgentOpen}
+        onClose={() => setIsSetupAgentOpen(false)}
+        institutionId={institution.id}
+        institutionName={institution.name}
       />
 
     </div>

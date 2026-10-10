@@ -22,12 +22,13 @@ Before creating any feature, verify against existing implementations:
 | Microservice | Port | Current Implementation Status | What is Mocked / Scaffolded |
 | :--- | :--- | :--- | :--- |
 | **`nginx`** | `80, 443` | Reverse proxy for Next.js (`/`), API Gateway (`/api/*`), and static media (`/uploads/*`). | Fully operational. |
-| **`api-gateway`** | `8080` | FastAPI BFF with Redis rate-limiting, edge JWT claims extraction (`X-User-ID`), dynamic prefix routing, rotating JSON logging, and Azure App Insights OTel. | Fully operational. |
-| **`server-service`** | `8000` | **30+ REST endpoints**, 15 services, 12 repositories, 20+ models. Full RBAC. Sanitized FTS + Trigram search, atomic Redis payment locks. 35 unit/integration tests passing. Rotating JSON logs & Azure App Insights. | Media storage local fallback exists when Cloudflare R2 is unconfigured. |
-| **`live-service`** | `8003` | Real-time virtual classroom WebSocket hub with 200ms reaction sliding window, whiteboard synchronization, attendance reconciliation, and HMAC join tickets. 8 unit/integration tests passing. Rotating JSON logs & Azure App Insights. | Fully operational. |
-| **`ai-service`** | `8001` | FastAPI service with Gemini AI + Whisper STT. **14 assessment types** generated & evaluated + deterministic offline mock simulation fallback. 18 unit/integration tests passing. Rotating JSON logs & Azure App Insights. | Fully operational with deterministic fallback. |
+| **`api-gateway`** | `8080` | FastAPI BFF with Redis rate-limiting, edge JWT claims extraction (`X-User-ID`), dynamic prefix routing, rotating JSON logging, Azure App Insights OTel, and `/api/v1/tools` Tools Hub discovery registry. | Fully operational. |
+| **`server-service`** | `8000` | **40+ REST endpoints**, 16 services, 13 repositories, 25+ models. Full RBAC. Sanitized FTS + Trigram search, atomic Redis payment locks. **Full-stack Community & Real-Time Discussion Engine** (channels, messages, emojis, pins, members). **44 unit/integration tests passing (100%)**. Rotating JSON logs & Azure App Insights. | Media storage local fallback exists when Cloudflare R2 is unconfigured. |
+| **`live-service`** | `8003` | Real-time virtual classroom WebSocket hub with 200ms reaction sliding window, whiteboard synchronization, attendance reconciliation, HMAC join tickets, and **Redis Pub/Sub Community chat fanout** (`/ws/community/{channel_id}`). **8 unit/integration tests passing (100%)**. Rotating JSON logs & Azure App Insights. | Fully operational with zero-dependency dev WebRTC mode. |
+| **`ai-service`** | `8001` | FastAPI service with Gemini AI + Whisper STT. **14 assessment types** generated & evaluated. **Autonomous Institution AI Setup Agent** (`/api/v1/ai/setup-agent/*`). **27 unit/integration tests passing (100%)**. Rotating JSON logs & Azure App Insights. | Fully operational with deterministic fallback. |
 | **`marketing-service`**| `8002` | Directory scaffolding exists. | `app/` is currently empty and not enabled in `docker-compose.yml`. |
-| **`client-service`** | `3000` | Next.js 14, Tailwind v4, Shadcn UI, Redux Toolkit (`authSlice`, `institutionSlice`), TanStack Query v5, Axios with 401 refresh queue. Implemented: `/`, `/auth/*`, `/courses`, `/courses/[id]/learn`, `/institution/[id]` (with YouTube Studio and Discord views). | Several deep studio/admin pages still use mock fallback data. |
+| **`client-service`** | `3000` | Next.js 14, Tailwind v4, Shadcn UI, Redux Toolkit (`authSlice`, `institutionSlice`), TanStack Query v5, Axios with 401 refresh queue. Implemented: `/`, `/auth/*`, `/courses`, `/courses/[id]/learn`, `/community` (Telegram-style messenger), `/institution/[id]` (YouTube Studio + Discord views), **Setup Agent Studio Modal** (`setup-agent-modal.tsx`). TypeScript: 0 errors. | Several deep admin KYC pages still use mock fallback data. |
+
 
 ---
 
@@ -162,3 +163,114 @@ When implementing new features, align with the four development phases:
 1. **Custom White-Label Domains**: Support custom subdomains/domains per institution (`academy.customdomain.com`).
 2. **Live Interactive Classes**: WebRTC / Zoom Meeting SDK integration for live interactive batches.
 3. **Platform Super-Admin Console**: `/admin/*` for moderation, KYC, and financial audit logs.
+
+---
+
+## 6. Modular Tools Hub & Plugin System Architecture (AWS / Odoo Model)
+
+### 6.1 Architectural Principle: Independent Services as First-Class Tools
+LearnioX operates as an ecosystem of independent capabilities structured like AWS services or Odoo modular apps. Each core domain (`ai-service`, `live-service`, `server-service`) can function **completely standalone** for external developers via direct API keys or operate in concert within the unified LearnioX platform.
+
+```
+       ┌──────────────────────────────────────────────────────────┐
+       │                LEARNIOX API GATEWAY (BFF)                 │
+       │           Ingress Registry: GET /api/v1/tools            │
+       └──────────────┬──────────────────┬─────────────────┬──────┘
+                      │                  │                 │
+         ┌────────────▼─────────┐ ┌──────▼────────┐ ┌──────▼─────────┐
+         │      AI-SERVICE      │ │  LIVE-SERVICE │ │ SERVER-SERVICE │
+         │   (manifest.json)    │ │(manifest.json)│ │(manifest.json) │
+         │                      │ │               │ │                │
+         │ - 14 Assessments     │ │ - Dev WebRTC  │ │ - Course CMS   │
+         │ - Whisper Speech STT │ │ - Whiteboard  │ │ - Community DB │
+         │ - Turnkey Setup      │ │ - Redis Chat  │ │ - Orders/RBAC  │
+         └──────────────────────┘ └───────────────┘ └────────────────┘
+```
+
+### 6.2 Plugin Manifest Standard (`manifest.json`)
+Every service exposes its capabilities via a declarative root `manifest.json`:
+- **`tool_id`**: Unique kebab-case slug (e.g. `learniox-ai-intelligence`, `learniox-live-classroom`, `learniox-core-backend`).
+- **`name` & `version`**: Human-readable display and semver string.
+- **`category`**: `AI_INTELLIGENCE` | `REALTIME_COMMUNICATION` | `CORE_BUSINESS` | `MARKETING`.
+- **`developer_mode`**: Boolean indicating external developer consumption suitability.
+- **`authentication`**: Supported auth schemes (`INTERNAL_API_KEY`, `BEARER_JWT`, `HMAC_JOIN_TICKET`).
+- **`capabilities`**: List of exported micro-capabilities and REST/WebSocket endpoints.
+
+### 6.3 Service Discovery Registry (`GET /api/v1/tools`)
+The API Gateway (`api-gateway/app/main.py`) provides dynamic tool discovery:
+- Scans and loads `manifest.json` from each service.
+- Exposes `GET /api/v1/tools`: returns the full catalog of capabilities, endpoints, and health status for third-party developers, internal orchestrators, and AI agents.
+
+---
+
+## 7. Autonomous Institution AI Setup Agent (Turnkey Academy Architect)
+
+### 7.1 Vision & Execution Workflow
+The Setup Agent enables creators to provision a complete online academy in seconds from a single natural-language instruction (e.g. *"Launch an 8-week Fullstack AI Engineer Bootcamp for $149"*).
+
+### 7.2 The 4-Phase Saga Orchestration Workflow
+```
+[Creator Prompt] 
+       │
+       ▼
+1. Plan Synthesis (ai-service) ──► LLM (Azure OpenAI / Gemini) or Rule-Based Fallback
+       │
+       ├─► Step 1: PROVISION_COURSE ────► POST /api/v1/courses (server-service)
+       │                                  [Course ID, Slug, Pricing, Curriculum]
+       │
+       ├─► Step 2: PROVISION_COMMUNITY ─► POST /api/v1/community/channels (server-service)
+       │                                  [Discussions, Doubt Desks, Announcements]
+       │
+       ├─► Step 3: SCHEDULE_LIVE ───────► POST /api/v1/live/classrooms (live-service)
+       │                                  [Live WebRTC Room, Batch Schedule]
+       │
+       └─► Step 4: GENERATE_QUIZ ───────► assessment_module_service.generate_assessments
+                                          [Auto-Graded Multiple Choice Questions]
+```
+
+### 7.3 Endpoints Contract (`ai-service:8001`)
+- **`POST /api/v1/ai/setup-agent/plan`**: Dry-run preview synthesis without modifying database state. Returns `AgentExecutionPlan`.
+- **`POST /api/v1/ai/setup-agent/execute`**: Executes a reviewed `AgentExecutionPlan` across services using Saga tracking. Returns `SetupAgentResponse`.
+- **`POST /api/v1/ai/setup-agent/generate-and-execute`**: Autonomous one-click compilation and immediate multi-service provisioning.
+
+### 7.4 Creator Studio UI Integration
+- Located in `apps/client-service/src/components/institution/studio/setup-agent-modal.tsx`.
+- Triggered via the **AI Setup Agent** gradient button in the Studio Action Bar (`youtube-studio-view.tsx`).
+- Displays live step-by-step visualizer, status indicators (`PENDING` -> `RUNNING` -> `COMPLETED`), timing benchmarks, and direct entity link chips.
+
+---
+
+## 8. Self-Hosted Real-Time Community & Discussion Engine
+
+### 8.1 Zero-Third-Party Architecture
+The Community platform runs 100% on self-hosted infrastructure with zero external SaaS dependencies (no Sendbird, no Stream Chat):
+- **Database Persistence (`server-service`)**:
+  - `CommunityChannel`: Channel hierarchy, types (`COURSE_CHANNEL`, `DOUBT_SOLVING`, `ANNOUNCEMENT_ONLY`), public/private access.
+  - `CommunityMessage`: Rich markdown messages, attachments, code snippets, pinned status.
+  - `CommunityReaction`: Atomic emoji reactions per user.
+  - `CommunityMemberState`: Mute flags, notification preferences, last read pointers.
+- **Real-Time Pub/Sub (`live-service`)**:
+  - `CommunityConnectionManager`: WebSocket hub (`/ws/community/{channel_id}`) backed by Redis Pub/Sub channel multiplexing.
+- **Frontend Reactive Hub (`client-service`)**:
+  - `useCommunity.ts`: TanStack Query v5 cache invalidation + WebSocket real-time fanout.
+  - Two primary surfaces: Telegram-style student messenger (`/community`) and Discord-style institution hub (`/institution/[id]?tab=community`).
+  - Zero-login public channel browsing supported out of the box.
+
+---
+
+## 9. Developer & AI Assistant Operational Invariants
+
+Every future engineer and AI assistant working on LearnioX MUST adhere to these rules:
+
+1. **Continuous Documentation Updates**:
+   - Whenever a new microservice, table, endpoint group, tool manifest, or UI workflow is introduced, update this file (`.agents/AGENTS.md`) immediately without needing to be asked.
+2. **Universal Zero-Hardcoding Policy**:
+   - All URLs, ports, keys, timeouts, and toggles must be declared in Pydantic `BaseSettings` (`app/core/config.py`) and documented in `.env.example`.
+3. **Dual-Mode AI Resilience**:
+   - AI endpoints must run against production providers (Azure AI Foundry / Gemini) when credentials exist, and fall back to deterministic simulations when offline or in unit tests. Never allow missing API keys to crash service bootstrap.
+4. **Windows Shell Commands**:
+   - On Windows, always run Node/npm/npx commands via `cmd.exe /c npx ...` or `cmd.exe /c npm ...` to bypass PowerShell script execution restrictions.
+5. **Self-Healing Verification**:
+   - Backend: All Pytest tests in `apps/<service>/tests/` must pass with 100% before concluding any task (`pytest tests/ -v`).
+   - Frontend: `cmd.exe /c npx tsc --noEmit` in `apps/client-service` must complete with 0 errors.
+

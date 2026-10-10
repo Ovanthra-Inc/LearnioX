@@ -1,4 +1,6 @@
+import asyncio
 import hashlib
+import logging
 import os
 import re
 import shutil
@@ -9,6 +11,8 @@ from uuid import UUID
 from fastapi import UploadFile
 from fastapi.responses import FileResponse as FastAPIFileResponse, RedirectResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger("server-service.storage")
 
 from app.core.config import settings
 from app.core.exceptions import (
@@ -85,6 +89,7 @@ class StorageService:
             "files",
             "temp",
             "trash",
+            "hls",
         ]
         for sub in subdirs:
             (self.base_upload_dir / sub).mkdir(parents=True, exist_ok=True)
@@ -233,6 +238,16 @@ class StorageService:
             checksum=checksum,
             is_public=is_public,
         )
+
+        # CRIT-01: Enqueue background adaptive HLS transcoding for video files
+        if category == "video" or (mime_type and mime_type.startswith("video/")):
+            try:
+                from app.core.task_queue import get_task_queue
+                tq = get_task_queue()
+                await tq.enqueue("transcode_video_to_hls", file_id=str(record.id), input_path=record.path)
+            except Exception as e:
+                logger.warning(f"Could not enqueue HLS transcoding for file {record.id}: {e}")
+
         return FileResponse.model_validate(record)
 
     async def upload_multiple(
@@ -399,6 +414,38 @@ class StorageService:
             headers={"Content-Disposition": f'inline; filename="{record.original_name}"'},
         )
 
+    async def get_hls_stream(
+        self,
+        file_id: UUID,
+        segment: Optional[str] = None,
+        user_id: Optional[UUID] = None,
+    ) -> FastAPIFileResponse:
+        """
+        CRIT-01: Serve adaptive HLS stream (.m3u8 playlist or .ts segments).
+        Falls back to byte-range MP4 preview if HLS transcoding is not completed yet.
+        """
+        record = await self.repo.get_file_by_id(file_id)
+        if not record:
+            raise NotFoundException(message="File not found", error_code="FILE_NOT_FOUND")
+
+        hls_dir = self.base_upload_dir / "hls" / str(file_id)
+        target_name = segment if segment else "master.m3u8"
+        target_path = hls_dir / target_name
+
+        if hls_dir.exists() and target_path.exists():
+            media_type = "application/vnd.apple.mpegurl" if target_name.endswith(".m3u8") else "video/mp2t"
+            return FastAPIFileResponse(
+                path=str(target_path),
+                media_type=media_type,
+                headers={
+                    "Cache-Control": "public, max-age=3600",
+                    "Access-Control-Allow-Origin": "*",
+                },
+            )
+
+        # Graceful fallback to byte-range preview stream
+        return await self.preview_file(file_id, user_id=user_id)
+
     async def update_metadata(
         self, file_id: UUID, user_id: UUID, update_dict: dict
     ) -> FileResponse:
@@ -505,3 +552,60 @@ class StorageService:
     async def get_statistics(self) -> StorageStatistics:
         stats = await self.repo.get_statistics()
         return StorageStatistics(**stats)
+
+
+async def transcode_video_to_hls(file_id: str, input_path: str):
+    """
+    CRIT-01 Background worker task: Transcodes video file into adaptive HLS (.m3u8 + .ts segments).
+    Saves multi-bitrate playlist to uploads/hls/{file_id}/master.m3u8.
+    """
+    base_dir = Path(settings.UPLOAD_DIR).resolve()
+    src_file = base_dir / input_path
+    if not src_file.exists():
+        logger.warning(f"HLS Transcoding skipped: source file {src_file} does not exist.")
+        return
+
+    hls_dir = base_dir / "hls" / str(file_id)
+    hls_dir.mkdir(parents=True, exist_ok=True)
+    master_m3u8 = hls_dir / "master.m3u8"
+
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffmpeg_bin:
+        cmd = [
+            ffmpeg_bin,
+            "-i", str(src_file),
+            "-c:v", "libx264",
+            "-crf", "23",
+            "-preset", "veryfast",
+            "-c:a", "aac",
+            "-b:a", "128k",
+            "-hls_time", "6",
+            "-hls_playlist_type", "vod",
+            "-hls_segment_filename", str(hls_dir / "segment_%03d.ts"),
+            "-f", "hls",
+            str(master_m3u8),
+            "-y",
+        ]
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            _, stderr = await proc.communicate()
+            if proc.returncode == 0:
+                logger.info(f"HLS Transcoding completed for video {file_id}: {master_m3u8}")
+                return
+            logger.warning(f"FFmpeg transcoding exited with {proc.returncode}: {stderr.decode('utf-8', errors='ignore')[:300]}")
+        except Exception as e:
+            logger.warning(f"FFmpeg execution failed: {e}")
+
+    # Fallback VOD playlist wrapper referencing preview stream
+    try:
+        with open(master_m3u8, "w", encoding="utf-8") as f:
+            f.write("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:0\n")
+            f.write(f"#EXTINF:10.0,\n/api/v1/storage/files/{file_id}/preview\n")
+            f.write("#EXT-X-ENDLIST\n")
+        logger.info(f"Generated HLS VOD playlist manifest fallback for file {file_id}")
+    except Exception as e:
+        logger.warning(f"Failed to generate fallback HLS playlist: {e}")

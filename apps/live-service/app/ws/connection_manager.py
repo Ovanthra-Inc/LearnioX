@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import random
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set
 from uuid import UUID
@@ -26,6 +27,8 @@ class ClassroomConnectionManager:
         # session_id -> background redis subscription task
         self.pubsub_tasks: Dict[str, asyncio.Task] = {}
         self.redis_pool: Optional[ConnectionPool] = None
+        # Lamport logical clock counter per session: session_id -> monotonic sequence integer
+        self.session_clocks: Dict[str, int] = {}
         # Ephemeral reaction buffer for storm mitigation: session_id -> { reaction_type: count }
         self.reaction_buffer: Dict[str, Dict[str, int]] = {}
         self.reaction_batch_task: Optional[asyncio.Task] = None
@@ -51,6 +54,17 @@ class ClassroomConnectionManager:
         if self.redis_pool:
             return Redis(connection_pool=self.redis_pool)
         return None
+
+    def next_sequence(self, session_id: str, client_seq: Optional[int] = None) -> int:
+        """
+        Lamport logical clock: increments monotonic sequence integer per session.
+        Guarantees deterministic ordering for collaborative whiteboard strokes across nodes.
+        """
+        current = self.session_clocks.get(session_id, 0)
+        c_seq = client_seq if (isinstance(client_seq, int) and client_seq > 0) else 0
+        new_clock = max(current, c_seq) + 1
+        self.session_clocks[session_id] = new_clock
+        return new_clock
 
     # ─── Room Connection Lifecycle ─────────────────────────────────────────────
     async def connect(
@@ -131,6 +145,7 @@ class ClassroomConnectionManager:
             # Cleanup room if empty on this node
             if not self.active_rooms[session_id]:
                 del self.active_rooms[session_id]
+                self.session_clocks.pop(session_id, None)
                 task = self.pubsub_tasks.pop(session_id, None)
                 if task and not task.done():
                     task.cancel()
@@ -183,36 +198,82 @@ class ClassroomConnectionManager:
                     pass
 
     async def _redis_room_subscriber(self, session_id: str, ready_event: Optional[asyncio.Event] = None):
-        """Background coroutine listening to room Redis channel."""
-        redis = self.get_redis()
-        if not redis:
-            if ready_event:
-                ready_event.set()
-            return
-
+        """
+        Background coroutine listening to room Redis channel.
+        Implements bounded exponential backoff with jitter to recover from Redis disconnections.
+        """
         channel_name = f"classroom:{session_id}:events"
-        pubsub = redis.pubsub()
-        try:
-            await pubsub.subscribe(channel_name)
-            logger.info(f"Subscribed to Redis channel: {channel_name}")
-            if ready_event:
-                ready_event.set()
+        retry_delay = 0.5
+        max_delay = 10.0
 
-            async for message in pubsub.listen():
-                if message and message["type"] == "message":
-                    data = message["data"]
-                    if isinstance(data, bytes):
-                        data = data.decode("utf-8")
-                    event = json.loads(data)
-                    await self.broadcast_local(session_id, event)
-        except asyncio.CancelledError:
-            pass
-        except Exception as e:
-            logger.error(f"Error in Redis subscriber for {channel_name}: {e}")
-        finally:
-            await pubsub.unsubscribe(channel_name)
-            await pubsub.aclose()
-            await redis.aclose()
+        while session_id in self.active_rooms and len(self.active_rooms[session_id]) > 0:
+            redis = self.get_redis()
+            if not redis:
+                if ready_event and not ready_event.is_set():
+                    ready_event.set()
+                await asyncio.sleep(1.0)
+                continue
+
+            pubsub = redis.pubsub()
+            try:
+                await pubsub.subscribe(channel_name)
+                logger.info(f"Subscribed to Redis channel: {channel_name}")
+                if ready_event and not ready_event.is_set():
+                    ready_event.set()
+                # Reset retry delay upon successful connection & subscription
+                retry_delay = 0.5
+
+                async for message in pubsub.listen():
+                    if session_id not in self.active_rooms or len(self.active_rooms[session_id]) == 0:
+                        break
+                    if message and message["type"] == "message":
+                        data = message["data"]
+                        if isinstance(data, bytes):
+                            data = data.decode("utf-8")
+                        event = json.loads(data)
+                        await self.broadcast_local(session_id, event)
+            except asyncio.CancelledError:
+                logger.debug(f"Redis room subscriber cancelled for {channel_name}")
+                try:
+                    await pubsub.unsubscribe(channel_name)
+                    await pubsub.aclose()
+                except Exception:
+                    pass
+                try:
+                    await redis.aclose()
+                except Exception:
+                    pass
+                raise
+            except Exception as e:
+                logger.warning(f"Error in Redis subscriber for {channel_name}: {e}. Retrying with backoff...")
+                try:
+                    await pubsub.unsubscribe(channel_name)
+                    await pubsub.aclose()
+                except Exception:
+                    pass
+                try:
+                    await redis.aclose()
+                except Exception:
+                    pass
+
+                if session_id not in self.active_rooms or len(self.active_rooms[session_id]) == 0:
+                    break
+
+                jitter = random.uniform(0.8, 1.2)
+                sleep_time = min(retry_delay * jitter, max_delay)
+                await asyncio.sleep(sleep_time)
+                retry_delay = min(retry_delay * 2, max_delay)
+            finally:
+                if session_id not in self.active_rooms or len(self.active_rooms[session_id]) == 0:
+                    try:
+                        await pubsub.unsubscribe(channel_name)
+                        await pubsub.aclose()
+                    except Exception:
+                        pass
+                    try:
+                        await redis.aclose()
+                    except Exception:
+                        pass
 
     # ─── Storm Mitigation for Ephemeral Reactions ─────────────────────────────
     def buffer_reaction(self, session_id: str, reaction_type: str):
@@ -292,6 +353,17 @@ class ClassroomConnectionManager:
             self.reaction_batch_task.cancel()
         if self.heartbeat_task and not self.heartbeat_task.done():
             self.heartbeat_task.cancel()
+
+    async def shutdown(self):
+        """Cancels all background loops and active room subscription tasks cleanly."""
+        self.stop()
+        tasks = list(self.pubsub_tasks.values())
+        for task in tasks:
+            if task and not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*[t for t in tasks if t], return_exceptions=True)
+        self.pubsub_tasks.clear()
 
 
 ws_manager = ClassroomConnectionManager()

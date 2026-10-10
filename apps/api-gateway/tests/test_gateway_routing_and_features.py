@@ -1,0 +1,184 @@
+import pytest
+import respx
+from httpx import AsyncClient, ASGITransport, Response, ConnectError
+
+from app.main import app
+from app.core.config import settings
+from app.router.proxy import get_breaker
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_proxy_routing_to_ai_service():
+    """Verify that /api/v1/ai/* routes target the configured AI_SERVICE_URL."""
+    upstream_route = respx.get(f"{settings.AI_SERVICE_URL}/api/v1/ai/assessments").mock(
+        return_value=Response(200, json={"success": True, "assessments": []})
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/api/v1/ai/assessments")
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert upstream_route.called
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_proxy_routing_to_live_service():
+    """Verify that /api/v1/live/* routes target the configured LIVE_SERVICE_URL."""
+    upstream_route = respx.get(f"{settings.LIVE_SERVICE_URL}/api/v1/live/classrooms").mock(
+        return_value=Response(200, json={"success": True, "classrooms": []})
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/api/v1/live/classrooms")
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert upstream_route.called
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_proxy_routing_to_server_service():
+    """Verify that default /api/v1/* routes target the configured SERVER_SERVICE_URL."""
+    upstream_route = respx.get(f"{settings.SERVER_SERVICE_URL}/api/v1/courses").mock(
+        return_value=Response(200, json={"success": True, "courses": []})
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/api/v1/courses")
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert upstream_route.called
+
+
+@pytest.mark.asyncio
+async def test_proxy_unmapped_route_returns_404():
+    """Verify that an unknown path returns a 404 GATEWAY_ROUTE_NOT_FOUND error envelope."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/unmapped/service/endpoint")
+
+    assert response.status_code == 404
+    data = response.json()
+    assert data["success"] is False
+    assert data["error"]["code"] == "GATEWAY_ROUTE_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_upstream_error_propagation_400_and_500():
+    """Verify that HTTP errors returned by downstream services are faithfully propagated."""
+    # 400 Bad Request
+    respx.post(f"{settings.SERVER_SERVICE_URL}/api/v1/auth/login").mock(
+        return_value=Response(400, json={"success": False, "message": "Invalid credentials", "error": {"code": "BAD_REQUEST"}})
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response_400 = await client.post("/api/v1/auth/login", json={"email": "bad@test.com"})
+
+    assert response_400.status_code == 400
+    data_400 = response_400.json()
+    assert data_400["success"] is False
+    assert data_400["error"]["code"] == "BAD_REQUEST"
+
+    # 500 Internal Server Error
+    respx.get(f"{settings.SERVER_SERVICE_URL}/api/v1/courses/crash").mock(
+        return_value=Response(500, json={"success": False, "message": "Internal DB error", "error": {"code": "INTERNAL_ERROR"}})
+    )
+
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response_500 = await client.get("/api/v1/courses/crash")
+
+    assert response_500.status_code == 500
+    data_500 = response_500.json()
+    assert data_500["success"] is False
+    assert data_500["error"]["code"] == "INTERNAL_ERROR"
+
+
+@pytest.mark.asyncio
+async def test_tools_hub_endpoint():
+    """Verify that GET /api/v1/tools returns the catalog of microservice tools."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/api/v1/tools")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    tools = data["data"]["tools"]
+    tool_ids = [t["id"] for t in tools]
+    assert "learniox-ai-intelligence" in tool_ids
+    assert "learniox-live-classroom" in tool_ids
+    assert "learniox-core-os" in tool_ids
+
+
+@pytest.mark.asyncio
+async def test_gateway_routes_internal_endpoint_security():
+    """Verify that /gateway/routes requires a valid X-Internal-Key header."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        # 1. Missing header -> 403
+        unauth_resp = await client.get("/gateway/routes")
+        assert unauth_resp.status_code == 403
+
+        # 2. Invalid header -> 403
+        bad_resp = await client.get("/gateway/routes", headers={"X-Internal-Key": "wrong-key"})
+        assert bad_resp.status_code == 403
+
+        # 3. Valid header -> 200
+        auth_resp = await client.get("/gateway/routes", headers={"X-Internal-Key": settings.INTERNAL_API_KEY})
+        assert auth_resp.status_code == 200
+        assert auth_resp.json()["success"] is True
+        assert len(auth_resp.json()["data"]["routes"]) > 0
+
+
+@pytest.mark.asyncio
+async def test_gateway_health_and_metrics():
+    """Verify that /health and /metrics operational endpoints function as expected."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        health_resp = await client.get("/health")
+        assert health_resp.status_code == 200
+        assert health_resp.json()["data"]["status"] == "healthy"
+
+        metrics_resp = await client.get("/metrics")
+        assert metrics_resp.status_code == 200
+        assert "text/plain" in metrics_resp.headers.get("content-type", "")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_circuit_breaker_trip_on_repeated_failures():
+    """Verify that circuit breaker trips to OPEN after failure threshold is breached."""
+    # Reset circuit breaker for server-service
+    breaker = get_breaker("server-service")
+    breaker.state = "CLOSED"
+    breaker.failure_count = 0
+
+    respx.get(f"{settings.SERVER_SERVICE_URL}/api/v1/flaky").mock(
+        side_effect=ConnectError("Connection refused")
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        # Trigger failures up to the threshold (default 5)
+        for _ in range(settings.CIRCUIT_BREAKER_FAILURE_THRESHOLD):
+            resp = await client.get("/api/v1/flaky")
+            assert resp.status_code == 502
+
+        # Subsequent call should immediately fail fast with 503 SERVICE_UNAVAILABLE (Circuit breaker OPEN)
+        fast_fail_resp = await client.get("/api/v1/flaky")
+        assert fast_fail_resp.status_code == 503
+        assert fast_fail_resp.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
+
+    # Reset breaker back to CLOSED for remaining tests
+    breaker.state = "CLOSED"
+    breaker.failure_count = 0

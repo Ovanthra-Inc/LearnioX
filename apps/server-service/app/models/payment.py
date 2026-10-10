@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -188,6 +189,10 @@ class CoursePurchase(Base):
     user = relationship("User")
     course = relationship("Course")
     payment = relationship("Payment")
+
+    __table_args__ = (
+        Index("idx_course_purchases_user_course", "user_id", "course_id"),
+    )
 
 
 class Coupon(Base):

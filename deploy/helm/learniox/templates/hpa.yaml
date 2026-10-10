@@ -1,0 +1,91 @@
+{{- if .Values.apiGateway.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "learniox.fullname" . }}-gateway-hpa
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "learniox.fullname" . }}-gateway
+  minReplicas: {{ .Values.apiGateway.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.apiGateway.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.apiGateway.autoscaling.targetCPUUtilizationPercentage }}
+---
+{{- end }}
+{{- if .Values.serverService.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "learniox.fullname" . }}-server-hpa
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "learniox.fullname" . }}-server
+  minReplicas: {{ .Values.serverService.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.serverService.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.serverService.autoscaling.targetCPUUtilizationPercentage }}
+---
+{{- end }}
+{{- if .Values.liveService.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "learniox.fullname" . }}-live-hpa
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "learniox.fullname" . }}-live
+  minReplicas: {{ .Values.liveService.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.liveService.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.liveService.autoscaling.targetCPUUtilizationPercentage }}
+---
+{{- end }}
+{{- if .Values.aiService.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "learniox.fullname" . }}-ai-hpa
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "learniox.fullname" . }}-ai
+  minReplicas: {{ .Values.aiService.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.aiService.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.aiService.autoscaling.targetCPUUtilizationPercentage }}
+{{- end }}

@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "learniox.fullname" . }}-config
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+data:
+  ENVIRONMENT: {{ .Values.global.environment | quote }}
+  GATEWAY_HOST: "0.0.0.0"
+  GATEWAY_PORT: "8080"
+  SERVER_SERVICE_URL: "http://{{ include "learniox.fullname" . }}-server:8000"
+  AI_SERVICE_URL: "http://{{ include "learniox.fullname" . }}-ai:8001"
+  LIVE_SERVICE_URL: "http://{{ include "learniox.fullname" . }}-live:8003"
+  NEXT_PUBLIC_API_BASE_URL: "https://{{ .Values.global.domain }}/api/v1"
+  FRONTEND_URL: "https://{{ .Values.global.domain }}"
+  LOG_LEVEL: "INFO"
+  LEARNIOX_LOG_DIR: "/var/log/learniox"
+  PGBOUNCER_PORT: "6432"
