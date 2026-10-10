@@ -27,6 +27,9 @@ async def lifespan(app: FastAPI):
     if settings.ENVIRONMENT != "production":
         try:
             async with engine.begin() as conn:
+                from sqlalchemy import text
+                if "postgresql" in str(engine.url):
+                    await conn.execute(text("SELECT pg_advisory_xact_lock(987654321)"))
                 await conn.run_sync(Base.metadata.create_all)
             logger.info("Live Classroom database tables verified/created successfully.")
         except Exception as e:
