@@ -43,11 +43,12 @@ RUN addgroup --system --gid 1001 appgroup && \
     adduser --system --uid 1001 --ingroup appgroup appuser
 
 # Pre-create media storage and transcript test scratchpads
-RUN mkdir -p /app/storage/lecture_transcription_test/uploads \
+RUN mkdir -p /var/log/learniox \
+    /app/storage/lecture_transcription_test/uploads \
     /app/storage/lecture_transcription_test/results \
     /app/storage/lecture_transcription_test/test_uploads \
     /app/storage/lecture_transcription_test/test_results && \
-    chown -R appuser:appgroup /app
+    chown -R appuser:appgroup /app /var/log/learniox
 
 COPY --chown=appuser:appgroup . .
 

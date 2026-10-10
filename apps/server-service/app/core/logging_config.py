@@ -81,8 +81,12 @@ def setup_logging(service_name: str, log_level: Optional[str] = None) -> logging
     log_dir = os.getenv("LEARNIOX_LOG_DIR", "/var/log/learniox")
     try:
         os.makedirs(log_dir, exist_ok=True)
+        test_file = os.path.join(log_dir, f".perm_{service_name}")
+        with open(test_file, "w") as f:
+            f.write("1")
+        os.remove(test_file)
     except OSError:
-        # Local development fallback when running outside docker without root privileges
+        # Local development or non-privileged container fallback
         log_dir = os.path.join(tempfile.gettempdir(), "learniox_logs")
         os.makedirs(log_dir, exist_ok=True)
 
@@ -101,5 +105,20 @@ def setup_logging(service_name: str, log_level: Optional[str] = None) -> logging
         root_logger.addHandler(file_handler)
     except Exception as e:
         sys.stderr.write(f"Warning: Could not initialize rotating file log handler for {log_file}: {e}\n")
+        try:
+            fallback_dir = os.path.join(tempfile.gettempdir(), "learniox_logs")
+            os.makedirs(fallback_dir, exist_ok=True)
+            fallback_file = os.path.join(fallback_dir, f"{service_name}.json.log")
+            file_handler = ConcurrentRotatingFileHandler(
+                filename=fallback_file,
+                maxBytes=max_bytes,
+                backupCount=backup_count,
+                encoding="utf-8",
+            )
+            file_handler.setFormatter(formatter)
+            file_handler.setLevel(level)
+            root_logger.addHandler(file_handler)
+        except Exception:
+            pass
 
     return logging.getLogger(service_name)

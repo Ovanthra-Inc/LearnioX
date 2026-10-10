@@ -19,6 +19,7 @@ python-json-logger>=2.0.7,<3.0.0
 # Caching
 redis[asyncio]>=5.0.3,<6.0.0
 # Payment Providers
+setuptools<70
 razorpay>=1.4.1,<2.0.0
 stripe>=8.9.0,<9.0.0
 # Cloud Storage (Cloudflare R2 / AWS S3 compatible)

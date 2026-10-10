@@ -52,8 +52,8 @@ COPY --from=builder /opt/venv /opt/venv
 RUN addgroup --system --gid 1001 appgroup && \
     adduser --system --uid 1001 --ingroup appgroup appuser
 
-# Pre-create upload and runtime directories with correct ownership
-RUN mkdir -p /app/uploads && chown -R appuser:appgroup /app
+# Pre-create upload, log, and runtime directories with correct ownership
+RUN mkdir -p /app/uploads /var/log/learniox && chown -R appuser:appgroup /app /var/log/learniox
 
 # Copy application code
 COPY --chown=appuser:appgroup . .

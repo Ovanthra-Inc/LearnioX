@@ -40,7 +40,7 @@ COPY --from=builder /opt/venv /opt/venv
 RUN addgroup --system --gid 1001 appgroup && \
     adduser --system --uid 1001 --ingroup appgroup appuser
 
-RUN chown -R appuser:appgroup /app
+RUN mkdir -p /var/log/learniox && chown -R appuser:appgroup /app /var/log/learniox
 
 COPY --chown=appuser:appgroup . .
 
