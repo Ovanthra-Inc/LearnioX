@@ -757,14 +757,14 @@ export function YouTubeStudioView({
                               >
                                 <Edit className="size-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                title="Lecture Analytics"
-                                onClick={() => toast.info(`Analytics view for ${lec.title}`)}
+                              <Link
+                                href={`/institution/${institution.id}?tab=analytics`}
+                                title="View Lecture Analytics & Funnel"
                                 className="p-1 rounded-md bg-secondary hover:bg-primary/20 text-muted-foreground hover:text-primary transition-colors"
                               >
                                 <BarChart3 className="size-3.5" />
-                              </button>
+                              </Link>
+
                               <Link
                                 href={`/community?channel=comm-fullstack`}
                                 title="View Doubts & Discussion"

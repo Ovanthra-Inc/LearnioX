@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import {
   BarChart3,
+  TrendingUp,
   BookOpen,
   Users,
   Settings,
@@ -44,8 +45,8 @@ interface InstitutionSidebarProps extends React.ComponentProps<typeof Sidebar> {
     logo_url?: string | null
     role?: string
   }
-  activeTab: "overview" | "members" | "courses" | "community" | "settings"
-  onTabChange: (tab: "overview" | "members" | "courses" | "community" | "settings") => void
+  activeTab: "overview" | "analytics" | "members" | "courses" | "community" | "settings"
+  onTabChange: (tab: "overview" | "analytics" | "members" | "courses" | "community" | "settings") => void
 }
 
 export function InstitutionSidebar({
@@ -59,8 +60,13 @@ export function InstitutionSidebar({
   const STUDIO_ITEMS = [
     {
       id: "overview" as const,
-      title: "Overview & Analytics",
+      title: "Overview",
       icon: BarChart3,
+    },
+    {
+      id: "analytics" as const,
+      title: "Analytics & Funnels",
+      icon: TrendingUp,
     },
     {
       id: "courses" as const,
@@ -83,6 +89,7 @@ export function InstitutionSidebar({
       icon: Settings,
     },
   ]
+
 
   return (
     <Sidebar collapsible="icon" {...props}>

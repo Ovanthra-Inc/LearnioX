@@ -50,6 +50,7 @@ import { InstitutionSidebar } from '@/components/institution/institution-sidebar
 import { InstitutionNavbar } from '@/components/institution/institution-navbar';
 import { DiscordCommunityView } from '@/components/institution/discord-community-view';
 import { YouTubeStudioView } from '@/components/institution/studio/youtube-studio-view';
+import { InstitutionAnalyticsView } from '@/components/institution/studio/institution-analytics-view';
 import { useAuth } from '@/hooks/useAuth';
 import { useStudioMembershipPlans, useSubscribeMembershipPlan } from '@/hooks/useStudio';
 import { cn } from '@/lib/utils';
@@ -63,11 +64,11 @@ function InstitutionAdminContent() {
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const institutionId = (params?.id as string) || '650df5bf-a541-40e6-91bc-a5b09a1daadc';
 
-  const tabParam = searchParams.get('tab') as 'overview' | 'members' | 'courses' | 'community' | 'settings' | null;
+  const tabParam = searchParams.get('tab') as 'overview' | 'analytics' | 'members' | 'courses' | 'community' | 'settings' | null;
   const isSetupAgentRequested = searchParams.get('setupAgent') === 'true';
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'members' | 'courses' | 'community' | 'settings'>(
-    tabParam && ['overview', 'members', 'courses', 'community', 'settings'].includes(tabParam)
+  const [activeTab, setActiveTab] = useState<'overview' | 'analytics' | 'members' | 'courses' | 'community' | 'settings'>(
+    tabParam && ['overview', 'analytics', 'members', 'courses', 'community', 'settings'].includes(tabParam)
       ? tabParam
       : (isSetupAgentRequested ? 'courses' : 'overview')
   );
@@ -76,12 +77,13 @@ function InstitutionAdminContent() {
   const [isInviteOpen, setIsInviteOpen] = useState(false);
 
   useEffect(() => {
-    if (tabParam && ['overview', 'members', 'courses', 'community', 'settings'].includes(tabParam)) {
+    if (tabParam && ['overview', 'analytics', 'members', 'courses', 'community', 'settings'].includes(tabParam)) {
       setActiveTab(tabParam);
     } else if (isSetupAgentRequested) {
       setActiveTab('courses');
     }
   }, [tabParam, isSetupAgentRequested]);
+
 
   useEffect(() => {
     if (!isAuthLoading && !isAuthenticated) {
@@ -123,15 +125,16 @@ function InstitutionAdminContent() {
         return res.data;
       } catch {
         return {
-          total_courses: 8,
-          total_students: 3842,
-          total_instructors: 14,
-          average_rating: 4.9,
+          total_courses: 0,
+          total_students: 0,
+          total_instructors: 0,
+          average_rating: 0,
         };
       }
     },
     enabled: Boolean(institutionId),
   });
+
 
   // 3. Fetch Members
   const { data: membersData, isLoading: isMembersLoading } = useQuery({
@@ -235,7 +238,9 @@ function InstitutionAdminContent() {
   const getTabTitle = () => {
     switch (activeTab) {
       case 'overview':
-        return 'Overview & Analytics';
+        return 'Overview';
+      case 'analytics':
+        return 'Product Analytics & Learning Outcomes';
       case 'courses':
         return 'Course Studio';
       case 'members':
@@ -248,6 +253,7 @@ function InstitutionAdminContent() {
         return 'Studio';
     }
   };
+
 
   if (isAuthLoading || !isAuthenticated) {
     return (
@@ -328,7 +334,7 @@ function InstitutionAdminContent() {
                       <Users className="size-4 text-emerald-400" />
                     </div>
                     <div className="text-2xl sm:text-3xl font-black text-foreground font-sans">
-                      {(stats.total_students || 3842).toLocaleString()}
+                      {Number(stats.total_students || 0).toLocaleString()}
                     </div>
                     <p className="text-[11px] text-muted-foreground">Across all curricula tracks</p>
                   </div>
@@ -350,8 +356,9 @@ function InstitutionAdminContent() {
                       <Award className="size-4 text-amber-400" />
                     </div>
                     <div className="text-2xl sm:text-3xl font-black text-foreground font-sans">
-                      {stats.average_rating || 4.9} ★
+                      {stats.average_rating ? `${Number(stats.average_rating).toFixed(1)} ★` : '—'}
                     </div>
+
                     <p className="text-[11px] text-muted-foreground">From verified reviews</p>
                   </div>
                 </div>
@@ -467,9 +474,17 @@ function InstitutionAdminContent() {
             )}
 
             {/* ========================================================================= */}
-            {/* TAB 2: COURSE STUDIO & CURRICULUM (YOUTUBE STUDIO CREATOR COCKPIT)        */}
+            {/* TAB 2: PRODUCT ANALYTICS & LEARNING OUTCOMES SCORECARD                   */}
+            {/* ========================================================================= */}
+            {activeTab === 'analytics' && (
+              <InstitutionAnalyticsView institutionId={inst.id} />
+            )}
+
+            {/* ========================================================================= */}
+            {/* TAB 3: COURSE STUDIO & CURRICULUM (YOUTUBE STUDIO CREATOR COCKPIT)        */}
             {/* ========================================================================= */}
             {activeTab === 'courses' && (
+
               <YouTubeStudioView
                 institution={{
                   id: inst.id,

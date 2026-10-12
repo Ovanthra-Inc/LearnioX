@@ -101,6 +101,11 @@ from app.models.subscription import (
     EntitlementType,
     PlatformSubscriptionStatus,
 )
+from app.models.analytics_event import (
+    AnalyticsEvent,
+    Experiment,
+    ExperimentExposure,
+)
 
 __all__ = [
     "User",
@@ -182,4 +187,15 @@ __all__ = [
     "MessageContentType",
     "InstitutionAutomation",
     "AutomationExecutionLog",
+    "PlatformPlan",
+    "PlanEntitlement",
+    "PlatformSubscription",
+    "TenantUsageLedger",
+    "PlatformPlanCode",
+    "EntitlementType",
+    "PlatformSubscriptionStatus",
+    "AnalyticsEvent",
+    "Experiment",
+    "ExperimentExposure",
 ]
+

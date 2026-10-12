@@ -1,8 +1,9 @@
+import logging
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID
-from sqlalchemy import func, select, and_
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cache.redis_client import cache_get, cache_set, tenant_key
@@ -12,14 +13,73 @@ from app.models.course import Course, CourseStatus
 from app.models.enrollment import Enrollment, EnrollmentStatus
 from app.models.institution import Institution
 from app.models.payment import CoursePurchase, PaymentStatus
-from app.schemas.analytics import CourseAnalyticsResponse, InstitutionAnalyticsResponse
+from app.repositories.analytics_repository import AnalyticsRepository
+from app.schemas.analytics import (
+    AnalyticsBatchEventsResponse,
+    CohortRetentionResponse,
+    CourseAnalyticsResponse,
+    FunnelAnalysisResponse,
+    InstitutionAnalyticsResponse,
+    LearningOutcomesScorecardResponse,
+)
+
+logger = logging.getLogger("learniox.server-service.analytics_service")
+
+# Master Standard Funnel Configurations
+STANDARD_FUNNELS = {
+    "learner_acquisition": {
+        "name": "Learner Acquisition & First Purchase",
+        "steps": [
+            {"event_name": "course_viewed", "display_name": "1. Course Viewed"},
+            {"event_name": "checkout_started", "display_name": "2. Checkout Started"},
+            {"event_name": "payment_succeeded", "display_name": "3. Payment Succeeded"},
+            {"event_name": "lesson_started", "display_name": "4. Lesson 1 Started"},
+        ],
+    },
+    "learning_activation": {
+        "name": "Learning Activation & First Lesson Completion",
+        "steps": [
+            {"event_name": "enrollment_completed", "display_name": "1. Enrolled"},
+            {"event_name": "lesson_started", "display_name": "2. Lesson Started"},
+            {"event_name": "lesson_completed", "display_name": "3. Lesson Completed"},
+            {"event_name": "assessment_submitted", "display_name": "4. Assessment Submitted"},
+        ],
+    },
+    "creator_activation": {
+        "name": "Creator Academy Activation",
+        "steps": [
+            {"event_name": "academy_created", "display_name": "1. Academy Created"},
+            {"event_name": "course_created", "display_name": "2. Course Created"},
+            {"event_name": "content_upload_completed", "display_name": "3. Content Uploaded"},
+            {"event_name": "course_published", "display_name": "4. Course Published"},
+        ],
+    },
+}
 
 
 class AnalyticsService:
     def __init__(self, db: AsyncSession, redis=None):
         self.db = db
         self.redis = redis
+        self.repo = AnalyticsRepository(db)
 
+    # ─── Event Ingestion ────────────────────────────────────────────────────
+    async def ingest_batch_events(
+        self,
+        events: List[Dict[str, Any]],
+        authenticated_user_id: Optional[UUID] = None,
+    ) -> AnalyticsBatchEventsResponse:
+        accepted, deduplicated, errors = await self.repo.record_events_batch(
+            events_data=events,
+            authenticated_user_id=authenticated_user_id,
+        )
+        return AnalyticsBatchEventsResponse(
+            accepted=accepted,
+            deduplicated=deduplicated,
+            errors=errors,
+        )
+
+    # ─── High-Level Summary Analytics ───────────────────────────────────────
     async def get_institution_analytics(
         self,
         institution_id: UUID,
@@ -101,7 +161,6 @@ class AnalyticsService:
             recent_revenue_7d=round(recent_revenue_7d, 2),
         )
 
-        # Cache result
         await cache_set(self.redis, cache_key, data.model_dump(), ttl=settings.CACHE_TTL_ANALYTICS)
         return data
 
@@ -138,4 +197,41 @@ class AnalyticsService:
             avg_rating=course.avg_rating or Decimal("0.00"),
             review_count=course.review_count or 0,
             total_revenue=round(total_rev, 2),
+        )
+
+    # ─── Funnel Progression ─────────────────────────────────────────────────
+    async def get_institution_funnel(
+        self,
+        institution_id: UUID,
+        funnel_key: str = "learner_acquisition",
+        timeframe_days: int = 30,
+    ) -> FunnelAnalysisResponse:
+        funnel_def = STANDARD_FUNNELS.get(funnel_key, STANDARD_FUNNELS["learner_acquisition"])
+        return await self.repo.get_funnel_progression(
+            funnel_name=funnel_def["name"],
+            step_definitions=funnel_def["steps"],
+            tenant_id=institution_id,
+            timeframe_days=timeframe_days,
+        )
+
+    # ─── Cohort Retention ───────────────────────────────────────────────────
+    async def get_institution_retention(
+        self,
+        institution_id: UUID,
+        period_unit: str = "week",
+        lookback_periods: int = 6,
+    ) -> CohortRetentionResponse:
+        return await self.repo.get_cohort_retention(
+            tenant_id=institution_id,
+            period_unit=period_unit,
+            lookback_periods=lookback_periods,
+        )
+
+    # ─── Learning Outcomes Scorecard ────────────────────────────────────────
+    async def get_learning_outcomes_scorecard(
+        self,
+        institution_id: UUID,
+    ) -> LearningOutcomesScorecardResponse:
+        return await self.repo.get_learning_outcomes_scorecard(
+            institution_id=institution_id,
         )
