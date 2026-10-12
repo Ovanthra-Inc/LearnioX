@@ -108,8 +108,11 @@ async def seed():
             res = await db.execute(select(User).where(User.email == u["email"]))
             existing_user = res.scalar_one_or_none()
             if existing_user:
+                existing_user.hashed_password = u["password"]
+                existing_user.is_active = u["is_active"]
+                existing_user.is_verified = u["is_verified"]
                 users_by_email[u["email"]] = existing_user
-                print(f"  Existing user: {u['email']} ({existing_user.id})")
+                print(f"  Existing user updated: {u['email']} ({existing_user.id})")
             else:
                 new_user = User(
                     email=u["email"],
