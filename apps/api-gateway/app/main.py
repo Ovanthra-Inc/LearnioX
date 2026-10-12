@@ -15,7 +15,7 @@ from app.middleware.request_id import GatewayRequestIDMiddleware
 from app.middleware.auth_claims import GatewayAuthClaimsMiddleware
 from app.core.metrics import GatewayMetricsMiddleware, metrics_endpoint
 from app.registry.routes import SERVICE_REGISTRY
-from app.router.proxy import router as proxy_router
+from app.router.proxy import router as proxy_router, close_proxy_client
 
 logger = setup_logging("api-gateway", log_level="DEBUG" if settings.DEBUG else "INFO")
 
@@ -60,6 +60,10 @@ async def lifespan(app: FastAPI):
     logger.info("Initializing LearnioX BFF API Gateway...")
     yield
     logger.info("Shutting down API Gateway...")
+    try:
+        await close_proxy_client()
+    except Exception as exc:
+        logger.warning(f"Error closing proxy client on shutdown: {exc}")
 
 
 app = FastAPI(

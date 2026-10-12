@@ -35,6 +35,16 @@ def handle_shutdown(sig, frame):
     _running = False
 
 
+async def _delayed_retry(client: Redis, env: TaskEnvelope, delay_sec: int):
+    """Waits for backoff interval asynchronously without blocking main queue polling."""
+    try:
+        await asyncio.sleep(delay_sec)
+        await client.rpush(QUEUE_NAME, env.to_json())
+        logger.info(f"Re-enqueued task '{env.task_name}' [id={env.task_id}] after {delay_sec}s backoff.")
+    except Exception as exc:
+        logger.error(f"Failed to re-enqueue retried task '{env.task_id}': {exc}")
+
+
 async def run_worker():
     global _running
     logger.info(f"Starting LearnioX Background Task Worker connected to {settings.REDIS_URL}...")
@@ -81,10 +91,9 @@ async def run_worker():
                     backoff_seconds = 2 ** envelope.retries
                     logger.warning(
                         f"Task '{envelope.task_name}' [id={envelope.task_id}] failed ({task_exc}). "
-                        f"Retrying in {backoff_seconds}s (attempt {envelope.retries}/{envelope.max_retries})."
+                        f"Scheduling non-blocking retry in {backoff_seconds}s (attempt {envelope.retries}/{envelope.max_retries})."
                     )
-                    await asyncio.sleep(backoff_seconds)
-                    await redis_client.rpush(QUEUE_NAME, envelope.to_json())
+                    asyncio.create_task(_delayed_retry(redis_client, envelope, backoff_seconds))
                 else:
                     logger.error(
                         f"Task '{envelope.task_name}' [id={envelope.task_id}] exhausted {envelope.max_retries} retries. "

@@ -182,3 +182,75 @@ async def test_circuit_breaker_trip_on_repeated_failures():
     # Reset breaker back to CLOSED for remaining tests
     breaker.state = "CLOSED"
     breaker.failure_count = 0
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_circuit_breaker_ignores_4xx_client_errors():
+    """Verify that 4xx client errors (404/401) do not wipe out consecutive 5xx failure counts."""
+    breaker = get_breaker("server-service")
+    breaker.state = "CLOSED"
+    breaker.failure_count = 0
+    original_threshold = breaker.failure_threshold
+    breaker.failure_threshold = 5
+
+    respx.get(f"{settings.SERVER_SERVICE_URL}/api/v1/error500").mock(
+        return_value=Response(500, json={"error": "db down"})
+    )
+    respx.get(f"{settings.SERVER_SERVICE_URL}/api/v1/error404").mock(
+        return_value=Response(404, json={"error": "not found"})
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        # Send 3 500 errors
+        for _ in range(3):
+            await client.get("/api/v1/error500")
+        assert breaker.failure_count == 3
+
+        # Send a 404 client error - should NOT reset failure_count to 0
+        await client.get("/api/v1/error404")
+        assert breaker.failure_count == 3
+
+        # Send 2 more 500 errors to cross threshold (5)
+        for _ in range(2):
+            await client.get("/api/v1/error500")
+
+        # Breaker should now be OPEN
+        assert breaker.state == "OPEN"
+
+    # Reset
+    breaker.state = "CLOSED"
+    breaker.failure_count = 0
+    breaker.failure_threshold = original_threshold
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_gateway_cookie_auth_claims_extraction():
+    """Verify that access_token cookie is decoded and claims injected to downstream service."""
+    import jwt
+    token = jwt.encode(
+        {"sub": "usr_cookie_123", "email": "cookie@learniox.com", "role": "STUDENT"},
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+
+    received_headers = {}
+
+    def capture_request(request):
+        nonlocal received_headers
+        received_headers = dict(request.headers)
+        return Response(200, json={"success": True})
+
+    respx.get(f"{settings.SERVER_SERVICE_URL}/api/v1/protected").mock(side_effect=capture_request)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        client.cookies.set("access_token", token)
+        response = await client.get("/api/v1/protected")
+
+    assert response.status_code == 200
+    assert received_headers.get("x-user-id") == "usr_cookie_123"
+    assert received_headers.get("x-user-email") == "cookie@learniox.com"
+

@@ -47,10 +47,12 @@ class CircuitBreaker:
         return True
 
     def record_success(self):
-        if self.state != CircuitState.CLOSED:
-            logger.info(f"Circuit recovered to CLOSED after successful probe")
-        self.failure_count = 0
-        self.state = CircuitState.CLOSED
+        if self.state == CircuitState.HALF_OPEN:
+            logger.info("Circuit recovered to CLOSED after successful probe")
+            self.state = CircuitState.CLOSED
+            self.failure_count = 0
+        elif self.state == CircuitState.CLOSED and self.failure_count > 0:
+            self.failure_count = max(0, self.failure_count - 1)
 
     def record_failure(self):
         self.failure_count += 1
@@ -180,8 +182,9 @@ async def proxy_handler(request: Request, path: str):
 
         if res.status_code >= 500:
             breaker.record_failure()
-        else:
+        elif res.status_code < 400:
             breaker.record_success()
+        # 4xx client responses (400, 401, 404, 422) do not alter backend server health counters
 
         # Filter out hop-by-hop headers
         excluded_headers = {"date", "server", "transfer-encoding", "content-length", "connection"}
@@ -227,3 +230,9 @@ async def proxy_handler(request: Request, path: str):
                 "error": {"code": "GATEWAY_ERROR", "details": [str(e)]},
             },
         )
+
+
+async def close_proxy_client():
+    """Cleanly closes gateway HTTP client pool and releases network sockets on shutdown."""
+    await client.aclose()
+    logger.info("Gateway HTTP proxy client closed cleanly.")

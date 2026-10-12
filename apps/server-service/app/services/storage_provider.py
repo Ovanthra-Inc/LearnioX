@@ -7,6 +7,7 @@ Pluggable storage backend supporting:
 
 Set STORAGE_PROVIDER in .env to 'local', 'r2', or 's3'.
 """
+import asyncio
 import hashlib
 import logging
 import os
@@ -91,7 +92,7 @@ class LocalStorageProvider(StorageProvider):
                 if first_chunk:
                     header_bytes = chunk[:16]
                     first_chunk = False
-                f.write(chunk)
+                await asyncio.to_thread(f.write, chunk)
                 hasher.update(chunk)
                 total_size += len(chunk)
 

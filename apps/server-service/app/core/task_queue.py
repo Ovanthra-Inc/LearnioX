@@ -137,3 +137,8 @@ class DurableTaskQueue:
 
 
 task_queue = DurableTaskQueue()
+
+
+def get_task_queue() -> DurableTaskQueue:
+    """Returns the singleton DurableTaskQueue instance."""
+    return task_queue

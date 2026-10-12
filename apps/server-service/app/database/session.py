@@ -24,9 +24,10 @@ else:
     engine_kwargs["pool_recycle"] = getattr(settings, "DB_POOL_RECYCLE", 1800)
     engine_kwargs["pool_pre_ping"] = True  # Drop stale connections automatically
     engine_kwargs["connect_args"] = {
+        "statement_cache_size": getattr(settings, "DB_STATEMENT_CACHE_SIZE", 0),
         "server_settings": {
             "statement_timeout": "15000",  # 15s query timeout to prevent pool starvation
-        }
+        },
     }
 
 engine = create_async_engine(db_url, **engine_kwargs)

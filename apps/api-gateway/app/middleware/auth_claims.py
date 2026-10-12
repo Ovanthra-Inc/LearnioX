@@ -13,8 +13,13 @@ class GatewayAuthClaimsMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next) -> Response:
         auth_header = request.headers.get("Authorization")
+        token = None
         if auth_header and auth_header.startswith("Bearer "):
             token = auth_header.split(" ", 1)[1]
+        elif "access_token" in request.cookies:
+            token = request.cookies.get("access_token")
+
+        if token:
             try:
                 payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
                 sub = payload.get("sub")
