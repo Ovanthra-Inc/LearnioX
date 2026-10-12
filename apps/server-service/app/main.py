@@ -99,6 +99,14 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.warning("Could not automatically create database tables on startup", extra={"error": str(e)})
 
+    # ── 3. Automatic Seeding If Database Has No Data ──────────────────────────
+    if settings.AUTO_SEED:
+        try:
+            from app.services.seed_service import SeedService
+            await SeedService.auto_seed_if_needed()
+        except Exception as e:
+            logger.error("Automatic database seeding failed on startup", extra={"error": str(e)}, exc_info=True)
+
     yield
 
     # ── Shutdown ──────────────────────────────────────────────────────────────

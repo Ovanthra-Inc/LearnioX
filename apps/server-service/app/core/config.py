@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
     API_V1_STR: str = "/api/v1"
+    AUTO_SEED: bool = True
 
     # Logging & Observability
     LOG_LEVEL: str = "INFO"
