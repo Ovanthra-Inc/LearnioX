@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { apiClient, ApiResponse } from '@/lib/api';
@@ -75,108 +75,111 @@ interface InstitutionItem {
 // Curated network institutions for enterprise discovery
 const CURATED_DISCOVERY_INSTITUTIONS: InstitutionItem[] = [
   {
-    id: "helios-capital",
-    name: "Helios Capital Management",
-    slug: "helios-capital",
-    tagline: "Sustainable infrastructure & transition energy investments across emerging European markets.",
-    description: "Driving transitional energy investments across emerging European markets with a focus on sustainable infrastructure, solar microgrids, and long-term yield generation.",
+    id: "ovanthra-tech",
+    name: "Ovanthra Institute of Technology",
+    slug: "ovanthra-tech",
+    tagline: "Autonomous systems, high-concurrency microservices, and distributed architecture.",
+    description: "An elite technical engineering academy providing deep, battle-tested curricula on distributed microservices, multi-tenant cloud platforms, and autonomous AI systems.",
     status: "Active Deployment",
-    logo_url: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?w=160&auto=format&fit=crop&q=80",
-    sector: "Investment",
-    specialization: "Renewable Energy",
-    region: "EMEA",
-    capital_managed: "$1.2B",
-    active_projects: 24,
-    partner_since: 2018,
+    logo_url: "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=160&auto=format&fit=crop&q=80",
+    sector: "Education",
+    specialization: "Distributed Systems",
+    region: "Global",
+    active_projects: 8,
+    partner_since: 2024,
     is_verified: true,
   },
   {
     id: "nexus-quantum",
-    name: "Nexus Quantum Institute",
+    name: "Nexus Quantum Research Institute",
     slug: "nexus-quantum",
     tagline: "Post-classical computational frameworks & quantum cybersecurity research.",
-    description: "Pioneering post-classical computational frameworks for secure financial modeling, distributed cryptographic proofs, and complex systems simulation in Asian markets.",
-    status: "Strategic Review",
+    description: "Pioneering post-classical computational frameworks for secure distributed modeling, post-quantum cryptography, and complex systems simulation.",
+    status: "Active Deployment",
     logo_url: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=160&auto=format&fit=crop&q=80",
     sector: "Research",
     specialization: "Quantum Computing",
     region: "APAC",
-    capital_managed: "$850M",
-    active_projects: 12,
-    partner_since: 2021,
+    active_projects: 6,
+    partner_since: 2023,
     is_verified: true,
   },
   {
-    id: "apex-urban",
-    name: "Apex Urban Developments",
-    slug: "apex-urban",
-    tagline: "Next-generation smart city grids and resilient physical networks.",
-    description: "Developing next-generation smart city grids, sensor telemetry systems, and resilient physical infrastructure to support rapid sustainable urbanization across Latin America.",
+    id: "cloud-collective",
+    name: "Distributed Systems & Cloud Collective",
+    slug: "cloud-collective",
+    tagline: "Kubernetes orchestration, edge proxy infrastructure, and event-driven stream topologies.",
+    description: "Engineering collective dedicated to deep DevOps pipelines, Kubernetes orchestrators, Kafka message broker topologies, and zero-downtime blue/green rollouts.",
     status: "Scaling",
-    logo_url: "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=160&auto=format&fit=crop&q=80",
+    logo_url: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=160&auto=format&fit=crop&q=80",
     sector: "Development",
-    specialization: "Urban Infrastructure",
-    region: "LATAM",
-    capital_managed: "$2.4B",
-    active_projects: 38,
-    partner_since: 2015,
+    specialization: "Cloud Infrastructure",
+    region: "North America",
+    active_projects: 7,
+    partner_since: 2022,
     is_verified: true,
   },
   {
-    id: "learniox-ai-labs",
-    name: "LearnioX Global AI Academy",
-    slug: "learniox-ai-academy",
-    tagline: "Enterprise foundational AI and full-stack software development curriculum.",
+    id: "ai-research-academy",
+    name: "Applied AI Research Academy",
+    slug: "ai-research-academy",
+    tagline: "Enterprise foundational AI, vector retrieval, and multi-modal autonomous agents.",
     description: "Empowering developers and enterprise engineering teams with hands-on sandboxes, cloud compiler pipelines, and multi-modal AI agent architecture.",
     status: "Active Deployment",
     logo_url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=160&auto=format&fit=crop&q=80",
     sector: "Education",
     specialization: "Artificial Intelligence",
     region: "Global",
-    capital_managed: "$540M",
-    active_projects: 46,
-    partner_since: 2020,
+    active_projects: 10,
+    partner_since: 2023,
     is_verified: true,
   },
   {
     id: "aegis-cyber-defense",
     name: "Aegis Cyber Defense Alliance",
     slug: "aegis-cyber-defense",
-    tagline: "Zero-trust governance and cloud container security certifications.",
+    tagline: "Zero-trust governance, kernel memory safety, and offensive penetration engineering.",
     description: "Global consortium of security engineers providing offensive security labs, kernel exploitation defense courses, and compliance governance training.",
     status: "Active Deployment",
     logo_url: "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=160&auto=format&fit=crop&q=80",
     sector: "Security",
     specialization: "Cloud & DevSecOps",
-    region: "North America",
-    capital_managed: "$320M",
-    active_projects: 19,
-    partner_since: 2019,
+    region: "EMEA",
+    active_projects: 5,
+    partner_since: 2021,
     is_verified: true,
   },
 ];
 
 const SECTOR_FILTERS = [
   "All Sectors",
-  "Investment",
+  "Education",
   "Research",
   "Development",
-  "Education",
   "Security",
   "Quantum Computing",
-  "Renewable Energy",
 ];
 
-export default function InstitutionDiscoveryPage() {
+function InstitutionDiscoveryContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSector, setSelectedSector] = useState('All Sectors');
-  const [activeTab, setActiveTab] = useState<'all' | 'my-orgs'>('all');
+
+  const tabParam = searchParams.get('tab') === 'my-orgs' ? 'my-orgs' : 'all';
+  const [activeTab, setActiveTab] = useState<'all' | 'my-orgs'>(tabParam);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 3;
+
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'my-orgs') {
+      setActiveTab('my-orgs');
+    }
+  }, [searchParams]);
 
   // Form state for creating a new institution
   const [instName, setInstName] = useState('');
@@ -337,6 +340,42 @@ export default function InstitutionDiscoveryPage() {
               Discover and engage with our global partners driving innovation across critical sectors. Our network represents top-tier institutions committed to structural integrity and visionary advancement.
             </p>
           </div>
+
+          {/* User Active Workspaces Quick Banner */}
+          {userOwnedCount > 0 && (
+            <div className="w-full mb-6 p-4 rounded-xl border border-primary/30 bg-primary/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-center gap-3">
+                <div className="flex size-9 items-center justify-center rounded-lg bg-primary/20 text-primary shrink-0">
+                  <Building2 className="size-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-foreground">
+                    You manage {userOwnedCount} active institutional {userOwnedCount === 1 ? 'workspace' : 'workspaces'}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Enter your workspace studio to manage courses, community discussions, live sessions, and educators.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('my-orgs');
+                    setCurrentPage(1);
+                  }}
+                  className={cn(
+                    "text-xs px-3.5 py-1.5 rounded-lg border font-semibold transition-colors cursor-pointer",
+                    activeTab === 'my-orgs'
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-foreground hover:bg-muted"
+                  )}
+                >
+                  View My Workspaces ({userOwnedCount})
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Action Tabs & Create Button Toolbar */}
           <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
@@ -676,28 +715,28 @@ export default function InstitutionDiscoveryPage() {
                         <div className="grid grid-cols-3 gap-6 sm:gap-8 w-full sm:w-auto">
                           <div>
                             <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-0.5">
-                              Capital Managed
+                              Curriculum
                             </div>
                             <div className="text-sm sm:text-base font-bold text-foreground">
-                              {inst.capital_managed || '$500M+'}
+                              {inst.active_projects || 6} Courses
                             </div>
                           </div>
 
                           <div>
                             <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-0.5">
-                              Active Projects
+                              Access Level
                             </div>
                             <div className="text-sm sm:text-base font-bold text-foreground">
-                              {inst.active_projects || 12}
+                              {inst.is_user_owned ? 'Your Studio' : 'Verified Academy'}
                             </div>
                           </div>
 
                           <div>
                             <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-0.5">
-                              Partner Since
+                              Established
                             </div>
                             <div className="text-sm sm:text-base font-bold text-foreground">
-                              {inst.partner_since || 2020}
+                              Since {inst.partner_since || 2024}
                             </div>
                           </div>
                         </div>
@@ -790,15 +829,29 @@ export default function InstitutionDiscoveryPage() {
               <span>© 2026 LearnioX Platform. All rights reserved.</span>
             </div>
             <div className="flex items-center gap-4 flex-wrap">
-              <a href="#" className="hover:text-primary transition-colors">Privacy Policy</a>
-              <a href="#" className="hover:text-primary transition-colors">Terms of Service</a>
-              <a href="#" className="hover:text-primary transition-colors">Governance</a>
-              <a href="#" className="hover:text-primary transition-colors">Security</a>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Privacy Policy</Link>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Terms of Service</Link>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Governance</Link>
+              <Link href="/dashboard/settings?cat=security" className="hover:text-primary transition-colors">Security</Link>
             </div>
           </div>
         </footer>
 
       </SidebarInset>
     </SidebarProvider>
+  );
+}
+
+export default function InstitutionDiscoveryPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-svh items-center justify-center bg-background">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      }
+    >
+      <InstitutionDiscoveryContent />
+    </Suspense>
   );
 }

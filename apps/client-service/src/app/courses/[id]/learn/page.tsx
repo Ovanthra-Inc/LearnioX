@@ -217,11 +217,12 @@ export default function CourseLearningWorkspacePage() {
     }
   }, [modules, activeLessonId])
 
-  // Video Player Controls State
+  // Video Player Controls State & User Personalization
   const [isPlaying, setIsPlaying] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
   const [playbackSpeed, setPlaybackSpeed] = useState("1x")
   const [videoQuality, setVideoQuality] = useState("Auto (1080p)")
+  const [contentFontSize, setContentFontSize] = useState<number>(14)
   const [isTutorOpen, setIsTutorOpen] = useState(false)
   const [savedPosition, setSavedPosition] = useState<number>(0)
   const [currentPlaybackTime, setCurrentPlaybackTime] = useState<number>(0)
@@ -229,13 +230,44 @@ export default function CourseLearningWorkspacePage() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const videoContainerRef = useRef<HTMLDivElement>(null)
 
+  // Hydrate personalized playback and reader settings from localStorage
+  useEffect(() => {
+    try {
+      const savedSpeed = localStorage.getItem("learniox_player_speed")
+      if (savedSpeed) setPlaybackSpeed(savedSpeed)
+      const savedQuality = localStorage.getItem("learniox_player_quality")
+      if (savedQuality) setVideoQuality(savedQuality)
+      const userSettings = localStorage.getItem("learniox_user_settings")
+      if (userSettings) {
+        const parsed = JSON.parse(userSettings)
+        if (parsed["editor.fontSize"]) {
+          setContentFontSize(Number(parsed["editor.fontSize"]) || 14)
+        }
+      }
+    } catch {}
+  }, [])
+
   const QUALITIES = ["Auto (1080p)", "1080p HD", "720p HD", "480p SD"]
 
   const handleCycleQuality = () => {
     const nextIdx = (QUALITIES.indexOf(videoQuality) + 1) % QUALITIES.length
     const nextQ = QUALITIES[nextIdx]
     setVideoQuality(nextQ)
+    try {
+      localStorage.setItem("learniox_player_quality", nextQ)
+    } catch {}
     toast.info(`Switched video resolution to ${nextQ} (Adaptive HLS)`)
+  }
+
+  const handleCycleSpeed = () => {
+    const speeds = ["1x", "1.25x", "1.5x", "2x"]
+    const nextIdx = (speeds.indexOf(playbackSpeed) + 1) % speeds.length
+    const nextS = speeds[nextIdx]
+    setPlaybackSpeed(nextS)
+    try {
+      localStorage.setItem("learniox_player_speed", nextS)
+    } catch {}
+    toast.info(`Playback speed set to ${nextS}`)
   }
 
   const handleToggleFullscreen = () => {
@@ -305,7 +337,29 @@ export default function CourseLearningWorkspacePage() {
 
   // Load and persist timestamped study notes per course and lesson
   useEffect(() => {
-    if (!activeLessonId) return
+    if (!activeLessonId || activeLessonId === "empty") return
+    if (!activeLessonId.startsWith("l-")) {
+      apiClient
+        .get(`/lessons/${activeLessonId}/bookmarks`)
+        .then((res: any) => {
+          if (res?.data && res.data.length > 0) {
+            setNotesList(
+              res.data.map((b: any) => {
+                const bSecs = b.timestamp_seconds || 0
+                const mins = Math.floor(bSecs / 60)
+                const secs = String(bSecs % 60).padStart(2, "0")
+                return {
+                  id: b.id,
+                  time: `${mins}:${secs}`,
+                  text: b.note || "Bookmark",
+                }
+              })
+            )
+            return
+          }
+        })
+        .catch(() => {})
+    }
     const saved = localStorage.getItem(`learniox_notes_${courseId}_${activeLessonId}`)
     if (saved) {
       try {
@@ -527,15 +581,32 @@ export default function CourseLearningWorkspacePage() {
     }
   }
 
-  const handleAddNote = (e: React.FormEvent) => {
+  const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newNote.trim()) return
+    const currentSecs = videoRef.current ? Math.floor(videoRef.current.currentTime) : currentPlaybackTime || 0
+    const mins = Math.floor(currentSecs / 60)
+    const secs = String(currentSecs % 60).padStart(2, "0")
+    const formattedTime = `${mins}:${secs}`
+    const noteText = newNote.trim()
+
+    if (activeLessonId && activeLessonId !== "empty" && !activeLessonId.startsWith("l-")) {
+      try {
+        await apiClient.post(`/lessons/${activeLessonId}/bookmarks`, {
+          timestamp_seconds: currentSecs,
+          note: noteText,
+        })
+      } catch {
+        // Fallback to local
+      }
+    }
+
     const updatedNotes = [
       ...notesList,
       {
         id: `n-${Date.now()}`,
-        time: "06:30",
-        text: newNote.trim(),
+        time: formattedTime,
+        text: noteText,
       },
     ]
     setNotesList(updatedNotes)
@@ -543,7 +614,7 @@ export default function CourseLearningWorkspacePage() {
       localStorage.setItem(`learniox_notes_${courseId}_${activeLessonId}`, JSON.stringify(updatedNotes))
     }
     setNewNote("")
-    toast.success("Study note saved at 06:30")
+    toast.success(`Study note saved at ${formattedTime}`)
   }
 
   const handleAddQuestion = async (e: React.FormEvent) => {
@@ -1035,11 +1106,7 @@ export default function CourseLearningWorkspacePage() {
                           {/* Playback Speed Picker */}
                           <button
                             type="button"
-                            onClick={() => {
-                              const speeds = ["1x", "1.25x", "1.5x", "2x"]
-                              const nextIdx = (speeds.indexOf(playbackSpeed) + 1) % speeds.length
-                              setPlaybackSpeed(speeds[nextIdx])
-                            }}
+                            onClick={handleCycleSpeed}
                             className="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
                           >
                             {playbackSpeed}
@@ -1226,12 +1293,53 @@ export default function CourseLearningWorkspacePage() {
                       </div>
 
                       <div className="flex items-center gap-2">
+                        {/* Font Size Adjuster */}
+                        <div className="flex items-center gap-1 bg-secondary/60 rounded-lg p-0.5 border border-border/60">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newSize = Math.max(12, contentFontSize - 1)
+                              setContentFontSize(newSize)
+                              try {
+                                const saved = localStorage.getItem("learniox_user_settings")
+                                const parsed = saved ? JSON.parse(saved) : {}
+                                parsed["editor.fontSize"] = newSize
+                                localStorage.setItem("learniox_user_settings", JSON.stringify(parsed))
+                              } catch {}
+                            }}
+                            className="size-6 flex items-center justify-center rounded text-[11px] font-bold text-muted-foreground hover:text-foreground hover:bg-background transition-colors cursor-pointer"
+                            title="Decrease text size"
+                          >
+                            A-
+                          </button>
+                          <span className="text-[10px] font-mono font-bold px-1 text-muted-foreground">
+                            {contentFontSize}px
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newSize = Math.min(18, contentFontSize + 1)
+                              setContentFontSize(newSize)
+                              try {
+                                const saved = localStorage.getItem("learniox_user_settings")
+                                const parsed = saved ? JSON.parse(saved) : {}
+                                parsed["editor.fontSize"] = newSize
+                                localStorage.setItem("learniox_user_settings", JSON.stringify(parsed))
+                              } catch {}
+                            }}
+                            className="size-6 flex items-center justify-center rounded text-[11px] font-bold text-muted-foreground hover:text-foreground hover:bg-background transition-colors cursor-pointer"
+                            title="Increase text size"
+                          >
+                            A+
+                          </button>
+                        </div>
+
                         <input
                           type="text"
                           value={transcriptSearch}
                           onChange={(e) => setTranscriptSearch(e.target.value)}
                           placeholder="Search dialogue..."
-                          className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary w-40"
+                          className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary w-36"
                         />
                       </div>
                     </div>
@@ -1261,8 +1369,9 @@ export default function CourseLearningWorkspacePage() {
                               {cue.time}
                             </span>
                             <p
+                              style={{ fontSize: `${contentFontSize}px` }}
                               className={cn(
-                                "text-xs leading-relaxed transition-colors",
+                                "leading-relaxed transition-colors",
                                 isCueActive ? "font-semibold text-foreground" : "text-muted-foreground group-hover:text-foreground"
                               )}
                             >
@@ -1378,7 +1487,10 @@ export default function CourseLearningWorkspacePage() {
                           <span className="rounded bg-primary/10 border border-primary/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary shrink-0">
                             {note.time}
                           </span>
-                          <p className="text-xs text-muted-foreground leading-relaxed">
+                          <p
+                            style={{ fontSize: `${contentFontSize}px` }}
+                            className="text-muted-foreground leading-relaxed"
+                          >
                             {note.text}
                           </p>
                         </div>
@@ -1409,16 +1521,17 @@ export default function CourseLearningWorkspacePage() {
                       Attached Lab Resources & GitHub Code
                     </h3>
                     <div className="space-y-2">
-                      <a
-                        href="#"
-                        className="flex items-center justify-between rounded-xl border border-border/60 bg-secondary/30 p-3 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => toast.success("Downloading autonomous-devops-agent-starter.zip...")}
+                        className="w-full flex items-center justify-between rounded-xl border border-border/60 bg-secondary/30 p-3 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors cursor-pointer text-left"
                       >
                         <span className="flex items-center gap-2 font-medium text-foreground">
                           <Code className="size-3.5 text-primary" />
                           autonomous-devops-agent-starter.zip
                         </span>
                         <span className="text-[10px] font-mono">1.4 MB</span>
-                      </a>
+                      </button>
                     </div>
                   </div>
                 )}

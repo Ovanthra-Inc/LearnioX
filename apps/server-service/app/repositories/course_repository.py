@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 from uuid import UUID
-from sqlalchemy import func, select, and_, delete, insert
+from sqlalchemy import func, select, and_, or_, delete, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.course import (
@@ -22,9 +22,24 @@ class CourseRepository:
 
     # Category Methods
     async def create_category(
-        self, name: str, slug: str, parent_id: Optional[UUID] = None
+        self,
+        name: str,
+        slug: str,
+        parent_id: Optional[UUID] = None,
+        institution_id: Optional[UUID] = None,
+        description: Optional[str] = None,
+        icon_name: Optional[str] = "Layers",
+        color_token: Optional[str] = "blue",
     ) -> CourseCategory:
-        category = CourseCategory(name=name.strip(), slug=slug, parent_id=parent_id)
+        category = CourseCategory(
+            name=name.strip(),
+            slug=slug,
+            parent_id=parent_id,
+            institution_id=institution_id,
+            description=description,
+            icon_name=icon_name or "Layers",
+            color_token=color_token or "blue",
+        )
         self.db.add(category)
         await self.db.flush()
         await self.db.refresh(category)
@@ -36,16 +51,49 @@ class CourseRepository:
         )
         return res.scalars().first()
 
-    async def get_category_by_slug(self, slug: str) -> Optional[CourseCategory]:
-        res = await self.db.execute(
-            select(CourseCategory).where(CourseCategory.slug == slug)
-        )
+    async def get_category_by_slug(
+        self, slug: str, institution_id: Optional[UUID] = None
+    ) -> Optional[CourseCategory]:
+        if institution_id:
+            res = await self.db.execute(
+                select(CourseCategory).where(
+                    and_(
+                        CourseCategory.slug == slug,
+                        CourseCategory.institution_id == institution_id,
+                    )
+                )
+            )
+        else:
+            res = await self.db.execute(
+                select(CourseCategory).where(
+                    and_(
+                        CourseCategory.slug == slug,
+                        CourseCategory.institution_id.is_(None),
+                    )
+                )
+            )
         return res.scalars().first()
 
-    async def list_categories(self) -> List[CourseCategory]:
-        res = await self.db.execute(
-            select(CourseCategory).order_by(CourseCategory.name.asc())
-        )
+    async def list_categories(
+        self, institution_id: Optional[UUID] = None, include_global: bool = True
+    ) -> List[CourseCategory]:
+        if institution_id:
+            if include_global:
+                stmt = select(CourseCategory).where(
+                    or_(
+                        CourseCategory.institution_id == institution_id,
+                        CourseCategory.institution_id.is_(None),
+                    )
+                )
+            else:
+                stmt = select(CourseCategory).where(
+                    CourseCategory.institution_id == institution_id
+                )
+        else:
+            stmt = select(CourseCategory).where(CourseCategory.institution_id.is_(None))
+
+        stmt = stmt.order_by(CourseCategory.name.asc())
+        res = await self.db.execute(stmt)
         return list(res.scalars().all())
 
     async def update_category(

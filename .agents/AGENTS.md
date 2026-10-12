@@ -23,9 +23,9 @@ Before creating any feature, verify against existing implementations:
 | :--- | :--- | :--- | :--- |
 | **`nginx`** | `80, 443` | Reverse proxy for Next.js (`/`), API Gateway (`/api/*`), and static media (`/uploads/*`). | Fully operational. |
 | **`api-gateway`** | `8080` | FastAPI BFF with Redis rate-limiting, edge JWT claims extraction (`X-User-ID`), dynamic prefix routing, rotating JSON logging, Azure App Insights OTel, and `/api/v1/tools` Tools Hub discovery registry. | Fully operational. |
-| **`server-service`** | `8000` | **40+ REST endpoints**, 16 services, 13 repositories, 25+ models. Full RBAC. Sanitized FTS + Trigram search, atomic Redis payment locks. **Full-stack Community & Real-Time Discussion Engine** (channels, messages, emojis, pins, members). **44 unit/integration tests passing (100%)**. Rotating JSON logs & Azure App Insights. | Media storage local fallback exists when Cloudflare R2 is unconfigured. |
-| **`live-service`** | `8003` | Real-time virtual classroom WebSocket hub with 200ms reaction sliding window, whiteboard synchronization, attendance reconciliation, HMAC join tickets, and **Redis Pub/Sub Community chat fanout** (`/ws/community/{channel_id}`). **8 unit/integration tests passing (100%)**. Rotating JSON logs & Azure App Insights. | Fully operational with zero-dependency dev WebRTC mode. |
-| **`ai-service`** | `8001` | FastAPI service with Gemini AI + Whisper STT. **14 assessment types** generated & evaluated. **Autonomous Institution AI Setup Agent** (`/api/v1/ai/setup-agent/*`). **27 unit/integration tests passing (100%)**. Rotating JSON logs & Azure App Insights. | Fully operational with deterministic fallback. |
+| **`server-service`** | `8000` | **40+ REST endpoints**, 16 services, 13 repositories, 25+ models. Full RBAC. Sanitized FTS + Trigram search, atomic Redis payment locks. **Full-stack Community & Real-Time Discussion Engine** (channels, messages, emojis, pins, members). **59 unit/integration tests passing (100%)**. Rotating JSON logs & Azure App Insights. | Media storage local fallback exists when Cloudflare R2 is unconfigured. |
+| **`live-service`** | `8003` | Real-time virtual classroom WebSocket hub with 200ms reaction sliding window, whiteboard synchronization, attendance reconciliation, HMAC join tickets, and **Redis Pub/Sub Community chat fanout** (`/ws/community/{channel_id}`). **10 unit/integration tests passing (100%)**. Rotating JSON logs & Azure App Insights. | Fully operational with zero-dependency dev WebRTC mode. |
+| **`ai-service`** | `8001` | FastAPI service with official **`google-genai`** SDK (Gemini 2.0 / 1.5) + Whisper STT. **14 assessment types** generated & evaluated. **Autonomous Institution AI Setup Agent** (`/api/v1/ai/setup-agent/*`). **39 unit/integration tests passing (100%)**. Rotating JSON logs & Azure App Insights. | Fully operational with deterministic fallback. |
 | **`marketing-service`**| `8002` | Directory scaffolding exists. | `app/` is currently empty and not enabled in `docker-compose.yml`. |
 | **`client-service`** | `3000` | Next.js 14, Tailwind v4, Shadcn UI, Redux Toolkit (`authSlice`, `institutionSlice`), TanStack Query v5, Axios with 401 refresh queue. Implemented: `/`, `/auth/*`, `/courses`, `/courses/[id]/learn`, `/community` (Telegram-style messenger), `/institution/[id]` (YouTube Studio + Discord views), **Setup Agent Studio Modal** (`setup-agent-modal.tsx`). TypeScript: 0 errors. | Several deep admin KYC pages still use mock fallback data. |
 
@@ -77,16 +77,65 @@ All API endpoints must return the standardized response:
 - Never catch raw broad `Exception` in controllers; raise domain exceptions (`NotFoundException`, `UnauthorizedException`, `ValidationException`, `ForbiddenException`).
 - Global FastAPI exception handlers intercept custom exceptions, HTTP exceptions, and Pydantic validation errors to format them into the standard error response contract.
 
-### 3.4 Gateway & Ingress Routing
-- Frontend must never call internal services directly; traffic routes through Nginx (`:80`) → API Gateway (`:8080`) → Backend Service.
-- Technology Stack: The API Gateway (BFF) must be written in **Python (FastAPI)** with `httpx` async proxying. Do NOT use Node.js for backend services or gateway components.
-- Route prefixes:
-  - `/api/v1/ai/*` $\rightarrow$ `ai-service:8001`
-  - `/api/v1/live/*` $\rightarrow$ `live-service:8003`
-  - `/api/v1/marketing/*` $\rightarrow$ `marketing-service:8002`
-  - `/api/v1/*` (default) $\rightarrow$ `server-service:8000`
-- Request Tracing: All requests passing through the Gateway must carry/inject `X-Request-ID` and forwarded claims (`X-User-ID`, `X-User-Email`).
-- Public Tunneling: Ngrok integration MUST be maintained in `docker-compose.yml` for local public HTTPS tunneling and webhook testing, driven by `NGROK_AUTHTOKEN` in central `.env`.
+### 3.4 Architecture Invariant: Mandatory Two-Tier Ingress Pattern (Nginx → API Gateway → Services)
+**CRITICAL ARCHITECTURAL LAW FOR ALL ENGINEERS & AI AGENTS:**
+Traffic MUST flow through the strict two-tier ingress pipeline. Never invert this order and never attempt to bypass Nginx or the API Gateway.
+
+$$\mathbf{Client / Browser / Ngrok} \longrightarrow \mathbf{Tier\; 1:\; Nginx\; (:80/:443)} \longrightarrow \mathbf{Tier\; 2:\; API\; Gateway\; BFF\; (:8080)} \longrightarrow \mathbf{Tier\; 3:\; Microservices\; Mesh}$$
+
+```
+[ Browser / Public Internet / Ngrok ]
+                 │
+                 ▼
+     TIER 1: Ingress Nginx (:80/:443)  <── (C-based Network Edge, SSL Termination, DDoS Shield)
+                 │
+                 ├─► Next.js Frontend (/) ──────────────► client-service:3000
+                 ├─► Static Next Assets (/_next/static) ► Cached 365 days (Zero Node load)
+                 ├─► Uploaded Media (/uploads/) ────────► Direct from disk (Zero Python RAM)
+                 ├─► WebRTC Sockets (/api/v1/live/ws/) ─► live-service:8003 (86400s timeout)
+                 │
+                 ▼ (Header Sanitization: Strips client X-User-ID, X-User-Role, X-Internal-Key)
+     TIER 2: API Gateway BFF (:8080)   <── (FastAPI Application Edge, JWT Signature Validation)
+                 │
+                 ├─► Decodes JWT Bearer claims & injects verified X-User-ID, X-User-Role
+                 ├─► Enforces Redis Sliding-Window Rate Limits per user/tenant (SlowAPI)
+                 ├─► Manages Circuit Breakers (CLOSED / OPEN / HALF_OPEN) & timeout profiles
+                 ├─► Dynamic Prefix Routing & Tools Hub Registry (/api/v1/tools)
+                 │
+                 ▼
+     TIER 3: Downstream Microservices Mesh (Internal Docker Network Only)
+                 ├─► /api/v1/ai/*        ───────────────► ai-service:8001 (google-genai, Whisper)
+                 ├─► /api/v1/live/*      ───────────────► live-service:8003 (WebRTC, Redis Chat)
+                 ├─► /api/v1/marketing/* ───────────────► marketing-service:8002
+                 └─► /api/v1/* (default) ───────────────► server-service:8000 (Core CMS, RBAC)
+                                                                 │
+                                                                 ▼
+                                                  pgbouncer:6432 (Pool Mode: transaction)
+                                                                 │
+                                                                 ▼
+                                                  postgres:5432 (PostgreSQL 16)
+```
+
+#### Non-Negotiable Ingress Rules:
+1. **Never Invert or Merge the Ingress Tiers:**
+   - **Why Nginx is Tier 1:** Written in C with non-blocking kernel event loops (`epoll`). It terminates SSL, buffers slow clients, serves static assets/uploads in `< 1ms`, and handles 100k+ concurrent connections without application worker bloat.
+   - **Why API Gateway is Tier 2:** Written in Python (FastAPI). It centralizes JWT cryptographic validation, Redis rate limiting, circuit breaking, and schema discovery. Application logic belongs here, not in raw Nginx C modules.
+2. **Never Call Microservices Directly from Frontend Client:**
+   - The Next.js frontend (`client-service`) must ALWAYS target `http://localhost/api/v1` (Nginx port 80).
+   - In production, internal microservice ports (`:8000`, `:8001`, `:8003`, `:8080`, `:6432`) must NEVER be exposed publicly.
+3. **Edge Header Sanitization (SEC-04):**
+   - Nginx explicitly strips any client-provided identity headers (`X-User-ID: ""`, `X-User-Role: ""`, `X-Internal-Key: ""`, `X-Institution-ID: ""`).
+   - Downstream microservices only trust identity headers injected by the API Gateway after JWT validation.
+4. **Database Connection Multiplexing (PgBouncer Invariant):**
+   - All backend microservices (`server-service`, `live-service`, `task-worker`) MUST connect to PostgreSQL via **PgBouncer on port `6432`** in transaction pooling mode (`DB_PORT=6432`). Never bypass PgBouncer to open unpooled raw connections to `postgres:5432`.
+5. **Route Prefix Registry:**
+   - `/api/v1/ai/*` $\rightarrow$ `ai-service:8001`
+   - `/api/v1/live/*` $\rightarrow$ `live-service:8003`
+   - `/api/v1/marketing/*` $\rightarrow$ `marketing-service:8002`
+   - `/api/v1/*` (default) $\rightarrow$ `server-service:8000`
+   - `/api/v1/tools` $\rightarrow$ Dynamic Tools Hub scanning microservice `manifest.json` files.
+6. **Public Tunneling:**
+   - Ngrok integration MUST target `nginx:80` (`command: ["http", "--url=${NGROK_DOMAIN}", "nginx:80"]`), guaranteeing that external webhook and browser traffic traverses the identical security perimeter.
 
 ### 3.5 Centralized Structured Logging & File Rotation
 All backend microservices (`api-gateway`, `server-service`, `live-service`, `ai-service`, and any newly introduced services) MUST strictly adhere to the unified logging standard:

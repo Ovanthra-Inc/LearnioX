@@ -432,7 +432,7 @@ export default function MyLearningPage() {
 
           {/* Right sidebar (desktop) */}
           <aside className="hidden lg:flex w-72 xl:w-80 shrink-0 h-full flex-col border-l border-border/40 bg-card/20 p-5 overflow-y-auto">
-            <div className="flex items-center justify-end pb-4 mb-1 gap-2">
+            <div className="flex items-center justify-end pb-4 mb-1 gap-2.5 w-full">
               <NotificationBell />
               <NavUser />
             </div>

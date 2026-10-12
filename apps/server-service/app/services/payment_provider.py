@@ -32,6 +32,8 @@ class PaymentProvider(ABC):
         receipt: str,
         notes: Optional[Dict[str, str]] = None,
         idempotency_key: Optional[str] = None,
+        destination_account: Optional[str] = None,
+        application_fee_amount: Optional[Decimal] = None,
     ) -> Dict[str, Any]:
         """Create a payment order/intent. Returns dict with provider_order_id, amount, currency, key."""
 
@@ -77,6 +79,8 @@ class RazorpayProvider(PaymentProvider):
         receipt: str = "",
         notes: Optional[Dict[str, str]] = None,
         idempotency_key: Optional[str] = None,
+        destination_account: Optional[str] = None,
+        application_fee_amount: Optional[Decimal] = None,
     ) -> Dict[str, Any]:
         amount_paise = int(amount * 100)
         import asyncio
@@ -159,6 +163,8 @@ class StripeProvider(PaymentProvider):
         receipt: str = "",
         notes: Optional[Dict[str, str]] = None,
         idempotency_key: Optional[str] = None,
+        destination_account: Optional[str] = None,
+        application_fee_amount: Optional[Decimal] = None,
     ) -> Dict[str, Any]:
         import asyncio
         amount_cents = int(amount * 100)
@@ -171,6 +177,10 @@ class StripeProvider(PaymentProvider):
         }
         if idempotency_key:
             kwargs["idempotency_key"] = idempotency_key
+        if destination_account:
+            kwargs["transfer_data"] = {"destination": destination_account}
+            if application_fee_amount is not None:
+                kwargs["application_fee_amount"] = int(Decimal(str(application_fee_amount)) * 100)
 
         intent = await loop.run_in_executor(
             None, lambda: self._stripe.PaymentIntent.create(**kwargs)
@@ -244,9 +254,11 @@ class MockPaymentProvider(PaymentProvider):
         receipt: str = "",
         notes: Optional[Dict[str, str]] = None,
         idempotency_key: Optional[str] = None,
+        destination_account: Optional[str] = None,
+        application_fee_amount: Optional[Decimal] = None,
     ) -> Dict[str, Any]:
         provider_id = f"pay_mock_{uuid.uuid4().hex[:12]}"
-        return {
+        resp = {
             "provider": "MOCK",
             "order_id": provider_id,
             "provider_order_id": provider_id,
@@ -257,6 +269,10 @@ class MockPaymentProvider(PaymentProvider):
             "status": "requires_payment_method",
             "notes": {**(notes or {}), "idempotency_key": idempotency_key or ""},
         }
+        if destination_account:
+            resp["destination_account"] = destination_account
+            resp["application_fee_amount"] = float(application_fee_amount or 0)
+        return resp
 
     async def verify_signature(self, payload: bytes, signature: str, webhook_secret: str) -> bool:
         return True

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class ClassroomSettingsSchema(BaseModel):
@@ -54,8 +54,7 @@ class LiveClassroomResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class MeetingSessionResponse(BaseModel):
@@ -70,8 +69,7 @@ class MeetingSessionResponse(BaseModel):
     recording_status: str
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class JoinTicketRequest(BaseModel):
@@ -105,8 +103,7 @@ class ParticipantResponse(BaseModel):
     hand_raised: bool
     is_muted: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AdmitDenyRequest(BaseModel):
@@ -133,8 +130,7 @@ class ChatMessageResponse(BaseModel):
     is_deleted: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PollOptionCreate(BaseModel):
@@ -161,8 +157,7 @@ class PollOptionResponse(BaseModel):
     vote_count: int = 0
     vote_percentage: float = 0.0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PollResponse(BaseModel):
@@ -181,8 +176,7 @@ class PollResponse(BaseModel):
     created_at: datetime
     closed_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class QnAQuestionCreateRequest(BaseModel):
@@ -208,8 +202,7 @@ class QnAQuestionResponse(BaseModel):
     is_hidden: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class WhiteboardSnapshotResponse(BaseModel):
@@ -228,5 +221,4 @@ class AttendanceRecordResponse(BaseModel):
     status: str
     reconciled_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

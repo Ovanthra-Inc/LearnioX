@@ -1,7 +1,8 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
+import { useQuery } from "@tanstack/react-query"
 import {
   GraduationCap,
   Sparkles,
@@ -22,6 +23,7 @@ import {
   Clock,
   ChevronRight,
   Flame,
+  Loader2,
 } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -29,6 +31,7 @@ import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useAuth } from "@/hooks/useAuth"
+import { apiClient, ApiResponse } from "@/lib/api"
 
 export type OnboardingRole = "LEARNER" | "CREATOR" | "INSTITUTION"
 
@@ -47,43 +50,28 @@ export interface OnboardingData {
   monetizationModel?: string
 }
 
-const LEARNER_TRACKS = [
-  {
-    id: "fullstack",
-    title: "Full-Stack & Microservices",
-    desc: "Next.js 14, Python FastAPI, PostgreSQL 16, Redis & Docker",
-    icon: Layers,
-    color: "text-blue-400 bg-blue-500/10 border-blue-500/20",
-  },
-  {
-    id: "genai",
-    title: "Generative AI & Agentic Systems",
-    desc: "LLMs, LangChain, RAG pipelines, pgvector & Whisper STT",
-    icon: Sparkles,
-    color: "text-purple-400 bg-purple-500/10 border-purple-500/20",
-  },
-  {
-    id: "cloud",
-    title: "Cloud Infrastructure & DevOps",
-    desc: "Kubernetes, CI/CD, Terraform, Nginx Ingress & Telemetry",
-    icon: Cpu,
-    color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
-  },
-  {
-    id: "security",
-    title: "Cyber Security & Cryptography",
-    desc: "Zero Trust, OAuth 2.1, HMAC Join Tickets & Penetration Testing",
-    icon: Shield,
-    color: "text-rose-400 bg-rose-500/10 border-rose-500/20",
-  },
-  {
-    id: "quantum",
-    title: "Quantum Computing & Circuits",
-    desc: "Qiskit, Bloch sphere, Superconducting qubits & Grover search",
-    icon: Atom,
-    color: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20",
-  },
-]
+// Dynamic icon and palette resolver for database-driven category tracks
+const ICON_MAP: Record<string, any> = {
+  Layers,
+  Sparkles,
+  Cpu,
+  Shield,
+  Atom,
+  BookOpen,
+  Compass,
+  GraduationCap,
+  Building2,
+}
+
+const COLOR_MAP: Record<string, string> = {
+  blue: "text-blue-400 bg-blue-500/10 border-blue-500/20",
+  purple: "text-purple-400 bg-purple-500/10 border-purple-500/20",
+  emerald: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+  rose: "text-rose-400 bg-rose-500/10 border-rose-500/20",
+  cyan: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20",
+  amber: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+  indigo: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20",
+}
 
 const COMMITMENTS = [
   { id: "casual", label: "Casual Explorer", hours: "2 hrs/week", desc: "Self-paced study & weekend readings" },
@@ -91,17 +79,59 @@ const COMMITMENTS = [
   { id: "intense", label: "Bootcamp Velocity", hours: "10+ hrs/week", desc: "Full immersion, hackathons & code reviews" },
 ]
 
+interface LearnerTrackItem {
+  id: string
+  title: string
+  desc: string
+  icon: any
+  color: string
+}
+
 export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingWizardProps) {
   const router = useRouter()
   const { user } = useAuth()
 
+  // Dynamic categories fetched from PostgreSQL database
+  const { data: categoriesData } = useQuery<any[]>({
+    queryKey: ['course-categories'],
+    queryFn: async () => {
+      try {
+        const res = await apiClient.get<any, ApiResponse<any>>('/categories')
+        return Array.isArray(res.data) ? res.data : (res.data?.items || [])
+      } catch {
+        return []
+      }
+    },
+    enabled: open,
+  })
+
+  // Dynamic learner tracks derived exclusively from database categories
+  const learnerTracks = useMemo<LearnerTrackItem[]>(() => {
+    if (categoriesData && categoriesData.length > 0) {
+      return categoriesData.map((cat: any): LearnerTrackItem => {
+        const Icon = (cat.icon_name && ICON_MAP[cat.icon_name]) || Layers
+        const color = (cat.color_token && COLOR_MAP[cat.color_token]) || "text-primary bg-primary/10 border-primary/20"
+        return {
+          id: cat.slug || cat.id,
+          title: cat.name || "Curriculum Track",
+          desc: cat.description || "Certified milestone curriculum and practical projects.",
+          icon: Icon,
+          color,
+        }
+      })
+    }
+    return []
+  }, [categoriesData])
+
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [selectedRole, setSelectedRole] = useState<OnboardingRole>("LEARNER")
-  const [selectedTracks, setSelectedTracks] = useState<string[]>(["fullstack", "genai"])
+  const [selectedTracks, setSelectedTracks] = useState<string[]>(["full-stack", "ai-ml"])
   const [selectedCommitment, setSelectedCommitment] = useState("regular")
   const [academyName, setAcademyName] = useState(user?.name ? `${user.name}'s Academy` : "Apex Engineering Lab")
   const [subjectDomain, setSubjectDomain] = useState("Software Engineering & AI")
   const [monetizationModel, setMonetizationModel] = useState("HYBRID")
+
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const toggleTrack = (id: string) => {
     setSelectedTracks((prev) =>
@@ -109,7 +139,8 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
     )
   }
 
-  const handleFinish = (destination?: string) => {
+  const handleFinish = async (actionType?: "catalog" | "command-center" | "ai-agent" | "studio") => {
+    setIsSubmitting(true)
     const data: OnboardingData = {
       role: selectedRole,
       interests: selectedTracks,
@@ -124,12 +155,60 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
       localStorage.setItem("learniox_onboarding_data", JSON.stringify(data))
     }
 
-    toast.success("Welcome aboard! Your personalized workspace is ready. 🚀")
+    if (selectedRole === "LEARNER") {
+      toast.success("Welcome aboard! Your learning track has been personalized. 🚀")
+      onComplete?.(data)
+      onOpenChange(false)
+      setIsSubmitting(false)
+
+      if (actionType === "command-center") {
+        router.push("/dashboard/my-learning")
+      } else {
+        const primaryTrack = selectedTracks[0] || "fullstack"
+        router.push(`/courses?track=${encodeURIComponent(primaryTrack)}`)
+      }
+      return
+    }
+
+    // Role is CREATOR or INSTITUTION -> Provision institution in PostgreSQL
+    let targetInstId: string | null = null
+    const toastId = toast.loading("Provisioning your academy workspace in PostgreSQL...")
+
+    try {
+      const createRes = await apiClient.post<any, any>("/institutions", {
+        name: academyName.trim() || `${user?.name || "Apex"} Academy`,
+        tagline: subjectDomain.trim() || "Autonomous Learning & Engineering",
+      })
+      if (createRes?.data?.id) {
+        targetInstId = createRes.data.id
+      }
+    } catch {
+      // If institution creation fails (e.g., name duplicate or network), check if user already owns an institution
+      try {
+        const myInstRes = await apiClient.get<any, any>("/institutions/my")
+        const myInsts = Array.isArray(myInstRes?.data) ? myInstRes.data : (myInstRes?.data?.items || [])
+        if (myInsts.length > 0) {
+          targetInstId = myInsts[0].id
+        }
+      } catch {
+        // fallback
+      }
+    }
+
+    setIsSubmitting(false)
     onComplete?.(data)
     onOpenChange(false)
 
-    if (destination) {
-      router.push(destination)
+    if (targetInstId) {
+      toast.success("Workspace ready! Welcome to your academy studio. 🚀", { id: toastId })
+      if (actionType === "ai-agent") {
+        router.push(`/institution/${targetInstId}?tab=courses&setupAgent=true`)
+      } else {
+        router.push(`/institution/${targetInstId}?tab=courses`)
+      }
+    } else {
+      toast.success("Personalized profile saved! 🚀", { id: toastId })
+      router.push("/institution?tab=my-orgs")
     }
   }
 
@@ -253,7 +332,7 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
                 Select Your Focus Tracks (Choose at least 1)
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {LEARNER_TRACKS.map((t) => {
+                {learnerTracks.map((t: LearnerTrackItem) => {
                   const Icon = t.icon
                   const active = selectedTracks.includes(t.id)
                   return (
@@ -397,28 +476,30 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => handleFinish("/courses")}
-                    className="flex items-center justify-between p-3 rounded-lg border border-border/80 bg-muted/20 hover:border-primary hover:bg-primary/5 transition-all duration-150 text-left group cursor-pointer"
+                    disabled={isSubmitting}
+                    onClick={() => handleFinish("catalog")}
+                    className="flex items-center justify-between p-3 rounded-lg border border-border/80 bg-muted/20 hover:border-primary hover:bg-primary/5 transition-all duration-150 text-left group cursor-pointer disabled:opacity-50"
                   >
                     <div>
                       <p className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
                         Browse Course Catalog
                       </p>
-                      <p className="text-[10px] text-muted-foreground">Explore filtered courses by stack</p>
+                      <p className="text-[10px] text-muted-foreground">Explore filtered courses by chosen stack</p>
                     </div>
                     <ArrowRight className="size-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => handleFinish("/dashboard/my-learning")}
-                    className="flex items-center justify-between p-3 rounded-lg border border-border/80 bg-muted/20 hover:border-primary hover:bg-primary/5 transition-all duration-150 text-left group cursor-pointer"
+                    disabled={isSubmitting}
+                    onClick={() => handleFinish("command-center")}
+                    className="flex items-center justify-between p-3 rounded-lg border border-border/80 bg-muted/20 hover:border-primary hover:bg-primary/5 transition-all duration-150 text-left group cursor-pointer disabled:opacity-50"
                   >
                     <div>
                       <p className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
                         My Learning Command Center
                       </p>
-                      <p className="text-[10px] text-muted-foreground">Check enrolled courses & certificates</p>
+                      <p className="text-[10px] text-muted-foreground">Check registered courses & target hours</p>
                     </div>
                     <ArrowRight className="size-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
                   </button>
@@ -427,28 +508,30 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => handleFinish("/institution")}
-                    className="flex items-center justify-between p-3 rounded-lg border border-purple-500/30 bg-purple-500/5 hover:border-purple-500 hover:bg-purple-500/10 transition-all duration-150 text-left group cursor-pointer"
+                    disabled={isSubmitting}
+                    onClick={() => handleFinish("ai-agent")}
+                    className="flex items-center justify-between p-3 rounded-lg border border-purple-500/30 bg-purple-500/5 hover:border-purple-500 hover:bg-purple-500/10 transition-all duration-150 text-left group cursor-pointer disabled:opacity-50"
                   >
                     <div>
                       <p className="text-xs font-semibold text-purple-300 group-hover:text-purple-200 transition-colors flex items-center gap-1.5">
                         <Sparkles className="size-3.5" /> Turnkey AI Setup Agent
                       </p>
-                      <p className="text-[10px] text-muted-foreground">Auto-generate courses, chat & live room in seconds</p>
+                      <p className="text-[10px] text-muted-foreground">Auto-generate courses, chat & live room directly in studio</p>
                     </div>
                     <ArrowRight className="size-4 text-purple-400 group-hover:translate-x-0.5 transition-all" />
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => handleFinish("/institution")}
-                    className="flex items-center justify-between p-3 rounded-lg border border-border/80 bg-muted/20 hover:border-primary hover:bg-primary/5 transition-all duration-150 text-left group cursor-pointer"
+                    disabled={isSubmitting}
+                    onClick={() => handleFinish("studio")}
+                    className="flex items-center justify-between p-3 rounded-lg border border-border/80 bg-muted/20 hover:border-primary hover:bg-primary/5 transition-all duration-150 text-left group cursor-pointer disabled:opacity-50"
                   >
                     <div>
                       <p className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
                         Creator Studio Workspace
                       </p>
-                      <p className="text-[10px] text-muted-foreground">Manage coupons, memberships & uploads</p>
+                      <p className="text-[10px] text-muted-foreground">Manage coupons, memberships & curriculum</p>
                     </div>
                     <ArrowRight className="size-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
                   </button>
@@ -465,6 +548,7 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
               type="button"
               variant="outline"
               size="sm"
+              disabled={isSubmitting}
               onClick={() => setStep((s) => (s - 1) as any)}
               className="text-xs gap-1"
             >
@@ -473,8 +557,9 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
           ) : (
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => onOpenChange(false)}
-              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
             >
               Skip for now
             </button>
@@ -493,10 +578,19 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
             <Button
               type="button"
               size="sm"
-              onClick={() => handleFinish()}
+              disabled={isSubmitting}
+              onClick={() => handleFinish(selectedRole === "LEARNER" ? "catalog" : "studio")}
               className="text-xs gap-1.5 bg-primary text-primary-foreground font-semibold shadow-lg shadow-primary/20"
             >
-              Complete Setup <CheckCircle2 className="size-3.5" />
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" /> Provisioning...
+                </>
+              ) : (
+                <>
+                  Complete Setup <CheckCircle2 className="size-3.5" />
+                </>
+              )}
             </Button>
           )}
         </div>

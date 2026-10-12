@@ -93,6 +93,7 @@ async def lifespan(app: FastAPI):
                 # Advisory lock to serialize table initialization across multi-process workers
                 if "postgresql" in str(engine.url):
                     await conn.execute(text("SELECT pg_advisory_xact_lock(123456789)"))
+                    await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
                 await conn.run_sync(Base.metadata.create_all)
             logger.info("Database schema initialized successfully.")
         except Exception as e:

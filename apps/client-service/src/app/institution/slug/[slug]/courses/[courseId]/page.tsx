@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useCourseDetail, useCourses } from '@/hooks/useCourses';
+import { useCourseDetail, useCourseStructure, useCourses } from '@/hooks/useCourses';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, ApiResponse } from '@/lib/api';
 import {
@@ -163,6 +163,7 @@ export default function InstitutionScopedCoursePage() {
 
   // 2. Fetch course details
   const { data: apiCourse } = useCourseDetail(courseId);
+  const { data: apiStructure } = useCourseStructure(courseId);
   const { enrollInCourse, isEnrolling } = useCourses();
 
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({
@@ -175,12 +176,58 @@ export default function InstitutionScopedCoursePage() {
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const [expandedBios, setExpandedBios] = useState<Record<number, boolean>>({});
 
-  const courseData = INSTITUTION_COURSE_DATA[courseId] || {
-    ...INSTITUTION_COURSE_DATA.default,
-    title: apiCourse?.title || INSTITUTION_COURSE_DATA.default.title,
-    subtitle: apiCourse?.subtitle || apiCourse?.description || INSTITUTION_COURSE_DATA.default.subtitle,
-    level: apiCourse?.level || INSTITUTION_COURSE_DATA.default.level,
-    price: apiCourse?.price ?? INSTITUTION_COURSE_DATA.default.price,
+  const baseFallback = INSTITUTION_COURSE_DATA[courseId] || INSTITUTION_COURSE_DATA.default;
+  const rawCategory = apiCourse?.category || baseFallback?.category;
+  const categoryName = typeof rawCategory === 'object' && rawCategory !== null ? rawCategory.name || 'Technology' : (rawCategory || 'Technology');
+
+  const courseData = {
+    ...baseFallback,
+    title: apiCourse?.title || baseFallback.title,
+    subtitle: apiCourse?.subtitle || apiCourse?.description || baseFallback.subtitle,
+    category: categoryName,
+    subCategory: baseFallback?.subCategory || 'General',
+    level: apiCourse?.level || baseFallback.level,
+    price: typeof apiCourse?.price !== 'undefined' ? Number(apiCourse.price) : Number(baseFallback.price ?? 0),
+    originalPrice: Number(baseFallback.originalPrice ?? 0),
+    discountPercent: Number(baseFallback.discountPercent ?? 0),
+    rating: Number(baseFallback.rating || 4.8),
+    reviewsCount: Number(baseFallback.reviewsCount ?? 0),
+    studentsCount: Number(apiCourse?.enrolled_count ?? baseFallback.studentsCount ?? 0),
+    instructors: Array.isArray(baseFallback.instructors) && baseFallback.instructors.length > 0
+      ? baseFallback.instructors
+      : INSTITUTION_COURSE_DATA.default.instructors,
+    outcomes: Array.isArray(baseFallback.outcomes) && baseFallback.outcomes.length > 0
+      ? baseFallback.outcomes
+      : INSTITUTION_COURSE_DATA.default.outcomes,
+    modules: (apiStructure?.modules && apiStructure.modules.length > 0)
+      ? apiStructure.modules.map((m: any, mIdx: number) => {
+          const lessons = (m.lessons || []).map((l: any, lIdx: number) => ({
+            id: l.id || `l-${mIdx}-${lIdx}`,
+            title: l.title || `Lesson ${lIdx + 1}`,
+            duration: l.duration ? `${Math.floor(l.duration / 60)}:${String(l.duration % 60).padStart(2, '0')}` : '12:00',
+            isPreview: Boolean(l.is_preview),
+          }));
+          const totalDurationSecs = (m.lessons || []).reduce((acc: number, curr: any) => acc + (curr.duration || 720), 0);
+          return {
+            id: m.id || `m-${mIdx}`,
+            title: m.title || `Module ${mIdx + 1}`,
+            duration: `${Math.round(totalDurationSecs / 60)}min`,
+            lecturesCount: lessons.length,
+            lessons,
+          };
+        })
+      : (Array.isArray(baseFallback.modules) && baseFallback.modules.length > 0
+          ? baseFallback.modules
+          : INSTITUTION_COURSE_DATA.default.modules),
+    totalModules: (apiStructure?.modules && apiStructure.modules.length > 0)
+      ? apiStructure.modules.length
+      : (baseFallback.totalModules || (Array.isArray(baseFallback.modules) ? baseFallback.modules.length : 4)),
+    totalLessons: (apiStructure?.modules && apiStructure.modules.length > 0)
+      ? apiStructure.modules.reduce((acc: number, m: any) => acc + (m.lessons?.length || 0), 0)
+      : (baseFallback.totalLessons || 12),
+    duration: baseFallback.duration || '10h total',
+    language: baseFallback.language || 'English',
+    lastUpdated: baseFallback.lastUpdated || 'Recently',
   };
 
   const toggleModule = (modId: string) => {
@@ -218,7 +265,7 @@ export default function InstitutionScopedCoursePage() {
   return (
     <SidebarProvider defaultOpen={false}>
       <AppSidebar />
-      <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground w-full max-w-full overflow-x-hidden">
+      <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground w-full max-w-full overflow-x-clip">
         
         {/* Top Institutional Header Navbar */}
         <header className="sticky top-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/70">
@@ -698,14 +745,14 @@ export default function InstitutionScopedCoursePage() {
             </div>
             <div className="flex flex-col gap-2">
               <span className="font-bold text-foreground uppercase tracking-wider mb-1">Legal</span>
-              <a href="#" className="hover:text-primary transition-colors">Privacy Policy</a>
-              <a href="#" className="hover:text-primary transition-colors">Terms of Service</a>
-              <a href="#" className="hover:text-primary transition-colors">Cookie Policy</a>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Privacy Policy</Link>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Terms of Service</Link>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Cookie Policy</Link>
             </div>
             <div className="flex flex-col gap-2">
               <span className="font-bold text-foreground uppercase tracking-wider mb-1">Compliance</span>
-              <a href="#" className="hover:text-primary transition-colors">Accessibility</a>
-              <a href="#" className="hover:text-primary transition-colors">Security Governance</a>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Accessibility</Link>
+              <Link href="/dashboard/settings?cat=security" className="hover:text-primary transition-colors">Security Governance</Link>
             </div>
           </div>
         </div>

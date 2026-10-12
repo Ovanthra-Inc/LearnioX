@@ -13,10 +13,12 @@ const DropdownMenuContext = React.createContext<DropdownMenuContextType | null>(
 function DropdownMenu({
   open: controlledOpen,
   onOpenChange,
+  className,
   children,
 }: {
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  className?: string
   children: React.ReactNode
 }) {
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
@@ -52,7 +54,7 @@ function DropdownMenu({
 
   return (
     <DropdownMenuContext.Provider value={{ open, setOpen }}>
-      <div ref={menuRef} className="relative w-full text-left">
+      <div ref={menuRef} className={cn("relative inline-block text-left", className)}>
         {children}
       </div>
     </DropdownMenuContext.Provider>
@@ -79,7 +81,7 @@ function DropdownMenuTrigger({
         context?.setOpen((prev) => !prev)
       },
       "data-state": context?.open ? "open" : "closed",
-      className: cn("w-full", (children.props as any).className),
+      className: cn((children.props as any).className, className),
     })
   }
 
@@ -152,17 +154,33 @@ function DropdownMenuGroup({ ...props }: React.ComponentProps<"div">) {
 }
 
 function DropdownMenuItem({
+  asChild,
   className,
   inset,
   onClick,
   children,
   ...props
-}: React.ComponentProps<"div"> & { inset?: boolean }) {
+}: React.ComponentProps<"div"> & { inset?: boolean; asChild?: boolean }) {
   const context = React.useContext(DropdownMenuContext)
 
-  const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleClick = (e: React.MouseEvent<any>) => {
     onClick?.(e)
     context?.setOpen(false)
+  }
+
+  if (asChild && React.isValidElement(children)) {
+    return React.cloneElement(children as React.ReactElement<any>, {
+      onClick: (e: any) => {
+        children.props?.onClick?.(e)
+        handleClick(e)
+      },
+      className: cn(
+        "relative flex cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-xs outline-none transition-colors hover:bg-accent hover:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+        inset && "pl-8",
+        children.props?.className,
+        className
+      ),
+    })
   }
 
   return (

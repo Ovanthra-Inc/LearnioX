@@ -37,8 +37,10 @@ from app.api.v1.endpoints.discussions import router as discussions_router
 from app.api.v1.endpoints.analytics import router as analytics_router
 from app.api.v1.endpoints.assessment_tasks import router as assessment_tasks_router
 from app.api.v1.endpoints.community import router as community_router
+from app.api.v1.endpoints.automations import router as automations_router
 
 api_v1_router = APIRouter()
+api_v1_router.include_router(automations_router)
 api_v1_router.include_router(community_router)
 api_v1_router.include_router(assessment_tasks_router)
 api_v1_router.include_router(auth_router)

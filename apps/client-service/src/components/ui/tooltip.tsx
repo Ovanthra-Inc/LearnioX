@@ -19,14 +19,19 @@ interface TooltipContextType {
 
 const TooltipContext = React.createContext<TooltipContextType | null>(null)
 
-function Tooltip({ children }: { children: React.ReactNode }) {
+interface TooltipProps extends React.ComponentProps<"div"> {
+  children: React.ReactNode
+}
+
+function Tooltip({ children, className, ...props }: TooltipProps) {
   const [open, setOpen] = React.useState(false)
   return (
     <TooltipContext.Provider value={{ open, setOpen }}>
       <div
-        className="relative inline-block"
+        className={cn("relative", className || "inline-block")}
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
+        {...props}
       >
         {children}
       </div>

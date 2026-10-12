@@ -299,7 +299,6 @@ const DEFAULT_COURSES: InstitutionCourse[] = [
   },
 ];
 
-const CATEGORIES = ['All', 'Technology', 'Science', 'Business', 'Security', 'AI & Cloud'];
 const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced'];
 
 export default function InstitutionCoursesPage() {
@@ -343,6 +342,29 @@ export default function InstitutionCoursesPage() {
     },
     enabled: Boolean(institutionId),
   });
+
+  // 3. Fetch real categories from backend database API
+  const { data: dbCategoriesData } = useQuery({
+    queryKey: ['course-categories'],
+    queryFn: async () => {
+      try {
+        const res = await apiClient.get<any, ApiResponse<any>>('/categories');
+        return res.data;
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const categories = useMemo(() => {
+    const list = ['All'];
+    if (Array.isArray(dbCategoriesData)) {
+      dbCategoriesData.forEach((c: any) => {
+        if (c.name && !list.includes(c.name)) list.push(c.name);
+      });
+    }
+    return list;
+  }, [dbCategoriesData]);
 
   // Institution title and metadata
   const institutionName = instData?.name || slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -441,7 +463,7 @@ export default function InstitutionCoursesPage() {
   return (
     <SidebarProvider defaultOpen={false}>
       <AppSidebar />
-      <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground w-full max-w-full overflow-x-hidden">
+      <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground w-full max-w-full overflow-x-clip">
         
         {/* Top Navigation Bar */}
         <header className="sticky top-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/70">
@@ -498,7 +520,7 @@ export default function InstitutionCoursesPage() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-grow w-full max-w-full overflow-x-hidden">
+      <main className="flex-grow w-full max-w-full overflow-x-clip">
         
         {/* 1. HERO SECTION: FEATURED COURSE SHOWCASE */}
         {featuredCourse && (
@@ -629,7 +651,7 @@ export default function InstitutionCoursesPage() {
                 Category
               </h3>
               <div className="space-y-1.5">
-                {CATEGORIES.map((cat) => {
+                {categories.map((cat) => {
                   const isSelected = selectedCategory === cat;
                   return (
                     <button
@@ -929,13 +951,13 @@ export default function InstitutionCoursesPage() {
               <Link href={`/institution/slug/${slug}/courses`} className="hover:text-primary transition-colors">Curriculum Catalog</Link>
             </div>
             <div className="flex flex-col gap-2.5">
-              <a href="#" className="hover:text-primary transition-colors">Privacy Policy</a>
-              <a href="#" className="hover:text-primary transition-colors">Terms of Service</a>
-              <a href="#" className="hover:text-primary transition-colors">Cookie Policy</a>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Privacy Policy</Link>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Terms of Service</Link>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Cookie Policy</Link>
             </div>
             <div className="flex flex-col gap-2.5">
-              <a href="#" className="hover:text-primary transition-colors">Accessibility Standards</a>
-              <a href="#" className="hover:text-primary transition-colors">Security Governance</a>
+              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Accessibility Standards</Link>
+              <Link href="/dashboard/settings?cat=security" className="hover:text-primary transition-colors">Security Governance</Link>
               <Link href="/institution" className="hover:text-primary transition-colors">Global Directory</Link>
             </div>
           </div>

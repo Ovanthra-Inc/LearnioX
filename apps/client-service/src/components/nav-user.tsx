@@ -106,24 +106,32 @@ export function NavUser({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem className="cursor-pointer">
-            <Sparkles className="mr-2 h-4 w-4" />
-            Upgrade to Pro
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link href="/courses">
+              <Sparkles className="mr-2 h-4 w-4" />
+              Upgrade to Pro
+            </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem className="cursor-pointer">
-            <BadgeCheck className="mr-2 h-4 w-4" />
-            Account
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link href="/dashboard/settings?cat=security">
+              <BadgeCheck className="mr-2 h-4 w-4" />
+              Account
+            </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem className="cursor-pointer">
-            <CreditCard className="mr-2 h-4 w-4" />
-            Billing
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link href="/dashboard/settings?cat=workspace">
+              <CreditCard className="mr-2 h-4 w-4" />
+              Billing
+            </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem className="cursor-pointer">
-            <Bell className="mr-2 h-4 w-4" />
-            Notifications
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link href="/dashboard/settings?cat=notifications">
+              <Bell className="mr-2 h-4 w-4" />
+              Notifications
+            </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

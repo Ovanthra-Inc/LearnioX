@@ -468,3 +468,171 @@ export function useSubscribeMembershipPlan() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// 7. Institution-Scoped Tracks & Taxonomy Hooks
+// ---------------------------------------------------------------------------
+
+export interface StudioTrack {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  icon_name?: string;
+  color_token?: string;
+  institution_id?: string;
+  parent_id?: string;
+}
+
+export interface CreateStudioTrackPayload {
+  name: string;
+  description?: string;
+  icon_name?: string;
+  color_token?: string;
+  institution_id: string;
+}
+
+export function useStudioTracks(institutionId: string) {
+  return useQuery({
+    queryKey: ['studio-tracks', institutionId],
+    queryFn: async () => {
+      if (!institutionId) return [];
+      const res = await apiClient.get<any, ApiResponse<StudioTrack[]>>('/categories', {
+        params: { institution_id: institutionId, include_global: true },
+      });
+      return res.data || [];
+    },
+    enabled: Boolean(institutionId),
+  });
+}
+
+export function useCreateStudioTrack(institutionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: CreateStudioTrackPayload) => {
+      const res = await apiClient.post<any, ApiResponse<StudioTrack>>('/categories', payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['studio-tracks', institutionId] });
+      queryClient.invalidateQueries({ queryKey: ['course-categories'] });
+      queryClient.invalidateQueries({ queryKey: ['institution-categories', institutionId] });
+    },
+  });
+}
+
+export function useDeleteStudioTrack(institutionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (trackId: string) => {
+      await apiClient.delete(`/categories/${trackId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['studio-tracks', institutionId] });
+      queryClient.invalidateQueries({ queryKey: ['course-categories'] });
+      queryClient.invalidateQueries({ queryKey: ['institution-categories', institutionId] });
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Institution Operations Automations Hooks
+// ---------------------------------------------------------------------------
+
+import type {
+  AutomationRecipe,
+  AutomationExecutionLog,
+  AutomationStats,
+  AutomationTriggerResponse,
+} from '@/types/automations';
+
+export function useStudioAutomations(institutionId: string) {
+  return useQuery({
+    queryKey: ['studio-automations', institutionId],
+    queryFn: async () => {
+      if (!institutionId) return [];
+      const res = await apiClient.get<any, ApiResponse<AutomationRecipe[]>>(
+        `/institutions/${institutionId}/automations`
+      );
+      return res.data || [];
+    },
+    enabled: Boolean(institutionId),
+  });
+}
+
+export function useStudioAutomationStats(institutionId: string) {
+  return useQuery({
+    queryKey: ['studio-automation-stats', institutionId],
+    queryFn: async () => {
+      if (!institutionId) return null;
+      const res = await apiClient.get<any, ApiResponse<AutomationStats>>(
+        `/institutions/${institutionId}/automations/stats`
+      );
+      return res.data || null;
+    },
+    enabled: Boolean(institutionId),
+  });
+}
+
+export function useStudioAutomationLogs(institutionId: string) {
+  return useQuery({
+    queryKey: ['studio-automation-logs', institutionId],
+    queryFn: async () => {
+      if (!institutionId) return [];
+      const res = await apiClient.get<any, ApiResponse<AutomationExecutionLog[]>>(
+        `/institutions/${institutionId}/automations/logs`
+      );
+      return res.data || [];
+    },
+    enabled: Boolean(institutionId),
+    refetchInterval: 15 * 1000, // auto-refresh log every 15s
+  });
+}
+
+export function useUpdateAutomation(institutionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      automationId,
+      payload,
+    }: {
+      automationId: string;
+      payload: { is_enabled?: boolean; autonomy_level?: string; config?: Record<string, any> };
+    }) => {
+      const res = await apiClient.put<any, ApiResponse<AutomationRecipe>>(
+        `/institutions/${institutionId}/automations/${automationId}`,
+        payload
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['studio-automations', institutionId] });
+      queryClient.invalidateQueries({ queryKey: ['studio-automation-stats', institutionId] });
+    },
+  });
+}
+
+export function useTriggerAutomation(institutionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      automationId,
+      dryRun = false,
+      payload = {},
+    }: {
+      automationId: string;
+      dryRun?: boolean;
+      payload?: Record<string, any>;
+    }) => {
+      const res = await apiClient.post<any, ApiResponse<AutomationTriggerResponse>>(
+        `/institutions/${institutionId}/automations/${automationId}/trigger`,
+        { dry_run: dryRun, payload }
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['studio-automation-logs', institutionId] });
+      queryClient.invalidateQueries({ queryKey: ['studio-automation-stats', institutionId] });
+    },
+  });
+}
+

@@ -67,7 +67,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
 # Production Gunicorn with UvicornWorker
-CMD ["sh", "-c", "gunicorn app.main:app \
+CMD ["sh", "-c", "exec gunicorn app.main:app \
     -k uvicorn.workers.UvicornWorker \
     --workers ${GUNICORN_WORKERS:-2} \
     --bind 0.0.0.0:8000 \

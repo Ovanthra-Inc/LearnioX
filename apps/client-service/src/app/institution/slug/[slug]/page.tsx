@@ -180,7 +180,7 @@ export default function IndividualInstitutionProfilePage() {
   return (
     <SidebarProvider defaultOpen={false}>
       <AppSidebar />
-      <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground w-full max-w-full overflow-x-hidden">
+      <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground w-full max-w-full overflow-x-clip">
         
         {/* Top Institutional Header Navbar */}
         <header className="sticky top-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/70">
@@ -273,7 +273,7 @@ export default function IndividualInstitutionProfilePage() {
       </header>
 
       {/* Main Page Body */}
-      <main className="flex-grow w-full max-w-full overflow-x-hidden">
+      <main className="flex-grow w-full max-w-full overflow-x-clip">
         
         {/* 1. HERO SECTION */}
         <section id="initiatives" className="relative pt-16 sm:pt-24 pb-20 sm:pb-32 px-4 sm:px-8 max-w-7xl mx-auto overflow-hidden">
@@ -833,10 +833,10 @@ export default function IndividualInstitutionProfilePage() {
               Governance & Legal
             </h4>
             <ul className="space-y-2 text-xs text-muted-foreground">
-              <li><a href="#" className="hover:text-primary transition-colors">Privacy & Data Governance</a></li>
-              <li><a href="#" className="hover:text-primary transition-colors">Terms of Academic Service</a></li>
-              <li><a href="#" className="hover:text-primary transition-colors">Accreditation Verifications</a></li>
-              <li><a href="#" className="hover:text-primary transition-colors">Cryptographic Certifications</a></li>
+              <li><Link href="/dashboard/support" className="hover:text-primary transition-colors">Privacy & Data Governance</Link></li>
+              <li><Link href="/dashboard/support" className="hover:text-primary transition-colors">Terms of Academic Service</Link></li>
+              <li><Link href="/dashboard/support" className="hover:text-primary transition-colors">Accreditation Verifications</Link></li>
+              <li><Link href="/dashboard/support" className="hover:text-primary transition-colors">Cryptographic Certifications</Link></li>
             </ul>
           </div>
 

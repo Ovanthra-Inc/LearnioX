@@ -68,6 +68,17 @@ def setup_logging(service_name: str, log_level: Optional[str] = None) -> logging
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
 
+    # Suppress verbose internal Azure SDK auto-detection and transport logging
+    for noisy in (
+        "azure.monitor.opentelemetry",
+        "azure.core.pipeline.policies.http_logging_policy",
+        "azure.core",
+        "azure.identity",
+        "urllib3",
+        "msal",
+    ):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
     formatter = LearnioxJsonFormatter(service_name=service_name)
 
     # 1. Stdout stream handler

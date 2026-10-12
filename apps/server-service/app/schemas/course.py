@@ -53,6 +53,10 @@ class VisibilityRequest(BaseModel):
 class CategoryRequest(BaseModel):
     name: str = Field(..., max_length=150)
     parent_id: Optional[UUID] = None
+    description: Optional[str] = None
+    icon_name: Optional[str] = Field("Layers", max_length=50)
+    color_token: Optional[str] = Field("blue", max_length=50)
+    institution_id: Optional[UUID] = None
 
 
 class CategoryResponse(BaseModel):
@@ -62,6 +66,10 @@ class CategoryResponse(BaseModel):
     name: str
     slug: str
     parent_id: Optional[UUID] = None
+    institution_id: Optional[UUID] = None
+    description: Optional[str] = None
+    icon_name: Optional[str] = "Layers"
+    color_token: Optional[str] = "blue"
 
 
 class TagCreateRequest(BaseModel):

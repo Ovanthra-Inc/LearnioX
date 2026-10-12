@@ -19,24 +19,32 @@ import {
 import { ActiveLearningProgress } from "@/hooks/useLearningProgress"
 
 interface DashboardStickyWidgetProps {
-  progress: ActiveLearningProgress
+  progress?: ActiveLearningProgress | null
 }
 
 export function DashboardStickyWidget({ progress }: DashboardStickyWidgetProps) {
-  // Weekly 7-day streak activity mock
+  const safeProgress = progress || {
+    weekly_hours_spent: 0,
+    weekly_hours_target: 5.0,
+    streak_days: 0,
+    progress_percentage: 0,
+  }
+
+  // Weekly 7-day streak activity
+  const isStarted = (safeProgress.streak_days || 0) > 0
   const weekDays = [
-    { day: "M", completed: true },
-    { day: "T", completed: true },
-    { day: "W", completed: true },
-    { day: "T", completed: true },
-    { day: "F", completed: true },
+    { day: "M", completed: isStarted },
+    { day: "T", completed: isStarted && safeProgress.streak_days > 1 },
+    { day: "W", completed: isStarted && safeProgress.streak_days > 2 },
+    { day: "T", completed: isStarted && safeProgress.streak_days > 3 },
+    { day: "F", completed: isStarted && safeProgress.streak_days > 4 },
     { day: "S", completed: false },
     { day: "S", completed: false },
   ]
 
   const weeklyPercentage = Math.min(
     100,
-    Math.round((progress.weekly_hours_spent / progress.weekly_hours_target) * 100)
+    Math.round(((safeProgress.weekly_hours_spent || 0) / (safeProgress.weekly_hours_target || 5.0)) * 100)
   )
 
   return (
@@ -56,7 +64,7 @@ export function DashboardStickyWidget({ progress }: DashboardStickyWidgetProps) 
           </div>
 
           <span className="text-xs font-bold text-primary">
-            {progress.weekly_hours_spent} / {progress.weekly_hours_target} hrs
+            {safeProgress.weekly_hours_spent} / {safeProgress.weekly_hours_target} hrs
           </span>
         </div>
 
@@ -79,7 +87,7 @@ export function DashboardStickyWidget({ progress }: DashboardStickyWidgetProps) 
           <div className="flex items-center justify-between text-[11px] mb-2 font-medium">
             <span className="flex items-center gap-1 text-foreground">
               <Flame className="size-3.5 text-amber-500 fill-amber-500" />
-              <span>{progress.streak_days} Day Streak</span>
+              <span>{safeProgress.streak_days} Day Streak</span>
             </span>
             <span className="text-muted-foreground text-[10px]">Mon – Sun</span>
           </div>

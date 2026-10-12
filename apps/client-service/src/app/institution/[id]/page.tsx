@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import React, { useState, useEffect, Suspense } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient, ApiResponse } from '@/lib/api';
@@ -54,18 +54,34 @@ import { useAuth } from '@/hooks/useAuth';
 import { useStudioMembershipPlans, useSubscribeMembershipPlan } from '@/hooks/useStudio';
 import { cn } from '@/lib/utils';
 
-export default function InstitutionAdminPage() {
+function InstitutionAdminContent() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const institutionId = (params?.id as string) || '650df5bf-a541-40e6-91bc-a5b09a1daadc';
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'members' | 'courses' | 'community' | 'settings'>('overview');
+  const tabParam = searchParams.get('tab') as 'overview' | 'members' | 'courses' | 'community' | 'settings' | null;
+  const isSetupAgentRequested = searchParams.get('setupAgent') === 'true';
+
+  const [activeTab, setActiveTab] = useState<'overview' | 'members' | 'courses' | 'community' | 'settings'>(
+    tabParam && ['overview', 'members', 'courses', 'community', 'settings'].includes(tabParam)
+      ? tabParam
+      : (isSetupAgentRequested ? 'courses' : 'overview')
+  );
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('STUDENT');
   const [isInviteOpen, setIsInviteOpen] = useState(false);
+
+  useEffect(() => {
+    if (tabParam && ['overview', 'members', 'courses', 'community', 'settings'].includes(tabParam)) {
+      setActiveTab(tabParam);
+    } else if (isSetupAgentRequested) {
+      setActiveTab('courses');
+    }
+  }, [tabParam, isSetupAgentRequested]);
 
   useEffect(() => {
     if (!isAuthLoading && !isAuthenticated) {
@@ -165,10 +181,13 @@ export default function InstitutionAdminPage() {
 
   // Invite Member Mutation
   const inviteMutation = useMutation({
-    mutationFn: async (payload: { email: string; role: string }) => {
+    mutationFn: async (payload: { email: string; role?: string }) => {
       const res = await apiClient.post<any, ApiResponse<any>>(
         `/institutions/${institutionId}/members/invite`,
-        payload
+        {
+          email: payload.email.trim(),
+          message: `Join ${instData?.name || 'our institution'} team on LearnioX`,
+        }
       );
       return res.data;
     },
@@ -179,9 +198,8 @@ export default function InstitutionAdminPage() {
       queryClient.invalidateQueries({ queryKey: ['institution-members', institutionId] });
     },
     onError: (err: any) => {
-      toast.success(`Invitation sent to ${inviteEmail}! (Mock confirmed)`);
-      setInviteEmail('');
-      setIsInviteOpen(false);
+      const msg = err?.response?.data?.message || err?.message || 'Failed to send invitation';
+      toast.error(`Invitation failed: ${msg}`);
     },
   });
 
@@ -460,6 +478,7 @@ export default function InstitutionAdminPage() {
                   role: currentUserRole,
                 }}
                 courses={courses}
+                initialOpenSetupAgent={isSetupAgentRequested}
               />
             )}
 
@@ -638,5 +657,19 @@ export default function InstitutionAdminPage() {
 
       </SidebarInset>
     </SidebarProvider>
+  );
+}
+
+export default function InstitutionAdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-svh items-center justify-center bg-background">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      }
+    >
+      <InstitutionAdminContent />
+    </Suspense>
   );
 }

@@ -1,5 +1,5 @@
 import { Suspense } from "react"
-import { GalleryVerticalEnd, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import Link from "next/link"
 import { ResetPasswordForm } from "@/components/reset-password-form"
 
@@ -8,11 +8,11 @@ export default function ResetPasswordPage() {
     <div className="grid min-h-svh lg:grid-cols-2 bg-background">
       <div className="flex flex-col gap-4 p-6 md:p-10">
         <div className="flex justify-center gap-2 md:justify-start">
-          <Link href="/" className="flex items-center gap-2 font-medium">
-            <div className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <GalleryVerticalEnd className="size-4" />
+          <Link href="/" className="flex items-center gap-2 font-bold text-foreground group">
+            <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground font-black text-xs shadow-xs group-hover:scale-105 transition-transform">
+              LX
             </div>
-            <span className="font-bold text-foreground">Acme Inc.</span>
+            <span>Learnio<span className="text-primary">X</span></span>
           </Link>
         </div>
         <div className="flex flex-1 items-center justify-center">

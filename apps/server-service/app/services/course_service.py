@@ -372,44 +372,116 @@ class CourseService:
         return await self._to_course_detail_response(updated)
 
     # Categories & Tags
-    async def create_category(self, payload: CategoryRequest) -> CategoryResponse:
+    async def create_category(
+        self,
+        payload: CategoryRequest,
+        institution_id: Optional[UUID] = None,
+        user_id: Optional[UUID] = None,
+    ) -> CategoryResponse:
+        target_inst_id = institution_id or payload.institution_id
+        if target_inst_id and user_id:
+            await self._check_institution_access(target_inst_id, user_id)
+
         slug = slugify(payload.name)
-        existing = await self.repo.get_category_by_slug(slug)
+        existing = await self.repo.get_category_by_slug(slug, institution_id=target_inst_id)
         if existing:
             return CategoryResponse(
-                id=existing.id, name=existing.name, slug=existing.slug, parent_id=existing.parent_id
+                id=existing.id,
+                name=existing.name,
+                slug=existing.slug,
+                parent_id=existing.parent_id,
+                institution_id=existing.institution_id,
+                description=existing.description,
+                icon_name=existing.icon_name,
+                color_token=existing.color_token,
             )
 
         cat = await self.repo.create_category(
-            name=payload.name, slug=slug, parent_id=payload.parent_id
+            name=payload.name,
+            slug=slug,
+            parent_id=payload.parent_id,
+            institution_id=target_inst_id,
+            description=payload.description,
+            icon_name=payload.icon_name,
+            color_token=payload.color_token,
         )
         return CategoryResponse(
-            id=cat.id, name=cat.name, slug=cat.slug, parent_id=cat.parent_id
+            id=cat.id,
+            name=cat.name,
+            slug=cat.slug,
+            parent_id=cat.parent_id,
+            institution_id=cat.institution_id,
+            description=cat.description,
+            icon_name=cat.icon_name,
+            color_token=cat.color_token,
         )
 
-    async def list_categories(self) -> List[CategoryResponse]:
-        cats = await self.repo.list_categories()
+    async def list_categories(
+        self, institution_id: Optional[UUID] = None, include_global: bool = True
+    ) -> List[CategoryResponse]:
+        cats = await self.repo.list_categories(
+            institution_id=institution_id, include_global=include_global
+        )
         return [
-            CategoryResponse(id=c.id, name=c.name, slug=c.slug, parent_id=c.parent_id)
+            CategoryResponse(
+                id=c.id,
+                name=c.name,
+                slug=c.slug,
+                parent_id=c.parent_id,
+                institution_id=c.institution_id,
+                description=c.description,
+                icon_name=c.icon_name,
+                color_token=c.color_token,
+            )
             for c in cats
         ]
 
     async def update_category(
-        self, category_id: UUID, payload: CategoryRequest
+        self,
+        category_id: UUID,
+        payload: CategoryRequest,
+        user_id: Optional[UUID] = None,
     ) -> CategoryResponse:
         cat = await self.repo.get_category_by_id(category_id)
         if not cat:
             raise NotFoundException(message="Category not found", error_code="CATEGORY_NOT_FOUND")
 
+        if cat.institution_id and user_id:
+            await self._check_institution_access(cat.institution_id, user_id)
+
         slug = slugify(payload.name)
         updated = await self.repo.update_category(
-            cat, {"name": payload.name, "slug": slug, "parent_id": payload.parent_id}
+            cat,
+            {
+                "name": payload.name,
+                "slug": slug,
+                "parent_id": payload.parent_id,
+                "description": payload.description,
+                "icon_name": payload.icon_name,
+                "color_token": payload.color_token,
+            },
         )
         return CategoryResponse(
-            id=updated.id, name=updated.name, slug=updated.slug, parent_id=updated.parent_id
+            id=updated.id,
+            name=updated.name,
+            slug=updated.slug,
+            parent_id=updated.parent_id,
+            institution_id=updated.institution_id,
+            description=updated.description,
+            icon_name=updated.icon_name,
+            color_token=updated.color_token,
         )
 
-    async def delete_category(self, category_id: UUID) -> None:
+    async def delete_category(
+        self, category_id: UUID, user_id: Optional[UUID] = None
+    ) -> None:
+        cat = await self.repo.get_category_by_id(category_id)
+        if not cat:
+            raise NotFoundException(message="Category not found", error_code="CATEGORY_NOT_FOUND")
+
+        if cat.institution_id and user_id:
+            await self._check_institution_access(cat.institution_id, user_id)
+
         success = await self.repo.delete_category(category_id)
         if not success:
             raise NotFoundException(message="Category not found", error_code="CATEGORY_NOT_FOUND")

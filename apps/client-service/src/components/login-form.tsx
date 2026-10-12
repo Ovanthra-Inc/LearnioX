@@ -234,16 +234,13 @@ export function LoginForm({
           <Field>
             <div className="flex items-center">
               <FieldLabel htmlFor="password">Password</FieldLabel>
-              <a
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault()
-                  setMode("forgot_password")
-                }}
-                className="ml-auto text-sm underline-offset-4 hover:underline text-muted-foreground hover:text-foreground"
+              <button
+                type="button"
+                onClick={() => setMode("forgot_password")}
+                className="ml-auto text-sm underline-offset-4 hover:underline text-muted-foreground hover:text-foreground cursor-pointer bg-transparent border-0 p-0"
               >
                 Forgot your password?
-              </a>
+              </button>
             </div>
             <Input
               id="password"
@@ -291,16 +288,13 @@ export function LoginForm({
 
             <FieldDescription className="text-center mt-2">
               Don&apos;t have an account?{" "}
-              <a
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault()
-                  setMode("signup")
-                }}
-                className="underline underline-offset-4 font-medium text-foreground hover:text-primary cursor-pointer"
+              <button
+                type="button"
+                onClick={() => setMode("signup")}
+                className="underline underline-offset-4 font-medium text-foreground hover:text-primary cursor-pointer bg-transparent border-0 p-0"
               >
                 Sign up
-              </a>
+              </button>
             </FieldDescription>
           </Field>
         </FieldGroup>
@@ -414,16 +408,13 @@ export function LoginForm({
 
             <FieldDescription className="text-center mt-2">
               Already have an account?{" "}
-              <a
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault()
-                  setMode("login")
-                }}
-                className="underline underline-offset-4 font-medium text-foreground hover:text-primary cursor-pointer"
+              <button
+                type="button"
+                onClick={() => setMode("login")}
+                className="underline underline-offset-4 font-medium text-foreground hover:text-primary cursor-pointer bg-transparent border-0 p-0"
               >
                 Log in
-              </a>
+              </button>
             </FieldDescription>
           </Field>
         </FieldGroup>
@@ -473,16 +464,13 @@ export function LoginForm({
         </Field>
 
         <div className="text-center pt-2">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault()
-              setMode("login")
-            }}
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 cursor-pointer"
+          <button
+            type="button"
+            onClick={() => setMode("login")}
+            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 cursor-pointer bg-transparent border-0 p-0"
           >
             <ArrowLeft className="h-3 w-3" /> Back to Sign In
-          </a>
+          </button>
         </div>
       </FieldGroup>
     </form>

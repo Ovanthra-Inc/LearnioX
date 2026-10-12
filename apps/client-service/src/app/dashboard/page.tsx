@@ -99,7 +99,7 @@ export default function Page() {
           {/* RIGHT COLUMN: Static Fixed Side Panel (Non-scrolling, avatar permanently at top right) */}
           <aside className="hidden lg:flex w-80 xl:w-96 shrink-0 h-full flex-col border-l border-border/40 bg-card/20 p-5 xl:p-6 overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             {/* Top-Right Permanent Avatar & Notifications */}
-            <div className="flex items-center justify-end pb-4 mb-1 gap-2">
+            <div className="flex items-center justify-end pb-4 mb-1 gap-2.5 w-full">
               <NotificationBell />
               <NavUser />
             </div>

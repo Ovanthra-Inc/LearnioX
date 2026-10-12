@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Callable, Optional
 from uuid import UUID
 from fastapi import Depends, Request
@@ -62,13 +63,27 @@ async def get_current_user(
     if cached:
         # Reconstruct minimal User ORM object from cached dict
         # We only cache safe non-sensitive fields; sensitive fields still come from DB on first load
+        created_at_dt = None
+        if cached.get("created_at"):
+            try:
+                created_at_dt = datetime.fromisoformat(cached["created_at"])
+            except Exception:
+                created_at_dt = None
+
         user = User(
             id=UUID(cached["id"]),
             name=cached["name"],
             email=cached["email"],
-            is_active=cached["is_active"],
+            is_active=cached.get("is_active", True),
             is_verified=cached.get("is_verified", True),
             picture=cached.get("picture") or cached.get("avatar_url"),
+            avatar_file_id=UUID(cached["avatar_file_id"]) if cached.get("avatar_file_id") else None,
+            provider=cached.get("provider") or "email",
+            signup_method=cached.get("signup_method") or "email_password",
+            last_login_method=cached.get("last_login_method"),
+            language=cached.get("language") or "en",
+            theme=cached.get("theme") or "light",
+            created_at=created_at_dt or datetime.utcnow(),
         )
         return user
 
@@ -89,6 +104,7 @@ async def get_current_user(
         )
 
     # Populate cache with safe non-sensitive user fields
+    created_at_str = user.created_at.isoformat() if getattr(user, "created_at", None) else None
     await cache_set(redis, cache_key, {
         "id": str(user.id),
         "name": user.name,
@@ -98,6 +114,13 @@ async def get_current_user(
         "is_superuser": getattr(user, "is_superuser", False),
         "picture": getattr(user, "picture", None),
         "avatar_url": getattr(user, "avatar_url", None) or getattr(user, "picture", None),
+        "avatar_file_id": str(user.avatar_file_id) if getattr(user, "avatar_file_id", None) else None,
+        "provider": getattr(user, "provider", "email") or "email",
+        "signup_method": getattr(user, "signup_method", "email_password") or "email_password",
+        "last_login_method": getattr(user, "last_login_method", None),
+        "language": getattr(user, "language", "en") or "en",
+        "theme": getattr(user, "theme", "light") or "light",
+        "created_at": created_at_str,
     }, ttl=settings.CACHE_TTL_USER_PROFILE)
 
     return user
@@ -377,3 +400,8 @@ def get_discussion_service(db: AsyncSession = Depends(get_db)):
 def get_analytics_service(db: AsyncSession = Depends(get_db), redis=Depends(get_redis)):
     from app.services.analytics_service import AnalyticsService
     return AnalyticsService(db, redis=redis)
+
+
+def get_automation_service(db: AsyncSession = Depends(get_db)):
+    from app.services.automation_service import AutomationService
+    return AutomationService(db)

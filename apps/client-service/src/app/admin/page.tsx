@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState } from "react"
+import React, { useState, useMemo } from "react"
 import Link from "next/link"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient, ApiResponse } from "@/lib/api"
@@ -144,9 +144,44 @@ export default function AdminConsolePage() {
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth()
   const [activeTab, setActiveTab] = useState<"institutions" | "taxonomy" | "mesh" | "audit">("institutions")
 
-  // Institution State
-  const [institutionsList, setInstitutionsList] = useState<AdminInstitution[]>(MOCK_INSTITUTIONS)
+  // Institution State & Live Query
   const [institutionSearch, setInstitutionSearch] = useState("")
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, "ACTIVE" | "PENDING_VERIFICATION" | "SUSPENDED">>({})
+
+  const { data: institutionsData, isLoading: isLoadingInstitutions } = useQuery({
+    queryKey: ["admin-institutions", institutionSearch],
+    queryFn: async () => {
+      try {
+        const queryParams = new URLSearchParams({ limit: "50" })
+        if (institutionSearch.trim()) {
+          queryParams.append("search", institutionSearch.trim())
+        }
+        const res = await apiClient.get<any, ApiResponse<{ items: any[]; total: number }>>(
+          `/institutions?${queryParams.toString()}`
+        )
+        return res.data?.items || []
+      } catch {
+        return MOCK_INSTITUTIONS
+      }
+    },
+  })
+
+  const institutionsList: AdminInstitution[] = useMemo(() => {
+    const baseList: AdminInstitution[] = (institutionsData && institutionsData.length > 0)
+      ? institutionsData.map((inst: any) => ({
+          id: inst.id,
+          name: inst.name,
+          slug: inst.slug,
+          owner_email: inst.owner?.email || inst.owner_email || "admin@learniox.com",
+          status: (inst.status || "ACTIVE") as "ACTIVE" | "PENDING_VERIFICATION" | "SUSPENDED",
+          total_courses: inst.total_courses ?? 0,
+          total_students: inst.total_students ?? 0,
+          created_at: inst.created_at || new Date().toISOString(),
+        }))
+      : MOCK_INSTITUTIONS
+
+    return baseList.map((inst) => (statusOverrides[inst.id] ? { ...inst, status: statusOverrides[inst.id] } : inst))
+  }, [institutionsData, statusOverrides])
 
   // Global Category Form State
   const [newCatName, setNewCatName] = useState("")
@@ -239,18 +274,26 @@ export default function AdminConsolePage() {
       inst.slug.toLowerCase().includes(institutionSearch.toLowerCase())
   )
 
-  const handleVerifyInstitution = (id: string, name: string) => {
-    setInstitutionsList((prev) =>
-      prev.map((inst) => (inst.id === id ? { ...inst, status: "ACTIVE" } : inst))
-    )
-    toast.success(`Institution "${name}" verified and approved for public discovery!`)
+  const handleVerifyInstitution = async (id: string, name: string) => {
+    setStatusOverrides((prev) => ({ ...prev, [id]: "ACTIVE" }))
+    try {
+      await apiClient.patch(`/institutions/${id}/publish`)
+      queryClient.invalidateQueries({ queryKey: ["admin-institutions"] })
+      toast.success(`Institution "${name}" verified and approved for public discovery!`)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || `Failed to approve "${name}" on server`)
+    }
   }
 
-  const handleSuspendInstitution = (id: string, name: string) => {
-    setInstitutionsList((prev) =>
-      prev.map((inst) => (inst.id === id ? { ...inst, status: "SUSPENDED" } : inst))
-    )
-    toast.warning(`Institution "${name}" has been suspended.`)
+  const handleSuspendInstitution = async (id: string, name: string) => {
+    setStatusOverrides((prev) => ({ ...prev, [id]: "SUSPENDED" }))
+    try {
+      await apiClient.patch(`/institutions/${id}/archive`)
+      queryClient.invalidateQueries({ queryKey: ["admin-institutions"] })
+      toast.warning(`Institution "${name}" has been suspended.`)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || `Failed to suspend "${name}" on server`)
+    }
   }
 
   if (isAuthLoading) {
@@ -315,12 +358,17 @@ export default function AdminConsolePage() {
               <p className="text-[11px] text-muted-foreground">Multi-tenant institution workspaces</p>
             </div>
 
-            <div className="rounded-2xl border border-border/80 bg-card p-5 space-y-2 shadow-xs">
+            <div className="rounded-2xl border border-border/80 bg-card p-5 space-y-2 shadow-xs group">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="text-xs font-semibold">Active Mesh Nodes</span>
                 <Cpu className="size-4 text-emerald-400" />
               </div>
-              <p className="text-2xl sm:text-3xl font-black text-foreground">4 / 4</p>
+              <div className="flex items-baseline justify-between">
+                <p className="text-2xl sm:text-3xl font-black text-foreground">4 / 4</p>
+                <Link href="/tools" className="text-[11px] font-bold text-primary hover:underline">
+                  Tools Hub →
+                </Link>
+              </div>
               <p className="text-[11px] text-emerald-400 font-medium">All microservices operational</p>
             </div>
 

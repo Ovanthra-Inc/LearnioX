@@ -103,20 +103,22 @@ function SelectGroup({ className, ...props }: React.ComponentProps<"div">) {
 
 function SelectValue({
   placeholder,
+  children,
   className,
 }: {
   placeholder?: string
+  children?: React.ReactNode
   className?: string
 }) {
   const context = React.useContext(SelectContext)
-  const display = context?.selectedLabel || context?.value || placeholder
+  const display = children || context?.selectedLabel || context?.value || placeholder
 
   return (
     <span
       data-slot="select-value"
       className={cn(
         "block truncate text-left",
-        !context?.value && !context?.selectedLabel ? "text-muted-foreground" : "text-foreground",
+        !context?.value && !context?.selectedLabel && !children ? "text-muted-foreground" : "text-foreground",
         className
       )}
     >
@@ -142,7 +144,8 @@ const SelectTrigger = React.forwardRef<
       ref={ref}
       type="button"
       role="combobox"
-      aria-expanded={context?.open}
+      aria-expanded={Boolean(context?.open)}
+      aria-controls={context?.open ? "select-dropdown-content" : undefined}
       data-state={context?.open ? "open" : "closed"}
       onClick={handleClick}
       className={cn(

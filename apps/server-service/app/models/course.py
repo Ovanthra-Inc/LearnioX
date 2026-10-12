@@ -68,8 +68,17 @@ class CourseCategory(Base):
     __tablename__ = "course_categories"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    institution_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("institutions.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
     name = Column(String(150), nullable=False)
-    slug = Column(String(150), unique=True, index=True, nullable=False)
+    slug = Column(String(150), index=True, nullable=False)
+    description = Column(Text, nullable=True)
+    icon_name = Column(String(50), nullable=True, default="Layers")
+    color_token = Column(String(50), nullable=True, default="blue")
     parent_id = Column(
         UUID(as_uuid=True),
         ForeignKey("course_categories.id", ondelete="SET NULL"),
@@ -77,6 +86,7 @@ class CourseCategory(Base):
     )
 
     parent = relationship("CourseCategory", remote_side=[id])
+    institution = relationship("Institution", foreign_keys=[institution_id])
 
 
 class CourseTag(Base):

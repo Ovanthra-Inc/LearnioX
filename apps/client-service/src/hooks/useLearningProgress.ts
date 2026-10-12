@@ -48,36 +48,24 @@ export function useLearningProgress() {
     },
   })
 
-  // Fallback active progress if user has no live data or is getting started
-  const activeCourseProgress: ActiveLearningProgress = continueLearningData?.items?.[0]
+  const liveItem = continueLearningData?.items?.[0]
+  const activeCourseProgress: ActiveLearningProgress | null = liveItem
     ? {
-        course_id: continueLearningData.items[0].course_id,
-        course_title: continueLearningData.items[0].course_title,
-        course_subtitle: "Modern Microservices, FastAPI, Next.js & Distributed Systems",
-        last_lesson_id: continueLearningData.items[0].last_lesson_id,
-        last_lesson_title: continueLearningData.items[0].last_lesson_title || "Architecture & Event Driven Services",
-        last_position: continueLearningData.items[0].last_position || 120,
-        progress_percentage: continueLearningData.items[0].progress_percentage || 65,
-        total_lessons: 24,
-        completed_lessons: 16,
-        streak_days: 5,
-        weekly_hours_spent: 4.8,
-        weekly_hours_target: 6.0,
+        course_id: liveItem.course_id,
+        course_title: liveItem.course_title,
+        course_subtitle: liveItem.course_subtitle || "Enrolled Track",
+        thumbnail_url: liveItem.thumbnail_url,
+        last_lesson_id: liveItem.last_lesson_id,
+        last_lesson_title: liveItem.last_lesson_title || "Next Lesson",
+        last_position: liveItem.last_position || 0,
+        progress_percentage: Math.min(100, Math.max(0, Math.round(liveItem.progress_percentage || 0))),
+        total_lessons: liveItem.total_lessons || 12,
+        completed_lessons: liveItem.completed_lessons || Math.round(((liveItem.progress_percentage || 0) / 100) * 12),
+        streak_days: liveItem.streak_days ?? (liveItem.progress_percentage > 0 ? 1 : 0),
+        weekly_hours_spent: liveItem.weekly_hours_spent || 0,
+        weekly_hours_target: liveItem.weekly_hours_target || 5.0,
       }
-    : {
-        course_id: coursesData?.[0]?.id || "demo-course-1",
-        course_title: coursesData?.[0]?.title || "Full-Stack Enterprise Architecture & Microservices",
-        course_subtitle: "Production Next.js 14, FastAPI async services, and Docker orchestration.",
-        last_lesson_id: "lesson-1",
-        last_lesson_title: "Module 3: Gateway Topology & Asynchronous Pipelines",
-        last_position: 240,
-        progress_percentage: 68,
-        total_lessons: 22,
-        completed_lessons: 15,
-        streak_days: 7,
-        weekly_hours_spent: 5.2,
-        weekly_hours_target: 6.0,
-      }
+    : null
 
   return {
     activeCourse: activeCourseProgress,

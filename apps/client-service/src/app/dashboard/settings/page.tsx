@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import {
   SlidersHorizontal,
   Palette,
@@ -54,6 +54,8 @@ import {
   SidebarProvider,
 } from "@/components/ui/sidebar"
 import { useAuth } from "@/hooks/useAuth"
+import { useTheme } from "@/providers/ThemeProvider"
+import { apiClient } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
@@ -544,9 +546,12 @@ const THEME_OPTIONS = [
   },
 ]
 
-export default function SettingsPage() {
+function SettingsContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const catParam = searchParams.get("cat")
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth()
+  const { setTheme } = useTheme()
 
   React.useEffect(() => {
     if (!isAuthLoading && !isAuthenticated) {
@@ -555,7 +560,14 @@ export default function SettingsPage() {
   }, [isAuthLoading, isAuthenticated, router])
 
   const [activeScope, setActiveScope] = React.useState<"all" | SettingScope>("all")
-  const [activeCategory, setActiveCategory] = React.useState<string>("commonly-used")
+  const [activeCategory, setActiveCategory] = React.useState<string>(catParam || "commonly-used")
+
+  React.useEffect(() => {
+    if (catParam) {
+      setActiveCategory(catParam)
+    }
+  }, [catParam])
+
   const [searchQuery, setSearchQuery] = React.useState<string>("")
   const [modifiedSettings, setModifiedSettings] = React.useState<Set<string>>(new Set())
 
@@ -568,8 +580,38 @@ export default function SettingsPage() {
     return initial
   })
 
-  const handleSettingChange = (id: string, value: any) => {
-    setSettingsState((prev) => ({ ...prev, [id]: value }))
+  // Hydrate settings from localStorage on client mount
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem("learniox_user_settings")
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        setSettingsState((prev) => ({ ...prev, ...parsed }))
+        const mods = new Set<string>()
+        Object.entries(parsed).forEach(([k, v]) => {
+          const setting = ALL_SETTINGS.find((s) => s.id === k)
+          if (setting && setting.defaultValue !== v) {
+            mods.add(k)
+          }
+        })
+        setModifiedSettings(mods)
+      }
+    } catch (e) {
+      console.warn("Failed to parse saved settings:", e)
+    }
+  }, [])
+
+  const handleSettingChange = async (id: string, value: any) => {
+    setSettingsState((prev) => {
+      const next = { ...prev, [id]: value }
+      try {
+        localStorage.setItem("learniox_user_settings", JSON.stringify(next))
+      } catch (e) {
+        console.warn("Failed to persist settings:", e)
+      }
+      return next
+    })
+
     setModifiedSettings((prev) => {
       const next = new Set(prev)
       const setting = ALL_SETTINGS.find((s) => s.id === id)
@@ -580,7 +622,33 @@ export default function SettingsPage() {
       }
       return next
     })
-    toast.success("Setting updated successfully", { duration: 1500 })
+
+    // 1. Live Theme Synchronization
+    if (id === "workbench.colorTheme") {
+      const themeMap: Record<string, "dark" | "light"> = {
+        "dark-modern": "dark",
+        "midnight-navy": "dark",
+        "cyber-emerald": "dark",
+        "light-modern": "light",
+      }
+      const targetTheme = themeMap[value] || "dark"
+      setTheme(targetTheme)
+    }
+
+    // 2. Database Synchronization for Authenticated Users
+    if (isAuthenticated) {
+      try {
+        if (id === "workbench.colorTheme") {
+          await apiClient.patch("/users/preferences", { theme: value })
+        } else if (id === "editor.language") {
+          await apiClient.patch("/users/preferences", { language: value })
+        }
+      } catch (err) {
+        console.warn("Could not sync preference to backend:", err)
+      }
+    }
+
+    toast.success("Setting updated and saved", { duration: 1500 })
   }
 
   const handleResetSetting = (id: string) => {
@@ -598,6 +666,11 @@ export default function SettingsPage() {
       items.forEach((item) => {
         updated[item.id] = item.defaultValue
       })
+      try {
+        localStorage.setItem("learniox_user_settings", JSON.stringify(updated))
+      } catch (e) {
+        console.warn("Failed to persist reset settings:", e)
+      }
       return updated
     })
     setModifiedSettings((prev) => {
@@ -1144,5 +1217,19 @@ export default function SettingsPage() {
 
       </SidebarInset>
     </SidebarProvider>
+  )
+}
+
+export default function SettingsPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="flex min-h-svh items-center justify-center bg-background">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      }
+    >
+      <SettingsContent />
+    </React.Suspense>
   )
 }

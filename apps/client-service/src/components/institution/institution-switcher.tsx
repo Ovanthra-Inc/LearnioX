@@ -129,7 +129,7 @@ export function InstitutionSwitcher({ currentInstitution }: InstitutionSwitcherP
   return (
     <SidebarMenu className="w-full">
       <SidebarMenuItem className="w-full">
-        <DropdownMenu>
+        <DropdownMenu className="w-full">
           <DropdownMenuTrigger asChild className="w-full">
             <SidebarMenuButton
               size="lg"

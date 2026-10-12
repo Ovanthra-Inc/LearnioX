@@ -91,6 +91,7 @@ from app.models.community import (
     DiscordCategory,
     MessageContentType,
 )
+from app.models.automation import InstitutionAutomation, AutomationExecutionLog
 
 __all__ = [
     "User",
@@ -170,4 +171,6 @@ __all__ = [
     "AccessLevel",
     "DiscordCategory",
     "MessageContentType",
+    "InstitutionAutomation",
+    "AutomationExecutionLog",
 ]

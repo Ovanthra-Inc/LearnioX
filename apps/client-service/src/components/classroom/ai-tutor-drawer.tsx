@@ -39,6 +39,14 @@ interface AITutorDrawerProps {
   onSeekVideo?: (seconds: number) => void
 }
 
+type ExplanationTone = "socratic" | "concise" | "detailed"
+
+const TONE_LABELS: Record<ExplanationTone, { label: string; icon: string; desc: string }> = {
+  socratic: { label: "Socratic", icon: "🧠", desc: "Guides with hints & questions" },
+  concise: { label: "Concise", icon: "⚡", desc: "Direct, code-focused answers" },
+  detailed: { label: "Detailed", icon: "📚", desc: "Comprehensive in-depth theory" },
+}
+
 function parseTimestampToSeconds(str: string): number | null {
   const clean = str.replace(/[\[\]]/g, "").trim()
   const parts = clean.split(":").map(Number)
@@ -84,6 +92,35 @@ export function AITutorDrawer({
   lessonContext,
   onSeekVideo,
 }: AITutorDrawerProps) {
+  // Personalized explanation tone preference
+  const [tone, setTone] = useState<ExplanationTone>("socratic")
+  const [showToneMenu, setShowToneMenu] = useState(false)
+
+  // Load saved tone preference from user settings
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("learniox_user_settings")
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (parsed["ai.explanationTone"] && ["socratic", "concise", "detailed"].includes(parsed["ai.explanationTone"])) {
+          setTone(parsed["ai.explanationTone"] as ExplanationTone)
+        }
+      }
+    } catch {}
+  }, [])
+
+  const handleToneChange = (newTone: ExplanationTone) => {
+    setTone(newTone)
+    setShowToneMenu(false)
+    try {
+      const saved = localStorage.getItem("learniox_user_settings")
+      const parsed = saved ? JSON.parse(saved) : {}
+      parsed["ai.explanationTone"] = newTone
+      localStorage.setItem("learniox_user_settings", JSON.stringify(parsed))
+      toast.success(`Tutor tone updated to ${TONE_LABELS[newTone].label}`)
+    } catch {}
+  }
+
   const [messages, setMessages] = useState<TutorMessage[]>([
     {
       id: "welcome-1",
@@ -131,6 +168,14 @@ export function AITutorDrawer({
     const tutorMsgId = `tutor-${Date.now()}`
     let streamedText = ""
 
+    // Contextual instruction based on selected tone
+    const toneInstructions: Record<ExplanationTone, string> = {
+      socratic: "[Tone instruction: Socratic mode. Guide the student with leading questions and hints before giving complete answers.]",
+      concise: "[Tone instruction: Concise mode. Be direct, code-centric, and minimize preamble.]",
+      detailed: "[Tone instruction: Detailed mode. Provide comprehensive architectural depth, edge cases, and best practices.]",
+    }
+    const augmentedContext = `${lessonContext || `Lesson: ${lessonTitle} in course ${courseTitle}`}\n${toneInstructions[tone]}`
+
     // Attempt real-time SSE streaming from /api/v1/ai/tutor/ask/stream
     try {
       const response = await fetch("/api/v1/ai/tutor/ask/stream", {
@@ -143,7 +188,8 @@ export function AITutorDrawer({
           student_question: textToSend,
           course_id: courseId,
           lesson_id: lessonId,
-          context_snippet: lessonContext || `Lesson: ${lessonTitle} in course ${courseTitle}`,
+          explanation_tone: tone,
+          context_snippet: augmentedContext,
         }),
       })
 
@@ -219,7 +265,8 @@ export function AITutorDrawer({
         student_question: textToSend,
         course_id: courseId,
         lesson_id: lessonId,
-        context_snippet: lessonContext || `Lesson: ${lessonTitle} in course ${courseTitle}`,
+        explanation_tone: tone,
+        context_snippet: augmentedContext,
       })
 
       const tutorData = res.data
@@ -235,11 +282,18 @@ export function AITutorDrawer({
 
       setMessages((prev) => [...prev, tutorMessage])
     } catch {
-      // Deterministic fallback explanation if offline
+      // Deterministic fallback explanation if offline with tone styling
+      let fallbackText = `Regarding **"${textToSend}"**: In this lecture on **${lessonTitle}**, focus on how state transitions and boundaries are structured [04:15]. Breaking the problem down step-by-step ensures resilience across asynchronous lifecycles [08:30].`
+      if (tone === "socratic") {
+        fallbackText = `Regarding **"${textToSend}"**: In this lesson on **${lessonTitle}**, consider: what condition triggers the state transition at [04:15]? Before writing remediation code, how would you test whether that boundary holds under load [08:30]?`
+      } else if (tone === "concise") {
+        fallbackText = `**Key Takeaway for "${textToSend}"**:\n• Enforce state transition checks at [04:15].\n• Wrap async lifecycle watchers with circuit breaker boundaries [08:30].`
+      }
+
       const fallbackMessage: TutorMessage = {
         id: `tutor-fb-${Date.now()}`,
         sender: "tutor",
-        text: `Regarding **"${textToSend}"**: In this lecture on **${lessonTitle}**, focus on how state transitions and boundaries are structured [04:15]. Breaking the problem down step-by-step ensures resilience across asynchronous lifecycles [08:30].`,
+        text: fallbackText,
         confidence: 0.9,
         suggested_followups: [
           "How can I test this behavior with unit tests?",
@@ -291,13 +345,55 @@ export function AITutorDrawer({
                 24/7 TUTOR
               </span>
             </div>
-            <p className="text-[11px] text-muted-foreground truncate max-w-[220px] sm:max-w-[280px]">
+            <p className="text-[11px] text-muted-foreground truncate max-w-[170px] sm:max-w-[220px]">
               Context: {lessonTitle}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
+          {/* Tone Selector Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowToneMenu((v) => !v)}
+              className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border/80 bg-secondary/60 hover:bg-secondary text-[11px] font-medium text-foreground transition-colors cursor-pointer"
+              title="Change AI Tutor explanation tone"
+            >
+              <span>{TONE_LABELS[tone].icon}</span>
+              <span className="hidden sm:inline">{TONE_LABELS[tone].label}</span>
+              <span className="text-[9px] text-muted-foreground">▾</span>
+            </button>
+            {showToneMenu && (
+              <div className="absolute right-0 top-full mt-1.5 w-52 rounded-xl border border-border bg-card p-1 shadow-2xl z-50 animate-in fade-in-0 duration-150">
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground border-b border-border/50 mb-1">
+                  Explanation Tone
+                </div>
+                {(["socratic", "concise", "detailed"] as ExplanationTone[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => handleToneChange(t)}
+                    className={cn(
+                      "w-full flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer",
+                      tone === t
+                        ? "bg-primary/15 text-primary font-bold"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    )}
+                  >
+                    <span className="text-sm mt-0.5">{TONE_LABELS[t].icon}</span>
+                    <div className="flex flex-col">
+                      <span>{TONE_LABELS[t].label}</span>
+                      <span className="text-[10px] text-muted-foreground font-normal leading-tight">
+                        {TONE_LABELS[t].desc}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={handleClearHistory}

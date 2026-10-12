@@ -6,6 +6,8 @@ import { useParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, ApiResponse } from '@/lib/api';
 import { useCourseDetail, useCourseStructure, useCurriculumMutations, StructureLesson } from '@/hooks/useCourses';
+import { useLessonBookmarks } from '@/hooks/useBookmarks';
+import { useLessonDiscussions } from '@/hooks/useDiscussions';
 import {
   Building2,
   ArrowLeft,
@@ -157,7 +159,7 @@ export default function InstitutionCoursePlayPage() {
   const router = useRouter();
   const slug = params.slug as string;
   const courseId = (params?.courseId as string) || 'default';
-  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
   // Ref to the native <video> element for direct DOM control
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -238,7 +240,12 @@ print("Measurement Counts:", counts)`);
   const [sandboxOutput, setSandboxOutput] = useState<string | null>(null);
   const [isRunningCode, setIsRunningCode] = useState(false);
 
-  // Notes state
+  // Real discussions and bookmarks integration
+  const isRealLesson = Boolean(activeLessonId && !activeLessonId.startsWith('l-') && !activeLessonId.startsWith('les-'));
+  const { bookmarks: apiBookmarks, createBookmark, isLoading: isBookmarksLoading } = useLessonBookmarks(isRealLesson ? activeLessonId : '');
+  const { discussions: apiDiscussions, postDiscussion, isPending: isPostingDiscussion } = useLessonDiscussions(isRealLesson ? activeLessonId : '', courseId);
+
+  // Notes state fallback
   const [notesList, setNotesList] = useState<{ id: string; time: string; text: string }[]>([
     {
       id: 'n-1',
@@ -253,7 +260,7 @@ print("Measurement Counts:", counts)`);
   ]);
   const [newNote, setNewNote] = useState('');
 
-  // Q&A state
+  // Q&A state fallback
   const [questionsList, setQuestionsList] = useState<
     { id: string; author: string; question: string; votes: number; answers: number; time: string }[]
   >([
@@ -423,29 +430,59 @@ print("Measurement Counts:", counts)`);
     }
   };
 
-  const handleAddNote = (e: React.FormEvent) => {
+  const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newNote.trim()) return;
+    const text = newNote.trim();
+    const currentSecs = Math.floor(currentTime);
+    const timeFormatted = formatTime(currentSecs);
+
+    if (isRealLesson && isAuthenticated) {
+      try {
+        await createBookmark({ timestamp_seconds: currentSecs, note: text });
+        setNewNote('');
+        toast.success(`Timestamped note saved at ${timeFormatted}!`);
+        return;
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to save note to server');
+        return;
+      }
+    }
+
     setNotesList((prev) => [
       ...prev,
       {
         id: `n-${Date.now()}`,
-        time: '08:30',
-        text: newNote.trim(),
+        time: timeFormatted,
+        text,
       },
     ]);
     setNewNote('');
-    toast.success('Timestamped note saved!');
+    toast.success(`Timestamped note saved at ${timeFormatted}!`);
   };
 
-  const handleAddQuestion = (e: React.FormEvent) => {
+  const handleAddQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newQuestion.trim()) return;
+    const content = newQuestion.trim();
+
+    if (isRealLesson && isAuthenticated) {
+      try {
+        await postDiscussion({ content });
+        setNewQuestion('');
+        toast.success('Question submitted to faculty instructors!');
+        return;
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to post question to server');
+        return;
+      }
+    }
+
     setQuestionsList((prev) => [
       {
         id: `q-${Date.now()}`,
-        author: 'You',
-        question: newQuestion.trim(),
+        author: user?.name || 'You',
+        question: content,
         votes: 1,
         answers: 0,
         time: 'Just now',
@@ -455,6 +492,31 @@ print("Measurement Counts:", counts)`);
     setNewQuestion('');
     toast.success('Question submitted to faculty instructors!');
   };
+
+  const displayedQuestions = useMemo(() => {
+    if (isRealLesson && apiDiscussions && apiDiscussions.length > 0) {
+      return apiDiscussions.map((q) => ({
+        id: q.id,
+        author: q.user_name || 'Student',
+        question: q.content,
+        votes: q.upvotes || 0,
+        answers: q.replies?.length || 0,
+        time: new Date(q.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }));
+    }
+    return questionsList;
+  }, [isRealLesson, apiDiscussions, questionsList]);
+
+  const displayedNotes = useMemo(() => {
+    if (isRealLesson && apiBookmarks && apiBookmarks.length > 0) {
+      return apiBookmarks.map((b) => ({
+        id: b.id,
+        time: formatTime(b.timestamp_seconds),
+        text: b.note || 'Study note',
+      }));
+    }
+    return notesList;
+  }, [isRealLesson, apiBookmarks, notesList]);
 
   const handleRunSandbox = () => {
     setIsRunningCode(true);
@@ -843,29 +905,35 @@ Execution time: 42ms`);
                 </form>
 
                 <div className="space-y-3">
-                  {questionsList.map((q) => (
-                    <div key={q.id} className="p-4 rounded-xl border border-border/70 bg-card/80 space-y-2">
-                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                        <span className="font-bold text-foreground">{q.author}</span>
-                        <span>{q.time}</span>
-                      </div>
-                      <p className="text-xs text-foreground font-medium">{q.question}</p>
-                      <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
-                        <button
-                          type="button"
-                          onClick={() => toast.success('Upvoted question')}
-                          className="flex items-center gap-1 hover:text-primary transition-colors cursor-pointer"
-                        >
-                          <ThumbsUp className="size-3.5" />
-                          <span>{q.votes}</span>
-                        </button>
-                        <span className="flex items-center gap-1">
-                          <MessageSquare className="size-3.5" />
-                          <span>{q.answers} Answers</span>
-                        </span>
-                      </div>
+                  {displayedQuestions.length === 0 ? (
+                    <div className="p-8 text-center rounded-xl border border-dashed border-border/80 text-muted-foreground text-xs">
+                      No discussions for this lecture yet. Be the first to ask a question above!
                     </div>
-                  ))}
+                  ) : (
+                    displayedQuestions.map((q) => (
+                      <div key={q.id} className="p-4 rounded-xl border border-border/70 bg-card/80 space-y-2">
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                          <span className="font-bold text-foreground">{q.author}</span>
+                          <span>{q.time}</span>
+                        </div>
+                        <p className="text-xs text-foreground font-medium">{q.question}</p>
+                        <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
+                          <button
+                            type="button"
+                            onClick={() => toast.success('Upvoted question')}
+                            className="flex items-center gap-1 hover:text-primary transition-colors cursor-pointer"
+                          >
+                            <ThumbsUp className="size-3.5" />
+                            <span>{q.votes}</span>
+                          </button>
+                          <span className="flex items-center gap-1">
+                            <MessageSquare className="size-3.5" />
+                            <span>{q.answers} Answers</span>
+                          </span>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}
@@ -890,14 +958,20 @@ Execution time: 42ms`);
                 </form>
 
                 <div className="space-y-2.5">
-                  {notesList.map((note) => (
-                    <div key={note.id} className="p-3.5 rounded-xl border border-border/70 bg-card/80 flex items-start gap-3">
-                      <span className="px-2 py-0.5 rounded bg-primary/15 text-primary font-mono text-[10px] font-bold">
-                        {note.time}
-                      </span>
-                      <p className="text-xs text-foreground leading-relaxed flex-grow">{note.text}</p>
+                  {displayedNotes.length === 0 ? (
+                    <div className="p-8 text-center rounded-xl border border-dashed border-border/80 text-muted-foreground text-xs">
+                      No timestamped notes saved yet. Add a key takeaway above while watching!
                     </div>
-                  ))}
+                  ) : (
+                    displayedNotes.map((note) => (
+                      <div key={note.id} className="p-3.5 rounded-xl border border-border/70 bg-card/80 flex items-start gap-3">
+                        <span className="px-2 py-0.5 rounded bg-primary/15 text-primary font-mono text-[10px] font-bold">
+                          {note.time}
+                        </span>
+                        <p className="text-xs text-foreground leading-relaxed flex-grow">{note.text}</p>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}

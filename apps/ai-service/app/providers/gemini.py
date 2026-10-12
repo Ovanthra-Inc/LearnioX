@@ -2,11 +2,14 @@ import asyncio
 import json
 import logging
 from typing import Any, Dict, Optional
+
 try:
-    import google.generativeai as genai
+    from google import genai
+    from google.genai import types
     _GENAI_AVAILABLE = True
 except ImportError:
     genai = None
+    types = None
     _GENAI_AVAILABLE = False
 
 from app.core.config import settings
@@ -18,8 +21,8 @@ logger = logging.getLogger("learniox.ai.providers.gemini")
 
 class GeminiLLMProvider(BaseLLMProvider):
     """
-    Google Gemini Foundation Model Provider.
-    Implements structured JSON generation and prompt execution using Gemini 1.5 Flash/Pro.
+    Google Gemini Foundation Model Provider using the modern unified google-genai SDK.
+    Supports asynchronous text and structured JSON generation across Gemini models.
     """
 
     def __init__(
@@ -32,25 +35,9 @@ class GeminiLLMProvider(BaseLLMProvider):
         self._configured = bool(self._api_key) and _GENAI_AVAILABLE
 
         if self._configured and genai:
-            genai.configure(api_key=self._api_key)
-            self._json_model = genai.GenerativeModel(
-                model_name=self._model_name,
-                generation_config={
-                    "response_mime_type": "application/json",
-                    "temperature": settings.AI_TEMPERATURE,
-                    "max_output_tokens": settings.AI_MAX_OUTPUT_TOKENS,
-                },
-            )
-            self._text_model = genai.GenerativeModel(
-                model_name=self._model_name,
-                generation_config={
-                    "temperature": settings.AI_TEMPERATURE,
-                    "max_output_tokens": settings.AI_MAX_OUTPUT_TOKENS,
-                },
-            )
+            self._client = genai.Client(api_key=self._api_key)
         else:
-            self._json_model = None
-            self._text_model = None
+            self._client = None
 
     @property
     def provider_name(self) -> str:
@@ -67,36 +54,45 @@ class GeminiLLMProvider(BaseLLMProvider):
         max_tokens: Optional[int] = None,
         timeout_seconds: float = 30.0,
     ) -> str:
-        if not self.is_configured or not self._text_model:
+        if not self.is_configured or not self._client:
             raise AIProviderException(
                 message="Gemini API Key is not configured",
                 provider=self.provider_name,
             )
 
-        call_config = {}
-        if temperature is not None:
-            call_config["temperature"] = temperature
-        if max_tokens is not None:
-            call_config["max_output_tokens"] = max_tokens
+        effective_temp = temperature if temperature is not None else settings.AI_TEMPERATURE
+        effective_tokens = max_tokens if max_tokens is not None else settings.AI_MAX_OUTPUT_TOKENS
+
+        content_config = (
+            types.GenerateContentConfig(
+                temperature=effective_temp,
+                max_output_tokens=effective_tokens,
+            )
+            if types
+            else None
+        )
 
         last_error = None
         for attempt in range(1, 4):
             try:
                 response = await asyncio.wait_for(
-                    self._text_model.generate_content_async(
-                        prompt,
-                        generation_config=call_config if call_config else None,
+                    self._client.aio.models.generate_content(
+                        model=self._model_name,
+                        contents=prompt,
+                        config=content_config,
                     ),
                     timeout=timeout_seconds,
                 )
-                return response.text.strip()
+                if response and response.text:
+                    return response.text.strip()
+                return ""
             except asyncio.TimeoutError:
                 last_error = f"Gemini request timed out after {timeout_seconds}s (attempt {attempt}/3)"
                 logger.warning(last_error)
             except Exception as exc:
                 last_error = str(exc)
                 logger.warning(f"Gemini text attempt {attempt}/3 failed: {exc}")
-            
+
             if attempt < 3:
                 await asyncio.sleep(0.5 * (2 ** (attempt - 1)))
 
@@ -113,29 +109,37 @@ class GeminiLLMProvider(BaseLLMProvider):
         max_tokens: Optional[int] = None,
         timeout_seconds: float = 30.0,
     ) -> Dict[str, Any]:
-        if not self.is_configured or not self._json_model:
+        if not self.is_configured or not self._client:
             raise AIProviderException(
                 message="Gemini API Key is not configured",
                 provider=self.provider_name,
             )
 
-        call_config = {"response_mime_type": "application/json"}
-        if temperature is not None:
-            call_config["temperature"] = temperature
-        if max_tokens is not None:
-            call_config["max_output_tokens"] = max_tokens
+        effective_temp = temperature if temperature is not None else settings.AI_TEMPERATURE
+        effective_tokens = max_tokens if max_tokens is not None else settings.AI_MAX_OUTPUT_TOKENS
+
+        content_config = (
+            types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=effective_temp,
+                max_output_tokens=effective_tokens,
+            )
+            if types
+            else None
+        )
 
         last_error = None
         for attempt in range(1, 4):
             try:
                 response = await asyncio.wait_for(
-                    self._json_model.generate_content_async(
-                        prompt,
-                        generation_config=call_config,
+                    self._client.aio.models.generate_content(
+                        model=self._model_name,
+                        contents=prompt,
+                        config=content_config,
                     ),
                     timeout=timeout_seconds,
                 )
-                raw_text = response.text.strip()
+                raw_text = response.text.strip() if (response and response.text) else "{}"
                 if raw_text.startswith("```json"):
                     raw_text = raw_text[7:]
                 if raw_text.startswith("```"):

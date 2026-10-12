@@ -505,7 +505,7 @@ const SidebarMenuButton = React.forwardRef<
       </button>
     )
 
-    if (!tooltip) {
+    if (!tooltip || state !== "collapsed") {
       return buttonElement
     }
 
@@ -516,12 +516,12 @@ const SidebarMenuButton = React.forwardRef<
     }
 
     return (
-      <Tooltip>
+      <Tooltip className="w-full flex justify-center">
         <TooltipTrigger asChild>{buttonElement}</TooltipTrigger>
         <TooltipContent
           side="right"
           align="center"
-          hidden={state !== "collapsed" || isMobile}
+          hidden={isMobile}
           {...tooltip}
         />
       </Tooltip>

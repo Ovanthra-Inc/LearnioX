@@ -22,7 +22,7 @@ export function useAuth() {
   const { user, isAuthenticated, loading } = useAppSelector((state) => state.auth);
 
   // Fetch authenticated user profile using HttpOnly cookie or Bearer token
-  const { data: profileData, isLoading: isProfileLoading, isError } = useQuery({
+  const { data: profileData, isLoading: isProfileLoading, isError, error } = useQuery({
     queryKey: ['auth', 'me'],
     queryFn: async () => {
       const res = await apiClient.get<any, ApiResponse<UserProfile>>(API_ENDPOINTS.AUTH.ME);
@@ -36,9 +36,13 @@ export function useAuth() {
     if (profileData && profileData.id) {
       dispatch(setUser({ user: profileData }));
     } else if (isError) {
-      dispatch(logoutAction());
+      const status = (error as any)?.response?.status || (error as any)?.status;
+      const hasToken = typeof window !== 'undefined' && Boolean(localStorage.getItem('access_token'));
+      if (status === 401 || !hasToken) {
+        dispatch(logoutAction());
+      }
     }
-  }, [profileData, isError, dispatch]);
+  }, [profileData, isError, error, dispatch]);
 
   // Google OAuth URL fetcher
   const fetchGoogleAuthUrl = async () => {

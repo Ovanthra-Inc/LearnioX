@@ -12,14 +12,14 @@ class UserResponse(BaseModel):
     name: str
     picture: Optional[str] = None
     avatar_file_id: Optional[UUID] = None
-    provider: str = "email"
-    signup_method: str = "email_password"
+    provider: Optional[str] = "email"
+    signup_method: Optional[str] = "email_password"
     last_login_method: Optional[str] = None
     is_active: bool = True
     is_verified: bool = False
-    language: str = "en"
-    theme: str = "light"
-    created_at: datetime
+    language: Optional[str] = "en"
+    theme: Optional[str] = "light"
+    created_at: Optional[datetime] = None
 
 
 class UserUpdate(BaseModel):

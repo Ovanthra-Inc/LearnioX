@@ -18,6 +18,7 @@ import {
   Settings,
   Sparkles,
   Shield,
+  Boxes,
 } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
 
@@ -68,6 +69,11 @@ const sidebarData = {
       title: "Institutions",
       url: "/institution",
       icon: Building2,
+    },
+    {
+      title: "Tools Hub",
+      url: "/tools",
+      icon: Boxes,
     },
     {
       title: "Admin",

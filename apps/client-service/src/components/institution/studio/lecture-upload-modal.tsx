@@ -48,9 +48,9 @@ export function LectureUploadModal({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
-  const [fileSelected, setFileSelected] = useState<boolean>(true)
-  const [fileName, setFileName] = useState<string>("FastAPI_Async_Architecture_Lesson.mp4")
-  const [fileSize, setFileSize] = useState<string>("248.5 MB")
+  const [fileSelected, setFileSelected] = useState<boolean>(false)
+  const [fileName, setFileName] = useState<string>("")
+  const [fileSize, setFileSize] = useState<string>("")
 
   // Form Fields
   const [title, setTitle] = useState("")
@@ -213,26 +213,38 @@ export function LectureUploadModal({
                   className="hidden"
                   onChange={onFileChange}
                 />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="hover:underline hover:text-foreground font-semibold cursor-pointer"
-                >
-                  {fileName}
-                </button>
-                <span>•</span>
-                <span>{fileSize}</span>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-primary hover:underline text-[11px] font-semibold cursor-pointer"
-                >
-                  (Browse File)
-                </button>
-                <span className="inline-flex items-center gap-1 text-emerald-500 font-semibold text-[11px]">
-                  <CheckCircle2 className="size-3" />
-                  <span>{selectedFile ? "Ready to upload" : "Selected"}</span>
-                </span>
+                {selectedFile ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="hover:underline hover:text-foreground font-semibold cursor-pointer max-w-[200px] truncate"
+                    >
+                      {fileName}
+                    </button>
+                    <span>•</span>
+                    <span>{fileSize}</span>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="text-primary hover:underline text-[11px] font-semibold cursor-pointer"
+                    >
+                      (Change)
+                    </button>
+                    <span className="inline-flex items-center gap-1 text-emerald-500 font-semibold text-[11px]">
+                      <CheckCircle2 className="size-3" />
+                      <span>Ready to upload</span>
+                    </span>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="text-primary hover:underline text-xs font-semibold cursor-pointer flex items-center gap-1"
+                  >
+                    <span>Browse & select video file (MP4, WebM)</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -210,6 +210,10 @@ export default function HomePage() {
               <Link href="/institution" className="hover:text-foreground transition-colors">
                 Institutions
               </Link>
+              <Link href="/tools" className="hover:text-foreground transition-colors flex items-center gap-1.5 font-bold text-foreground">
+                <span className="inline-block size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Tools Hub</span>
+              </Link>
               {isAuthenticated && (
                 <>
                   <Link href="/registered" className="hover:text-foreground transition-colors">

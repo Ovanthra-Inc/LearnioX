@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import {
   ArrowLeft,
   Check,
@@ -27,6 +27,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { useQuery } from "@tanstack/react-query"
 import { useCurriculumMutations } from "@/hooks/useCourses"
 import { apiClient } from "@/lib/api"
 
@@ -64,11 +65,27 @@ export function CourseCreateStepper({
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
   const [isPublishing, setIsPublishing] = useState(false)
 
+  // Dynamic categories & tracks for this institution
+  const { data: availableTracks } = useQuery<any[]>({
+    queryKey: ['institution-available-tracks', institutionId],
+    queryFn: async () => {
+      try {
+        const res = await apiClient.get<any, any>('/categories', {
+          params: { institution_id: institutionId, include_global: true },
+        })
+        return Array.isArray(res.data) ? res.data : (res.data?.items || [])
+      } catch {
+        return []
+      }
+    },
+    enabled: Boolean(institutionId),
+  })
+
   // Step 1: Basic Details
   const [title, setTitle] = useState("")
   const [tagline, setTagline] = useState("")
   const [description, setDescription] = useState("")
-  const [category, setCategory] = useState("Full-Stack & Cloud")
+  const [category, setCategory] = useState("Full-Stack Web Development")
   const [level, setLevel] = useState("Intermediate")
   const [thumbnailUrl, setThumbnailUrl] = useState(
     "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&auto=format&fit=crop&q=80"
@@ -101,6 +118,53 @@ export function CourseCreateStepper({
 
   // Step 4: Visibility
   const [visibility, setVisibility] = useState<"PUBLIC" | "ENROLLED_ONLY" | "SCHEDULED" | "PRIVATE">("PUBLIC")
+
+  // Draft Auto-Save & Recovery State
+  const DRAFT_KEY = `learniox_course_draft_${institutionId}`
+  const [hasPendingDraft, setHasPendingDraft] = useState(false)
+  const [pendingDraftData, setPendingDraftData] = useState<any>(null)
+
+  // Check for unsaved drafts on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(DRAFT_KEY)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (parsed && (parsed.title || parsed.modules?.length > 1)) {
+          setPendingDraftData(parsed)
+          setHasPendingDraft(true)
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to read course draft:", e)
+    }
+  }, [DRAFT_KEY])
+
+  // Periodic Auto-Save
+  useEffect(() => {
+    if (!title.trim() && modules.length <= 1) return
+    const draft = {
+      title,
+      tagline,
+      description,
+      category,
+      level,
+      thumbnailUrl,
+      enableCommunitySync,
+      modules,
+      isFree,
+      price,
+      enableCertificate,
+      objectives,
+      visibility,
+      savedAt: new Date().toISOString(),
+    }
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+    } catch (e) {
+      console.warn("Failed to auto-save draft:", e)
+    }
+  }, [title, tagline, description, category, level, thumbnailUrl, enableCommunitySync, modules, isFree, price, enableCertificate, objectives, visibility, DRAFT_KEY])
 
   // AI Quiz Generation & Thumbnail Upload States
   const [generatingQuizLessonId, setGeneratingQuizLessonId] = useState<string | null>(null)
@@ -283,6 +347,7 @@ export function CourseCreateStepper({
 
     setIsPublishing(true)
     try {
+      const matchedCat = availableTracks?.find((c: any) => c.name === category)
       const course = await createCourse({
         institution_id: institutionId,
         title: title.trim(),
@@ -292,6 +357,7 @@ export function CourseCreateStepper({
         access_type: isFree ? "FREE" : "PAID",
         price: isFree ? 0 : parseFloat(price) || 0,
         currency: "USD",
+        category_id: matchedCat?.id,
       })
 
       if (course?.id) {
@@ -321,6 +387,12 @@ export function CourseCreateStepper({
           ? `Course "${title}" published! #${title.toLowerCase().replace(/[^a-z0-9]/g, "-")} community channel initialized.`
           : `Course "${title}" published successfully!`
       )
+      // Clean up draft after successful publishing
+      try {
+        localStorage.removeItem(DRAFT_KEY)
+      } catch (e) {
+        console.warn("Failed to clear draft:", e)
+      }
       if (onComplete) onComplete()
       else onCancel()
     } catch (err: any) {
@@ -368,7 +440,30 @@ export function CourseCreateStepper({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => toast.info("Draft auto-saved.")}
+            onClick={() => {
+              const draft = {
+                title,
+                tagline,
+                description,
+                category,
+                level,
+                thumbnailUrl,
+                enableCommunitySync,
+                modules,
+                isFree,
+                price,
+                enableCertificate,
+                objectives,
+                visibility,
+                savedAt: new Date().toISOString(),
+              }
+              try {
+                localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+                toast.success("Draft saved successfully!")
+              } catch {
+                toast.error("Failed to save draft.")
+              }
+            }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 px-3.5 py-1.5 text-xs font-semibold text-foreground transition-colors cursor-pointer"
           >
             <Save className="size-3.5" />
@@ -412,6 +507,58 @@ export function CourseCreateStepper({
           )}
         </div>
       </div>
+
+      {/* ========================================================================= */}
+      {/* RESTORE DRAFT BANNER                                                      */}
+      {/* ========================================================================= */}
+      {hasPendingDraft && (
+        <div className="mx-5 my-3 p-3 rounded-xl bg-primary/10 border border-primary/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <Sparkles className="size-4 text-primary shrink-0" />
+            <span>
+              An unsaved course draft (<strong>"{pendingDraftData?.title || "Untitled Course"}"</strong>) was found from{" "}
+              {new Date(pendingDraftData?.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingDraftData) {
+                  if (pendingDraftData.title) setTitle(pendingDraftData.title)
+                  if (pendingDraftData.tagline) setTagline(pendingDraftData.tagline)
+                  if (pendingDraftData.description) setDescription(pendingDraftData.description)
+                  if (pendingDraftData.category) setCategory(pendingDraftData.category)
+                  if (pendingDraftData.level) setLevel(pendingDraftData.level)
+                  if (pendingDraftData.thumbnailUrl) setThumbnailUrl(pendingDraftData.thumbnailUrl)
+                  if (pendingDraftData.modules) setModules(pendingDraftData.modules)
+                  if (typeof pendingDraftData.isFree === "boolean") setIsFree(pendingDraftData.isFree)
+                  if (pendingDraftData.price) setPrice(pendingDraftData.price)
+                  if (pendingDraftData.objectives) setObjectives(pendingDraftData.objectives)
+                  if (pendingDraftData.visibility) setVisibility(pendingDraftData.visibility)
+                  toast.success("Course draft restored successfully!")
+                }
+                setHasPendingDraft(false)
+              }}
+              className="px-2.5 py-1 rounded-lg bg-primary text-primary-foreground font-bold hover:bg-primary/90 cursor-pointer"
+            >
+              Restore Draft
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                localStorage.removeItem(DRAFT_KEY)
+                setHasPendingDraft(false)
+                setPendingDraftData(null)
+                toast.info("Draft discarded.")
+              }}
+              className="px-2.5 py-1 rounded-lg bg-secondary text-muted-foreground hover:text-foreground font-semibold cursor-pointer"
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* 4-STEP PROGRESS INDICATOR                                                 */}
@@ -529,10 +676,15 @@ export function CourseCreateStepper({
                       onChange={(e) => setCategory(e.target.value)}
                       className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary cursor-pointer font-sans"
                     >
-                      <option value="Full-Stack & Cloud">Full-Stack & Cloud</option>
-                      <option value="AI & Machine Learning">AI & Machine Learning</option>
-                      <option value="DevOps & Kubernetes">DevOps & Kubernetes</option>
-                      <option value="Cybersecurity">Cybersecurity</option>
+                      {availableTracks && availableTracks.length > 0 ? (
+                        availableTracks.map((cat: any) => (
+                          <option key={cat.id} value={cat.name}>
+                            {cat.name} {cat.institution_id ? "★ (Academy Custom)" : ""}
+                          </option>
+                        ))
+                      ) : (
+                        <option value="General Curriculum">General Curriculum</option>
+                      )}
                     </select>
                   </div>
 

@@ -1,7 +1,10 @@
 "use client"
 
-import React, { useState, useMemo } from "react"
+import React, { useState, useMemo, useEffect, Suspense } from "react"
 import Link from "next/link"
+import { useSearchParams, useRouter } from "next/navigation"
+import { useQuery } from "@tanstack/react-query"
+import { apiClient, ApiResponse } from "@/lib/api"
 import { useCourses, Course } from "@/hooks/useCourses"
 import { AppSidebar } from "@/components/app-sidebar"
 import { NavUser } from "@/components/nav-user"
@@ -24,6 +27,13 @@ import {
   GraduationCap,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 // Comprehensive course catalog data for exploration
 const CATALOG_COURSES: Course[] = [
@@ -149,25 +159,44 @@ const CATALOG_COURSES: Course[] = [
   },
 ]
 
-const CATEGORIES = [
-  { id: "all", label: "All Categories", count: 8 },
-  { id: "ai", label: "Artificial Intelligence & ML", count: 2 },
-  { id: "web", label: "Full-Stack Development", count: 2 },
-  { id: "cloud", label: "Cloud & DevOps", count: 2 },
-  { id: "db", label: "Database Systems", count: 1 },
-  { id: "security", label: "Security & Authorization", count: 1 },
-]
-
 const LEVELS = ["ALL", "BEGINNER", "INTERMEDIATE", "ADVANCED"]
 
 const ITEMS_PER_PAGE = 4
 
-export default function CoursesPage() {
-  const [searchQuery, setSearchQuery] = useState("")
-  const [selectedCategory, setSelectedCategory] = useState("all")
-  const [selectedLevel, setSelectedLevel] = useState("ALL")
-  const [selectedPrice, setSelectedPrice] = useState<"ALL" | "FREE" | "UNDER_50" | "50_TO_100" | "OVER_100">("ALL")
-  const [selectedSort, setSelectedSort] = useState<"POPULAR" | "NEWEST" | "PRICE_ASC" | "PRICE_DESC">("POPULAR")
+const TRACK_MAP: Record<string, { category: string; title: string }> = {
+  "full-stack": { category: "full-stack", title: "Full-Stack Web Development" },
+  "ai-ml": { category: "ai-ml", title: "Artificial Intelligence & ML" },
+  "cloud-devops": { category: "cloud-devops", title: "Cloud & DevOps Engineering" },
+  "cybersecurity": { category: "cybersecurity", title: "Cybersecurity & Authorization" },
+  "quantum-computing": { category: "quantum-computing", title: "Quantum Computing & Hardware" },
+  "databases": { category: "databases", title: "Database Systems & Internals" },
+  "dsa": { category: "dsa", title: "Data Structures & Algorithms" },
+  // Aliases for backward compatibility
+  "fullstack": { category: "full-stack", title: "Full-Stack Web Development" },
+  "genai": { category: "ai-ml", title: "Artificial Intelligence & ML" },
+  "cloud": { category: "cloud-devops", title: "Cloud & DevOps Engineering" },
+  "security": { category: "cybersecurity", title: "Cybersecurity & Authorization" },
+  "quantum": { category: "quantum-computing", title: "Quantum Computing & Hardware" },
+}
+
+function CoursesContent() {
+  const searchParams = useSearchParams()
+  const router = useRouter()
+
+  const trackParam = searchParams.get("track")
+  const activeTrackInfo = trackParam && TRACK_MAP[trackParam] ? TRACK_MAP[trackParam] : null
+
+  const initialSearch = searchParams.get("search") || ""
+  const initialCategory = searchParams.get("category") || (activeTrackInfo ? activeTrackInfo.category : "all")
+  const initialLevel = searchParams.get("level")?.toUpperCase() || "ALL"
+  const initialPrice = (searchParams.get("price") as any) || "ALL"
+  const initialSort = (searchParams.get("sort") as any) || "POPULAR"
+
+  const [searchQuery, setSearchQuery] = useState(initialSearch)
+  const [selectedCategory, setSelectedCategory] = useState(initialCategory)
+  const [selectedLevel, setSelectedLevel] = useState(initialLevel)
+  const [selectedPrice, setSelectedPrice] = useState<"ALL" | "FREE" | "UNDER_50" | "50_TO_100" | "OVER_100">(initialPrice)
+  const [selectedSort, setSelectedSort] = useState<"POPULAR" | "NEWEST" | "PRICE_ASC" | "PRICE_DESC">(initialSort)
   const [selectedDuration, setSelectedDuration] = useState<"ALL" | "SHORT" | "MEDIUM" | "COMPREHENSIVE">("ALL")
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
@@ -177,9 +206,63 @@ export default function CoursesPage() {
     search: searchQuery,
   })
 
+  // Dynamic course categories fetched directly from PostgreSQL database
+  const { data: dbCategories = [] } = useQuery({
+    queryKey: ['course-categories'],
+    queryFn: async () => {
+      try {
+        const res = await apiClient.get<any, ApiResponse<any>>('/categories')
+        return Array.isArray(res.data) ? res.data : (res.data?.items || [])
+      } catch {
+        return []
+      }
+    },
+  })
+
+  // Keep URL parameters in sync smoothly without full page refresh
+  useEffect(() => {
+    const params = new URLSearchParams()
+    if (searchQuery.trim()) params.set("search", searchQuery.trim())
+    if (selectedCategory !== "all") params.set("category", selectedCategory)
+    if (selectedLevel !== "ALL") params.set("level", selectedLevel)
+    if (selectedPrice !== "ALL") params.set("price", selectedPrice)
+    if (selectedSort !== "POPULAR") params.set("sort", selectedSort)
+
+    const queryString = params.toString()
+    const newPath = queryString ? `/courses?${queryString}` : "/courses"
+    window.history.replaceState(null, "", newPath)
+  }, [searchQuery, selectedCategory, selectedLevel, selectedPrice, selectedSort])
+
   const allCourses = useMemo(() => {
     return apiCourses && apiCourses.length > 0 ? apiCourses : CATALOG_COURSES
   }, [apiCourses])
+
+  // Dynamic categories list with live course counts derived directly from PostgreSQL
+  const categoriesList = useMemo(() => {
+    const list = [
+      { id: "all", label: "All Categories", count: allCourses.length },
+    ]
+    if (dbCategories.length > 0) {
+      dbCategories.forEach((cat: any) => {
+        const slug = cat.slug
+        const count = allCourses.filter((course) => {
+          return (
+            (course as any).category_slug === slug ||
+            (course as any).category_id === cat.id ||
+            (slug === "full-stack" && (course.title.toLowerCase().includes("full-stack") || course.title.toLowerCase().includes("react"))) ||
+            (slug === "ai-ml" && (course.title.toLowerCase().includes("ai") || course.title.toLowerCase().includes("rag"))) ||
+            (slug === "cloud-devops" && (course.title.toLowerCase().includes("cloud") || course.title.toLowerCase().includes("kafka"))) ||
+            (slug === "databases" && course.title.toLowerCase().includes("database")) ||
+            (slug === "cybersecurity" && (course.title.toLowerCase().includes("security") || course.title.toLowerCase().includes("auth"))) ||
+            (slug === "quantum-computing" && course.title.toLowerCase().includes("quantum")) ||
+            (slug === "dsa" && (course.title.toLowerCase().includes("structures") || course.title.toLowerCase().includes("algorithms")))
+          )
+        }).length
+        list.push({ id: slug, label: cat.name, count })
+      })
+    }
+    return list
+  }, [dbCategories, allCourses])
 
   // Filter courses by search, category, level, price, and duration
   const filteredCourses = useMemo(() => {
@@ -196,18 +279,19 @@ export default function CoursesPage() {
         course.level?.toUpperCase() === selectedLevel ||
         course.level === "ALL LEVELS"
 
-      // Category matching
+      // Dynamic Category matching against database slugs
       let matchesCategory = true
-      if (selectedCategory === "ai") {
-        matchesCategory = course.title.toLowerCase().includes("ai") || course.title.toLowerCase().includes("rag")
-      } else if (selectedCategory === "web") {
-        matchesCategory = course.title.toLowerCase().includes("full-stack") || course.title.toLowerCase().includes("react")
-      } else if (selectedCategory === "cloud") {
-        matchesCategory = course.title.toLowerCase().includes("cloud") || course.title.toLowerCase().includes("kafka")
-      } else if (selectedCategory === "db") {
-        matchesCategory = course.title.toLowerCase().includes("database")
-      } else if (selectedCategory === "security") {
-        matchesCategory = course.title.toLowerCase().includes("security") || course.title.toLowerCase().includes("auth")
+      if (selectedCategory !== "all") {
+        matchesCategory =
+          (course as any).category_slug === selectedCategory ||
+          (course as any).category_id === selectedCategory ||
+          (selectedCategory === "full-stack" && (course.title.toLowerCase().includes("full-stack") || course.title.toLowerCase().includes("react"))) ||
+          (selectedCategory === "ai-ml" && (course.title.toLowerCase().includes("ai") || course.title.toLowerCase().includes("rag"))) ||
+          (selectedCategory === "cloud-devops" && (course.title.toLowerCase().includes("cloud") || course.title.toLowerCase().includes("kafka"))) ||
+          (selectedCategory === "databases" && course.title.toLowerCase().includes("database")) ||
+          (selectedCategory === "cybersecurity" && (course.title.toLowerCase().includes("security") || course.title.toLowerCase().includes("auth"))) ||
+          (selectedCategory === "quantum-computing" && course.title.toLowerCase().includes("quantum")) ||
+          (selectedCategory === "dsa" && (course.title.toLowerCase().includes("structures") || course.title.toLowerCase().includes("algorithms")))
       }
 
       // Price matching
@@ -291,10 +375,10 @@ export default function CoursesPage() {
           {/* 1. HERO HEADER: Centered Title & Subtitle */}
           <section className="text-center space-y-2 max-w-3xl mx-auto pt-2">
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-foreground font-sans">
-              Explore course across universe
+              Explore Courses Across the Universe
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Explore course across universe — discover verified curriculum, developer certifications, and multi-tenant tracks.
+              Discover verified curriculum, developer certifications, and multi-tenant engineering tracks.
             </p>
           </section>
 
@@ -380,19 +464,31 @@ export default function CoursesPage() {
                 <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/90 font-sans">
                   Sort Order
                 </span>
-                <select
+                <Select
                   value={selectedSort}
-                  onChange={(e) => {
-                    setSelectedSort(e.target.value as any)
+                  onValueChange={(val) => {
+                    setSelectedSort(val as "POPULAR" | "NEWEST" | "PRICE_ASC" | "PRICE_DESC")
                     setCurrentPage(1)
                   }}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
                 >
-                  <option value="POPULAR">Most Popular</option>
-                  <option value="NEWEST">Newest Curricula</option>
-                  <option value="PRICE_ASC">Price: Low to High</option>
-                  <option value="PRICE_DESC">Price: High to Low</option>
-                </select>
+                  <SelectTrigger className="w-full h-9 rounded-lg border-border bg-background px-3 py-2 text-xs font-medium text-foreground shadow-xs hover:border-primary/50 transition-colors">
+                    <SelectValue placeholder="Select sort order">
+                      {selectedSort === "POPULAR"
+                        ? "Most Popular"
+                        : selectedSort === "NEWEST"
+                        ? "Newest Curricula"
+                        : selectedSort === "PRICE_ASC"
+                        ? "Price: Low to High"
+                        : "Price: High to Low"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="bg-popover border-border shadow-lg">
+                    <SelectItem value="POPULAR">Most Popular</SelectItem>
+                    <SelectItem value="NEWEST">Newest Curricula</SelectItem>
+                    <SelectItem value="PRICE_ASC">Price: Low to High</SelectItem>
+                    <SelectItem value="PRICE_DESC">Price: High to Low</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {/* Categories */}
@@ -401,7 +497,7 @@ export default function CoursesPage() {
                   Categories
                 </span>
                 <div className="space-y-1">
-                  {CATEGORIES.map((cat) => {
+                  {categoriesList.map((cat) => {
                     const isSelected = selectedCategory === cat.id
                     return (
                       <button
@@ -533,6 +629,38 @@ export default function CoursesPage() {
 
             {/* RIGHT: Course Cards List (Vertical stack) */}
             <main className="lg:col-span-8 xl:col-span-9 space-y-4">
+              {/* Personalized Track Alert Banner */}
+              {activeTrackInfo && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl border border-primary/30 bg-primary/10 shadow-xs">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex size-8 items-center justify-center rounded-lg bg-primary/20 text-primary shrink-0">
+                      <Sparkles className="size-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-foreground">
+                        Personalized For Your Learning Track: <span className="text-primary">{activeTrackInfo.title}</span>
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Curriculum automatically filtered to match your selected career focus.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory("all")
+                      const params = new URLSearchParams(searchParams.toString())
+                      params.delete("track")
+                      params.delete("category")
+                      router.replace(`/courses${params.toString() ? `?${params.toString()}` : ""}`)
+                    }}
+                    className="text-xs font-semibold text-primary hover:underline cursor-pointer shrink-0 sm:self-center"
+                  >
+                    View All Categories
+                  </button>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground pb-1">
                 <span>
                   Showing <strong>{filteredCourses.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, filteredCourses.length)}</strong> of <strong>{filteredCourses.length}</strong> courses
@@ -543,7 +671,7 @@ export default function CoursesPage() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     {selectedCategory !== "all" && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-[10px] font-bold">
-                        {CATEGORIES.find((c) => c.id === selectedCategory)?.label}
+                        {categoriesList.find((c) => c.id === selectedCategory)?.label}
                         <button type="button" onClick={() => setSelectedCategory("all")} className="cursor-pointer hover:opacity-70"><X className="size-2.5" /></button>
                       </span>
                     )}
@@ -662,5 +790,24 @@ export default function CoursesPage() {
         </div>
       </SidebarInset>
     </SidebarProvider>
+  )
+}
+
+function CoursesFallback() {
+  return (
+    <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="flex flex-col items-center gap-3">
+        <div className="size-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+        <span className="text-xs text-muted-foreground font-mono">Loading Courses...</span>
+      </div>
+    </div>
+  )
+}
+
+export default function CoursesPage() {
+  return (
+    <Suspense fallback={<CoursesFallback />}>
+      <CoursesContent />
+    </Suspense>
   )
 }

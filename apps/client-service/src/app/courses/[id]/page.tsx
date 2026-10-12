@@ -4,7 +4,7 @@ import React, { useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
-import { useCourseDetail, useCourses } from "@/hooks/useCourses"
+import { useCourseDetail, useCourseStructure, useCourses } from "@/hooks/useCourses"
 import { useAuth } from "@/hooks/useAuth"
 import { apiClient, ApiResponse } from "@/lib/api"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -251,6 +251,7 @@ export default function CourseDetailPage() {
   const router = useRouter()
 
   const { data: apiCourse } = useCourseDetail(courseId)
+  const { data: apiStructure } = useCourseStructure(courseId)
   const { enrollInCourse, isEnrolling, checkoutCourse, isCheckingOut, verifyPayment } = useCourses()
   const { user, isAuthenticated } = useAuth()
 
@@ -350,17 +351,67 @@ export default function CourseDetailPage() {
   }
 
   // Merge dynamic API data with curated fallback
-  const courseData = COURSE_CATALOG_DATA[courseId] || {
-    ...COURSE_CATALOG_DATA.default,
-    title: apiCourse?.title || COURSE_CATALOG_DATA.default.title,
-    subtitle: apiCourse?.subtitle || apiCourse?.description || COURSE_CATALOG_DATA.default.subtitle,
-    level: apiCourse?.level || COURSE_CATALOG_DATA.default.level,
-    price: apiCourse?.price ?? COURSE_CATALOG_DATA.default.price,
+  const baseFallback = COURSE_CATALOG_DATA[courseId] || COURSE_CATALOG_DATA.default
+
+  const rawCategory = apiCourse?.category || baseFallback?.category
+  const categoryName = typeof rawCategory === "object" && rawCategory !== null ? rawCategory.name || "Technology" : (rawCategory || "Technology")
+
+  const rawSubCategory = baseFallback?.subCategory
+  const subCategoryName = typeof rawSubCategory === "object" && rawSubCategory !== null ? rawSubCategory.name : (rawSubCategory || "General")
+
+  const courseData = {
+    ...baseFallback,
+    title: apiCourse?.title || baseFallback.title,
+    subtitle: apiCourse?.subtitle || apiCourse?.description || baseFallback.subtitle,
+    category: categoryName,
+    subCategory: subCategoryName,
+    level: apiCourse?.level || baseFallback.level,
+    price: typeof apiCourse?.price !== "undefined" ? Number(apiCourse.price) : Number(baseFallback.price ?? 0),
+    originalPrice: Number(baseFallback.originalPrice ?? 0),
+    discountPercent: Number(baseFallback.discountPercent ?? 0),
+    rating: Number(reviewsData?.avg_rating || baseFallback.rating || 4.8),
+    reviewsCount: Number(reviewsData?.total ?? baseFallback.reviewsCount ?? 0),
+    studentsCount: Number(apiCourse?.enrolled_count ?? baseFallback.studentsCount ?? 0),
+    instructors: Array.isArray(baseFallback.instructors) && baseFallback.instructors.length > 0
+      ? baseFallback.instructors
+      : COURSE_CATALOG_DATA.default.instructors,
+    outcomes: Array.isArray(baseFallback.outcomes) && baseFallback.outcomes.length > 0
+      ? baseFallback.outcomes
+      : COURSE_CATALOG_DATA.default.outcomes,
+    modules: (apiStructure?.modules && apiStructure.modules.length > 0)
+      ? apiStructure.modules.map((m: any, mIdx: number) => {
+          const lessons = (m.lessons || []).map((l: any, lIdx: number) => ({
+            id: l.id || `l-${mIdx}-${lIdx}`,
+            title: l.title || `Lesson ${lIdx + 1}`,
+            duration: l.duration ? `${Math.floor(l.duration / 60)}:${String(l.duration % 60).padStart(2, "0")}` : "12:00",
+            isPreview: Boolean(l.is_preview),
+          }))
+          const totalDurationSecs = (m.lessons || []).reduce((acc: number, curr: any) => acc + (curr.duration || 720), 0)
+          return {
+            id: m.id || `m-${mIdx}`,
+            title: m.title || `Module ${mIdx + 1}`,
+            duration: `${Math.round(totalDurationSecs / 60)}min`,
+            lecturesCount: lessons.length,
+            lessons,
+          }
+        })
+      : (Array.isArray(baseFallback.modules) && baseFallback.modules.length > 0
+          ? baseFallback.modules
+          : COURSE_CATALOG_DATA.default.modules),
+    totalModules: (apiStructure?.modules && apiStructure.modules.length > 0)
+      ? apiStructure.modules.length
+      : (baseFallback.totalModules || (Array.isArray(baseFallback.modules) ? baseFallback.modules.length : 4)),
+    totalLessons: (apiStructure?.modules && apiStructure.modules.length > 0)
+      ? apiStructure.modules.reduce((acc: number, m: any) => acc + (m.lessons?.length || 0), 0)
+      : (baseFallback.totalLessons || 12),
+    duration: baseFallback.duration || "10h total",
+    language: baseFallback.language || "English",
+    lastUpdated: baseFallback.lastUpdated || "Recently",
   }
 
-  const reviewsList = reviewsData?.items || []
-  const totalReviewsCount = reviewsData?.total || courseData.reviewsCount || 2450
-  const avgCourseRating = reviewsData?.avg_rating
+  const reviewsList = Array.isArray(reviewsData?.items) ? reviewsData.items : []
+  const totalReviewsCount = Number(reviewsData?.total ?? courseData.reviewsCount ?? 2450)
+  const avgCourseRating = reviewsData?.avg_rating && Number(reviewsData.avg_rating) > 0
     ? Number(reviewsData.avg_rating).toFixed(1)
     : (courseData.rating ? Number(courseData.rating).toFixed(1) : "4.8")
   const ratingDistribution: Record<number, number> = reviewsData?.rating_distribution || {
@@ -582,9 +633,9 @@ export default function CourseDetailPage() {
                       ))}
                     </div>
                   </div>
-                  <span className="text-muted-foreground">({courseData.reviewsCount.toLocaleString()} ratings)</span>
+                  <span className="text-muted-foreground">({Number(courseData.reviewsCount || 0).toLocaleString()} ratings)</span>
                   <span className="text-muted-foreground">•</span>
-                  <span className="text-foreground font-semibold">{courseData.studentsCount.toLocaleString()} students enrolled</span>
+                  <span className="text-foreground font-semibold">{Number(courseData.studentsCount || 0).toLocaleString()} students enrolled</span>
                   <span className="text-muted-foreground">•</span>
                   <Link
                     href={`/community?channel=${
@@ -607,9 +658,9 @@ export default function CourseDetailPage() {
                     <User className="size-3.5 text-primary" />
                     <span>
                       Created by{" "}
-                      {courseData.instructors.map((inst: any, idx: number) => (
+                      {(courseData.instructors || []).map((inst: any, idx: number) => (
                         <span key={idx} className="text-primary font-semibold">
-                          {inst.name}{idx < courseData.instructors.length - 1 ? ", " : ""}
+                          {inst?.name || "Instructor"}{idx < (courseData.instructors || []).length - 1 ? ", " : ""}
                         </span>
                       ))}
                     </span>
@@ -632,7 +683,7 @@ export default function CourseDetailPage() {
               <div className="flex flex-wrap items-center gap-6 py-4 border-y border-border/80 text-xs font-medium">
                 <div className="flex items-center gap-3">
                   <div className="flex -space-x-2">
-                    {courseData.instructors.map((inst: any, idx: number) => (
+                    {(courseData.instructors || []).map((inst: any, idx: number) => (
                       <div
                         key={idx}
                         className={cn(
@@ -640,12 +691,12 @@ export default function CourseDetailPage() {
                           idx === 0 ? "bg-primary/20 text-primary" : "bg-cyan-500/20 text-cyan-400"
                         )}
                       >
-                        {inst.initials}
+                        {inst?.initials || "IN"}
                       </div>
                     ))}
                   </div>
                   <span className="font-bold text-foreground">
-                    {courseData.instructors.map((inst: any) => inst.name).join(", ")}
+                    {(courseData.instructors || []).map((inst: any) => inst?.name || "Instructor").join(", ")}
                   </span>
                 </div>
 
@@ -766,21 +817,22 @@ export default function CourseDetailPage() {
                 </h2>
 
                 <div className="space-y-8">
-                  {courseData.instructors.map((inst: any, idx: number) => {
+                  {(courseData.instructors || []).map((inst: any, idx: number) => {
                     const isBioExpanded = expandedBios[idx]
+                    const bioText = inst?.bio || "Instructor at LearnioX Academy."
 
                     return (
                       <div key={idx} className="rounded-2xl border border-border/80 bg-card/60 p-6 space-y-4 shadow-xs">
                         <div className="flex items-center gap-4">
                           <div className="size-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-black text-xl border border-primary/20 shrink-0 shadow-inner">
-                            {inst.initials}
+                            {inst?.initials || "IN"}
                           </div>
                           <div className="space-y-0.5">
                             <h3 className="text-base font-bold text-primary font-sans">
-                              {inst.name}
+                              {inst?.name || "Instructor"}
                             </h3>
                             <p className="text-xs text-muted-foreground font-medium">
-                              {inst.role}
+                              {inst?.role || "Educator"}
                             </p>
                           </div>
                         </div>
@@ -788,37 +840,39 @@ export default function CourseDetailPage() {
                         <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs">
                           <div className="flex items-center gap-1.5">
                             <Star className="size-3.5 text-amber-400 fill-amber-400" />
-                            <span className="font-bold text-foreground">{inst.rating} Instructor Rating</span>
+                            <span className="font-bold text-foreground">{inst?.rating || 4.8} Instructor Rating</span>
                           </div>
 
                           <div className="flex items-center gap-1.5 text-muted-foreground">
                             <Award className="size-3.5 text-primary" />
-                            <span className="font-bold text-foreground">{inst.reviewsCount.toLocaleString()} Reviews</span>
+                            <span className="font-bold text-foreground">{Number(inst?.reviewsCount || 0).toLocaleString()} Reviews</span>
                           </div>
 
                           <div className="flex items-center gap-1.5 text-muted-foreground">
                             <Users className="size-3.5 text-emerald-400" />
-                            <span className="font-bold text-foreground">{inst.studentsCount.toLocaleString()} Students</span>
+                            <span className="font-bold text-foreground">{Number(inst?.studentsCount || 0).toLocaleString()} Students</span>
                           </div>
 
                           <div className="flex items-center gap-1.5 text-muted-foreground">
                             <PlayCircle className="size-3.5 text-indigo-400" />
-                            <span className="font-bold text-foreground">{inst.coursesCount} Courses</span>
+                            <span className="font-bold text-foreground">{inst?.coursesCount || 1} Courses</span>
                           </div>
                         </div>
 
                         <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                          {isBioExpanded ? inst.bio : `${inst.bio.slice(0, 160)}...`}
+                          {isBioExpanded ? bioText : `${bioText.slice(0, 160)}${bioText.length > 160 ? "..." : ""}`}
                         </p>
 
-                        <button
-                          type="button"
-                          onClick={() => toggleBio(idx)}
-                          className="text-primary font-bold text-xs flex items-center gap-1 hover:underline cursor-pointer"
-                        >
-                          <span>{isBioExpanded ? "Show less" : "Show more"}</span>
-                          <ChevronDown className={cn("size-3.5 transition-transform", isBioExpanded && "rotate-180")} />
-                        </button>
+                        {bioText.length > 160 && (
+                          <button
+                            type="button"
+                            onClick={() => toggleBio(idx)}
+                            className="text-primary font-bold text-xs flex items-center gap-1 hover:underline cursor-pointer"
+                          >
+                            <span>{isBioExpanded ? "Show less" : "Show more"}</span>
+                            <ChevronDown className={cn("size-3.5 transition-transform", isBioExpanded && "rotate-180")} />
+                          </button>
+                        )}
                       </div>
                     )
                   })}
@@ -1074,12 +1128,12 @@ export default function CourseDetailPage() {
                     <div className="flex items-baseline gap-3">
                       <span className="text-3xl font-black tracking-tight text-foreground font-sans">
                         ${appliedCoupon
-                          ? (courseData.price * (1 - couponDiscount / 100)).toFixed(2)
-                          : courseData.price}
+                          ? (Number(courseData.price || 0) * (1 - couponDiscount / 100)).toFixed(2)
+                          : Number(courseData.price || 0).toFixed(2)}
                       </span>
                       {(courseData.originalPrice || appliedCoupon) && (
                         <span className="text-sm text-muted-foreground line-through font-medium">
-                          ${appliedCoupon ? courseData.price : courseData.originalPrice}
+                          ${appliedCoupon ? Number(courseData.price || 0).toFixed(2) : Number(courseData.originalPrice || 0).toFixed(2)}
                         </span>
                       )}
                     </div>
@@ -1246,7 +1300,7 @@ export default function CourseDetailPage() {
                   </div>
                 </div>
                 <Badge variant="outline" className="border-indigo-500/30 text-indigo-400 bg-indigo-500/5 text-[11px] font-mono">
-                  {stripeOrder?.currency?.toUpperCase() || "USD"} ${stripeOrder?.amount?.toFixed(2) || courseData.price.toFixed(2)}
+                  {stripeOrder?.currency?.toUpperCase() || "USD"} ${stripeOrder?.amount != null ? Number(stripeOrder.amount).toFixed(2) : Number(courseData.price || 0).toFixed(2)}
                 </Badge>
               </div>
             </DialogHeader>
@@ -1380,7 +1434,7 @@ export default function CourseDetailPage() {
                       Verifying...
                     </>
                   ) : (
-                    `Pay $${stripeOrder?.amount?.toFixed(2) || courseData.price.toFixed(2)}`
+                    `Pay $${stripeOrder?.amount != null ? Number(stripeOrder.amount).toFixed(2) : Number(courseData.price || 0).toFixed(2)}`
                   )}
                 </Button>
               </div>

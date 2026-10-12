@@ -35,9 +35,13 @@ import {
   Volume2,
   X,
   Share2,
+  SlidersHorizontal,
+  Square,
+  Download,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
+import { apiClient } from "@/lib/api"
 
 interface TelegramChatAreaProps {
   channel: CommunityChannel
@@ -83,6 +87,246 @@ export function TelegramChatArea({
   const [inChatSearchQuery, setInChatSearchQuery] = useState("")
   const [showThreeDotMenu, setShowThreeDotMenu] = useState(false)
   const [isRecordingVoice, setIsRecordingVoice] = useState(false)
+  const [recordingSeconds, setRecordingSeconds] = useState(0)
+  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const recordingIntervalRef = useRef<NodeJS.Timeout | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // Clean up recording interval on unmount
+  useEffect(() => {
+    return () => {
+      if (recordingIntervalRef.current) {
+        clearInterval(recordingIntervalRef.current)
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop())
+      }
+    }
+  }, [])
+
+  // Start real audio recording via MediaRecorder
+  const startRecording = async () => {
+    try {
+      if (typeof window === "undefined" || !navigator?.mediaDevices?.getUserMedia) {
+        toast.error("Audio recording is not supported in this browser.")
+        return
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      audioChunksRef.current = []
+      const recorder = new MediaRecorder(stream)
+      mediaRecorderRef.current = recorder
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          audioChunksRef.current.push(e.data)
+        }
+      }
+
+      recorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" })
+        const durationSecs = recordingSeconds
+        const mins = Math.floor(durationSecs / 60)
+        const secs = String(durationSecs % 60).padStart(2, "0")
+        const durationLabel = `${mins}:${secs}`
+
+        // Stop all media tracks
+        stream.getTracks().forEach((track) => track.stop())
+
+        // Upload to backend storage or fallback to object URL
+        let audioUrl = ""
+        try {
+          const formData = new FormData()
+          formData.append("file", audioBlob, `voice-note-${Date.now()}.webm`)
+          const res = await apiClient.post<any, any>("/storage/upload/file", formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+          })
+          audioUrl = res?.data?.url || ""
+        } catch {}
+        if (!audioUrl) {
+          audioUrl = URL.createObjectURL(audioBlob)
+        }
+
+        onSendMessage(`🎙️ Voice Note (${durationLabel})`, {
+          contentType: "audio",
+          attachments: [
+            {
+              id: `audio-${Date.now()}`,
+              type: "audio",
+              title: `Voice Note (${durationLabel})`,
+              url: audioUrl,
+              size: `${Math.max(12, Math.round(audioBlob.size / 1024))} KB`,
+            },
+          ],
+        })
+        toast.success(`Voice note (${durationLabel}) sent!`)
+        setRecordingSeconds(0)
+      }
+
+      recorder.start()
+      setIsRecordingVoice(true)
+      setRecordingSeconds(0)
+      recordingIntervalRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1)
+      }, 1000)
+      toast.info("Recording voice note... Click mic or stop when done.")
+    } catch (err: any) {
+      console.error("Microphone access error:", err)
+      toast.error("Microphone permission denied or audio device not found.")
+      setIsRecordingVoice(false)
+    }
+  }
+
+  const stopRecordingAndSend = () => {
+    if (recordingIntervalRef.current) {
+      clearInterval(recordingIntervalRef.current)
+      recordingIntervalRef.current = null
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop()
+    }
+    setIsRecordingVoice(false)
+  }
+
+  const cancelRecording = () => {
+    if (recordingIntervalRef.current) {
+      clearInterval(recordingIntervalRef.current)
+      recordingIntervalRef.current = null
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      audioChunksRef.current = []
+      mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop())
+      mediaRecorderRef.current.stop()
+    }
+    setIsRecordingVoice(false)
+    setRecordingSeconds(0)
+    toast.info("Voice recording cancelled.")
+  }
+
+  const handleVoiceRecordToggle = () => {
+    if (!isRecordingVoice) {
+      startRecording()
+    } else {
+      stopRecordingAndSend()
+    }
+  }
+
+  // Handle native attachment picker & upload
+  const handleAttachmentClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setIsUploadingAttachment(true)
+    const toastId = toast.loading(`Uploading ${file.name}...`)
+
+    let fileUrl = ""
+    try {
+      const formData = new FormData()
+      formData.append("file", file)
+      const res = await apiClient.post<any, any>("/storage/upload/file", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      fileUrl = res?.data?.url || ""
+    } catch (err) {
+      console.warn("Storage upload failed, using local URL:", err)
+    }
+    if (!fileUrl) {
+      fileUrl = URL.createObjectURL(file)
+    }
+
+    const isCode = [".py", ".ts", ".tsx", ".js", ".jsx", ".json", ".html", ".css", ".sql", ".sh", ".yaml", ".yml"].some((ext) =>
+      file.name.toLowerCase().endsWith(ext)
+    )
+    const isImage = file.type.startsWith("image/")
+
+    const attachment: MessageAttachment = {
+      id: `att-${Date.now()}`,
+      type: isCode ? "code" : isImage ? ("image" as any) : "file",
+      title: file.name,
+      url: fileUrl,
+      size: `${Math.round(file.size / 1024)} KB`,
+    }
+
+    onSendMessage(`📎 ${file.name}`, {
+      contentType: isCode ? "code" : "file",
+      attachments: [attachment],
+      replyTo: replyingTo || undefined,
+    })
+
+    toast.success(`Attached ${file.name}!`, { id: toastId })
+    setIsUploadingAttachment(false)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+  }
+
+  // Personalized Chat Experience State
+  const [chatDensity, setChatDensity] = useState<"compact" | "comfortable">("comfortable")
+  const [sendOnEnter, setSendOnEnter] = useState<boolean>(true)
+
+  // Hydrate chat preferences from localStorage
+  useEffect(() => {
+    try {
+      const savedDensity = localStorage.getItem("learniox_chat_density")
+      if (savedDensity === "compact" || savedDensity === "comfortable") {
+        setChatDensity(savedDensity)
+      }
+      const userSettings = localStorage.getItem("learniox_user_settings")
+      if (userSettings) {
+        const parsed = JSON.parse(userSettings)
+        if (typeof parsed["chat.sendOnEnter"] === "boolean") {
+          setSendOnEnter(parsed["chat.sendOnEnter"])
+        }
+      }
+    } catch {}
+  }, [])
+
+  const toggleDensity = () => {
+    const nextDensity = chatDensity === "compact" ? "comfortable" : "compact"
+    setChatDensity(nextDensity)
+    try {
+      localStorage.setItem("learniox_chat_density", nextDensity)
+      toast.info(`Switched chat layout to ${nextDensity} mode`)
+    } catch {}
+  }
+
+  const toggleSendOnEnter = () => {
+    const nextVal = !sendOnEnter
+    setSendOnEnter(nextVal)
+    try {
+      const saved = localStorage.getItem("learniox_user_settings")
+      const parsed = saved ? JSON.parse(saved) : {}
+      parsed["chat.sendOnEnter"] = nextVal
+      localStorage.setItem("learniox_user_settings", JSON.stringify(parsed))
+      toast.info(nextVal ? "Enter to send enabled" : "Ctrl+Enter to send enabled")
+    } catch {}
+  }
+
+  const playSendChime = () => {
+    try {
+      const saved = localStorage.getItem("learniox_user_settings")
+      const parsed = saved ? JSON.parse(saved) : {}
+      if (parsed["notifications.soundAlerts"] !== false) {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+        if (AudioCtx) {
+          const ctx = new AudioCtx()
+          const osc = ctx.createOscillator()
+          const gain = ctx.createGain()
+          osc.type = "sine"
+          osc.frequency.setValueAtTime(587.33, ctx.currentTime)
+          osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.08)
+          gain.gain.setValueAtTime(0.06, ctx.currentTime)
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12)
+          osc.connect(gain)
+          gain.connect(ctx.destination)
+          osc.start()
+          osc.stop(ctx.currentTime + 0.12)
+        }
+      }
+    } catch {}
+  }
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -108,6 +352,7 @@ export function TelegramChatArea({
 
   const handleSend = () => {
     if (!inputText.trim()) return
+    playSendChime()
     onSendMessage(inputText, {
       replyTo: replyingTo || undefined,
     })
@@ -117,31 +362,16 @@ export function TelegramChatArea({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault()
-      handleSend()
-    }
-  }
-
-  const handleVoiceRecordToggle = () => {
-    if (!isRecordingVoice) {
-      setIsRecordingVoice(true)
-      toast.info("Voice note recording started... Click again to send.")
+    if (sendOnEnter) {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault()
+        handleSend()
+      }
     } else {
-      setIsRecordingVoice(false)
-      onSendMessage("🎙️ Voice Note (0:18)", {
-        contentType: "audio",
-        attachments: [
-          {
-            id: `audio-${Date.now()}`,
-            type: "audio",
-            title: "Voice_Recording_18s.mp3",
-            url: "#",
-            size: "240 KB",
-          },
-        ],
-      })
-      toast.success("Voice note sent!")
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        handleSend()
+      }
     }
   }
 
@@ -342,6 +572,44 @@ export function TelegramChatArea({
 
                 <div className="my-1 border-t border-border/60" />
 
+                {/* 4. Chat Density Customization */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleDensity()
+                    setShowThreeDotMenu(false)
+                  }}
+                  className="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <SlidersHorizontal className="size-3.5 text-muted-foreground" />
+                    <span>Layout Density</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-primary font-bold uppercase">
+                    {chatDensity}
+                  </span>
+                </button>
+
+                {/* 5. Send on Enter Toggle */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSendOnEnter()
+                    setShowThreeDotMenu(false)
+                  }}
+                  className="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Send className="size-3.5 text-muted-foreground" />
+                    <span>Send on Enter</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-muted-foreground font-bold">
+                    {sendOnEnter ? "ON" : "OFF"}
+                  </span>
+                </button>
+
+                <div className="my-1 border-t border-border/60" />
+
                 {/* 4. Leave Channel */}
                 <button
                   type="button"
@@ -466,14 +734,20 @@ export function TelegramChatArea({
               <div
                 key={msg.id}
                 className={cn(
-                  "group relative flex items-start gap-2.5 max-w-[92%] sm:max-w-[80%]",
+                  "group relative flex items-start max-w-[92%] sm:max-w-[80%]",
+                  chatDensity === "compact" ? "gap-2" : "gap-2.5",
                   isMe ? "ml-auto flex-row-reverse" : "mr-auto"
                 )}
               >
                 {/* Sender Avatar */}
                 {!isMe && (
                   <div className="relative shrink-0 mt-0.5">
-                    <div className="flex size-8 items-center justify-center rounded-xl bg-secondary font-bold text-xs text-foreground overflow-hidden shadow-xs">
+                    <div
+                      className={cn(
+                        "flex items-center justify-center rounded-xl bg-secondary font-bold text-foreground overflow-hidden shadow-xs",
+                        chatDensity === "compact" ? "size-6.5 text-[10px] rounded-lg" : "size-8 text-xs rounded-xl"
+                      )}
+                    >
                       {msg.senderAvatar ? (
                         <img
                           src={msg.senderAvatar}
@@ -490,7 +764,8 @@ export function TelegramChatArea({
                 {/* Message Bubble Container */}
                 <div
                   className={cn(
-                    "relative flex flex-col rounded-2xl p-3 shadow-xs border transition-all text-left",
+                    "relative flex flex-col shadow-xs border transition-all text-left",
+                    chatDensity === "compact" ? "rounded-xl p-2 text-xs" : "rounded-2xl p-3",
                     isMe
                       ? "bg-primary text-primary-foreground border-primary/40 rounded-tr-xs"
                       : "bg-card border-border/80 text-card-foreground rounded-tl-xs"
@@ -546,44 +821,85 @@ export function TelegramChatArea({
 
                   {/* Attachments Section */}
                   {msg.attachments && msg.attachments.length > 0 && (
-                    <div className="mt-2 space-y-1.5">
+                    <div className="mt-2 space-y-2">
                       {msg.attachments.map((att) => (
                         <div
                           key={att.id}
                           className={cn(
-                            "flex items-center justify-between gap-2 rounded-xl p-2 border",
+                            "rounded-xl p-2.5 border transition-all",
                             isMe
-                              ? "bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground"
-                              : "bg-secondary/70 border-border text-foreground"
+                              ? "bg-primary-foreground/15 border-primary-foreground/25 text-primary-foreground"
+                              : "bg-card/90 border-border text-foreground shadow-2xs"
                           )}
                         >
-                          <div className="flex items-center gap-2 min-w-0">
-                            {att.type === "code" ? (
-                              <Code2 className="size-4 shrink-0 text-blue-400" />
-                            ) : att.type === "audio" ? (
-                              <Volume2 className="size-4 shrink-0 text-emerald-400" />
-                            ) : (
-                              <FileText className="size-4 shrink-0 text-red-400" />
-                            )}
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold truncate">
-                                {att.title}
-                              </p>
-                              {att.size && (
-                                <span className="text-[10px] opacity-75">
-                                  {att.size}
+                          {att.type === "audio" ? (
+                            <div className="flex flex-col gap-1.5 min-w-[200px]">
+                              <div className="flex items-center justify-between text-xs font-semibold">
+                                <span className="flex items-center gap-1.5 text-emerald-400">
+                                  <Volume2 className="size-3.5 shrink-0" />
+                                  <span className="truncate">{att.title}</span>
                                 </span>
+                                {att.size && (
+                                  <span className="text-[10px] opacity-75">{att.size}</span>
+                                )}
+                              </div>
+                              {att.url && att.url !== "#" ? (
+                                <audio
+                                  controls
+                                  src={att.url}
+                                  className="h-8 w-full max-w-[260px] rounded-md outline-none"
+                                  preload="metadata"
+                                />
+                              ) : (
+                                <div className="text-[10px] opacity-75 italic">Voice note audio ready</div>
                               )}
                             </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => toast.info(`Accessing ${att.title}...`)}
-                            className="text-xs font-bold underline px-1 cursor-pointer"
-                          >
-                            Open
-                          </button>
+                          ) : (att.type as string) === "image" ? (
+                            <div className="flex flex-col gap-1.5">
+                              <img
+                                src={att.url}
+                                alt={att.title}
+                                className="max-h-48 max-w-full rounded-lg object-contain border border-border/40"
+                              />
+                              <div className="flex items-center justify-between text-[11px] opacity-80">
+                                <span className="truncate max-w-[180px]">{att.title}</span>
+                                <a
+                                  href={att.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  download={att.title}
+                                  className="font-bold underline hover:opacity-100"
+                                >
+                                  Download
+                                </a>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-between gap-2 min-w-0">
+                              <div className="flex items-center gap-2 min-w-0">
+                                {att.type === "code" ? (
+                                  <Code2 className="size-4 shrink-0 text-blue-400" />
+                                ) : (
+                                  <FileText className="size-4 shrink-0 text-red-400" />
+                                )}
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold truncate">{att.title}</p>
+                                  {att.size && (
+                                    <span className="text-[10px] opacity-75">{att.size}</span>
+                                  )}
+                                </div>
+                              </div>
+                              <a
+                                href={att.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                download={att.title}
+                                className="text-xs font-bold underline px-1 cursor-pointer shrink-0 hover:opacity-80"
+                              >
+                                Download
+                              </a>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -755,17 +1071,57 @@ export function TelegramChatArea({
             </div>
           )}
 
+          {/* Hidden Native File Attachment Input */}
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileChange}
+            className="hidden"
+            accept="image/*,.pdf,.zip,.doc,.docx,.txt,.py,.ts,.tsx,.js,.jsx,.json"
+          />
+
+          {/* Active Voice Recording Status Bar */}
+          {isRecordingVoice && (
+            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 animate-in fade-in select-none">
+              <div className="flex items-center gap-2">
+                <span className="size-2 rounded-full bg-red-500 animate-ping" />
+                <span className="text-xs font-bold font-mono">
+                  Recording: {Math.floor(recordingSeconds / 60)}:{String(recordingSeconds % 60).padStart(2, "0")}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={cancelRecording}
+                  className="text-xs font-semibold text-muted-foreground hover:text-foreground px-2 py-0.5 rounded cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={stopRecordingAndSend}
+                  className="flex items-center gap-1 text-xs font-bold bg-red-500 text-white px-2.5 py-1 rounded-lg hover:bg-red-600 cursor-pointer shadow-xs"
+                >
+                  <Square className="size-3 fill-current" />
+                  <span>Send Voice Note</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Input Row: Attachment + Textarea + Emoji + Voice + Send */}
           <div className="flex items-end gap-2">
             
             {/* Attachment Button */}
             <button
               type="button"
-              onClick={() => {
-                toast.info("Attachment picker: Upload code snippets, assignments or PDF notes.")
-              }}
-              title="Attach File or Code"
-              className="flex size-9 items-center justify-center rounded-xl bg-secondary text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer shrink-0 shadow-xs"
+              onClick={handleAttachmentClick}
+              disabled={isUploadingAttachment}
+              title="Attach File, Code or Image"
+              className={cn(
+                "flex size-9 items-center justify-center rounded-xl bg-secondary text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer shrink-0 shadow-xs",
+                isUploadingAttachment && "opacity-50 cursor-not-allowed"
+              )}
             >
               <Paperclip className="size-4" />
             </button>
@@ -791,7 +1147,11 @@ export function TelegramChatArea({
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={handleKeyDown}
                 rows={1}
-                placeholder="Write a message, ask a doubt, or share code... (Enter to send)"
+                placeholder={
+                  sendOnEnter
+                    ? "Write a message... (Enter to send, Shift+Enter for newline)"
+                    : "Write a message... (Ctrl+Enter to send, Enter for newline)"
+                }
                 className="w-full bg-transparent text-xs sm:text-sm text-foreground placeholder:text-muted-foreground outline-none resize-none max-h-32 font-sans"
               />
             </div>
@@ -812,7 +1172,7 @@ export function TelegramChatArea({
             <button
               type="button"
               onClick={handleVoiceRecordToggle}
-              title={isRecordingVoice ? "Stop & Send Voice Note" : "Hold or Click to Record Voice"}
+              title={isRecordingVoice ? "Stop & Send Voice Note" : "Record Voice Note"}
               className={cn(
                 "flex size-9 items-center justify-center rounded-xl transition-all cursor-pointer shrink-0 shadow-xs",
                 isRecordingVoice

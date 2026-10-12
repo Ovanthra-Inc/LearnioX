@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import {
   BookOpen,
   Layers,
@@ -24,6 +25,7 @@ interface CourseFeedItemProps {
 }
 
 export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
+  const router = useRouter()
   const [isBookmarked, setIsBookmarked] = React.useState<boolean>(false)
 
   React.useEffect(() => {
@@ -197,7 +199,7 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                window.location.href = `/community?channel=${communityChannelId}`
+                router.push(`/community?channel=${communityChannelId}`)
               }}
               title="Connect to Course Community Channel"
               className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary shadow-2xs hover:bg-primary hover:text-primary-foreground transition-all cursor-pointer"

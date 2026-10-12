@@ -6,10 +6,59 @@ import { Play, Sparkles, Flame, Clock, Award, ArrowRight } from "lucide-react"
 import { ActiveLearningProgress } from "@/hooks/useLearningProgress"
 
 interface CourseProgressCardProps {
-  progress: ActiveLearningProgress
+  progress: ActiveLearningProgress | null
 }
 
 export function CourseProgressCard({ progress }: CourseProgressCardProps) {
+  if (!progress || !progress.course_id) {
+    return (
+      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-linear-to-br from-card via-card/90 to-primary/5 p-5 sm:p-6 shadow-sm transition-all hover:border-primary/40">
+        <div className="absolute top-0 right-0 -mt-8 -mr-8 h-44 w-44 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+              <Sparkles className="size-3" />
+              Welcome to LearnioX
+            </span>
+            <span className="text-[11px] font-medium text-muted-foreground hidden sm:inline">
+              New Learner
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 rounded-full bg-secondary/80 border border-border px-2.5 py-0.5 text-muted-foreground text-xs font-semibold">
+            <Flame className="size-3.5 text-muted-foreground" />
+            <span>Ready to Begin</span>
+          </div>
+        </div>
+
+        <div className="space-y-1.5 mb-5">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground font-sans">
+            Start Your First Course Track
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Explore world-class courses and industry certifications from accredited institutions.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Award className="size-3.5 text-primary shrink-0" />
+            <span>Earn verified certificates upon completion</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Link
+              href="/courses"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 transition-colors cursor-pointer"
+            >
+              <Play className="size-3.5 fill-current" />
+              <span>Browse Catalog</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   const percentage = Math.min(100, Math.max(0, Math.round(progress.progress_percentage)))
 
   return (
