@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Any, List, Optional
 from uuid import UUID
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,12 +43,13 @@ from app.schemas.course import (
 
 
 class CourseService:
-    def __init__(self, db: AsyncSession, redis: Optional[Redis] = None):
+    def __init__(self, db: AsyncSession, redis: Optional[Redis] = None, subscription_service: Optional[Any] = None):
         self.db = db
         self.repo = CourseRepository(db)
         self.inst_repo = InstitutionRepository(db)
         self.member_repo = MemberRepository(db)
         self.redis = redis
+        self.sub_service = subscription_service
 
     async def _invalidate_course_cache(self) -> None:
         if self.redis:
@@ -251,6 +252,9 @@ class CourseService:
             )
 
         now = datetime.now(timezone.utc)
+        if self.sub_service:
+            await self.sub_service.check_entitlement(course.institution_id, "courses.max_published", Decimal("1.00"))
+
         updated = await self.repo.update_course(
             course, {"status": CourseStatus.PUBLISHED, "published_at": now}
         )

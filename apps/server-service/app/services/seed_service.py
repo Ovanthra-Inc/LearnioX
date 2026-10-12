@@ -845,7 +845,7 @@ class SeedService:
         # 8. POSTGRESQL FULL-TEXT SEARCH VECTORS
         # -------------------------------------------------------------
         if verbose:
-            print("\n[8/8] Updating FTS Search Vectors...")
+            print("\n[8/9] Updating FTS Search Vectors...")
         await db.execute(
             text("""
                 UPDATE courses
@@ -868,6 +868,16 @@ class SeedService:
                 );
             """)
         )
+
+        # -------------------------------------------------------------
+        # 9. PLATFORM SUBSCRIPTION PLANS & ENTITLEMENTS
+        # -------------------------------------------------------------
+        if verbose:
+            print("\n[9/9] Seeding Platform Subscription Plans & Entitlements...")
+        from app.services.subscription_service import SubscriptionService
+        sub_service = SubscriptionService(db)
+        await sub_service.seed_default_platform_plans()
+        summary["plans_seeded"] = 4
 
         await db.commit()
         if verbose:
@@ -895,7 +905,20 @@ class SeedService:
 
             is_empty = await cls.is_database_empty(db)
             if not is_empty:
-                logger.info("Database already contains seed data. Startup auto-seeding skipped.")
+                # Ensure platform subscription plans are seeded even if base DB is populated
+                from app.models.subscription import PlatformPlan
+                try:
+                    plan_count = await db.scalar(select(func.count(PlatformPlan.id)))
+                    if plan_count == 0:
+                        logger.info("Platform subscription plans not yet seeded. Initializing plans...")
+                        from app.services.subscription_service import SubscriptionService
+                        sub_service = SubscriptionService(db)
+                        await sub_service.seed_default_platform_plans()
+                        logger.info("Platform subscription plans successfully seeded during startup!")
+                except Exception as e:
+                    logger.warning(f"Failed to check/seed platform plans on startup: {e}")
+
+                logger.info("Database already contains seed data. Startup auto-seeding completed.")
                 return False
 
             logger.info("Database has no seeding data! Commencing automated initial seeding on startup...")

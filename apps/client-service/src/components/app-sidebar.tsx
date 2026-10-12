@@ -19,6 +19,7 @@ import {
   Sparkles,
   Shield,
   Boxes,
+  CreditCard,
 } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
 
@@ -74,6 +75,11 @@ const sidebarData = {
       title: "Tools Hub",
       url: "/tools",
       icon: Boxes,
+    },
+    {
+      title: "Pricing & Plans",
+      url: "/pricing",
+      icon: CreditCard,
     },
     {
       title: "Admin",

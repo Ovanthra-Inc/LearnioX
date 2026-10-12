@@ -324,7 +324,8 @@ def get_course_service(
     redis: Optional[Redis] = Depends(get_redis),
 ):
     from app.services.course_service import CourseService
-    return CourseService(db, redis=redis)
+    from app.services.subscription_service import SubscriptionService
+    return CourseService(db, redis=redis, subscription_service=SubscriptionService(db))
 
 
 def get_curriculum_service(db: AsyncSession = Depends(get_db)):
@@ -404,4 +405,11 @@ def get_analytics_service(db: AsyncSession = Depends(get_db), redis=Depends(get_
 
 def get_automation_service(db: AsyncSession = Depends(get_db)):
     from app.services.automation_service import AutomationService
-    return AutomationService(db)
+    from app.services.subscription_service import SubscriptionService
+    return AutomationService(db, subscription_service=SubscriptionService(db))
+
+
+def get_subscription_service(db: AsyncSession = Depends(get_db)):
+    from app.services.subscription_service import SubscriptionService
+    return SubscriptionService(db)
+

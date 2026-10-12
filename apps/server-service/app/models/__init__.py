@@ -92,6 +92,15 @@ from app.models.community import (
     MessageContentType,
 )
 from app.models.automation import InstitutionAutomation, AutomationExecutionLog
+from app.models.subscription import (
+    PlatformPlan,
+    PlanEntitlement,
+    PlatformSubscription,
+    TenantUsageLedger,
+    PlatformPlanCode,
+    EntitlementType,
+    PlatformSubscriptionStatus,
+)
 
 __all__ = [
     "User",

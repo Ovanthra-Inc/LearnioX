@@ -68,7 +68,8 @@ import { LiveControlRoomModal } from "@/components/institution/studio/live-contr
 import { CourseCreateStepper } from "@/components/institution/studio/course-create-stepper"
 import { SetupAgentModal } from "@/components/institution/studio/setup-agent-modal"
 import { AutomationsView } from "@/components/institution/studio/automations-view"
-import { Loader2, TrendingUp, Users, DollarSign, Zap } from "lucide-react"
+import { SubscriptionBillingView } from "@/components/institution/studio/subscription-billing-view"
+import { Loader2, TrendingUp, Users, DollarSign, Zap, CreditCard } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
@@ -109,7 +110,7 @@ export function YouTubeStudioView({
   initialOpenSetupAgent = false,
 }: YouTubeStudioViewProps) {
   const router = useRouter()
-  const [activeTab, setActiveTab] = useState<"lectures" | "live" | "courses" | "tracks" | "promotions" | "memberships" | "automations">("lectures")
+  const [activeTab, setActiveTab] = useState<"lectures" | "live" | "courses" | "tracks" | "promotions" | "memberships" | "automations" | "billing">("lectures")
   const [isCreatingCourse, setIsCreatingCourse] = useState(false)
   // Locally appended optimistic lectures from uploads (merged with real data)
   const [localLectures, setLocalLectures] = useState<StudioLecture[]>([])
@@ -535,6 +536,23 @@ export function YouTubeStudioView({
           <span>Operational Automations</span>
           <span className="rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.2 text-[10px] font-bold">
             AI Engine
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("billing")}
+          className={cn(
+            "pb-3 transition-colors cursor-pointer border-b-2 flex items-center gap-2",
+            activeTab === "billing"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <CreditCard className="size-4 text-sky-400" />
+          <span>Billing & Plan</span>
+          <span className="rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20 px-1.5 py-0.2 text-[10px] font-bold">
+            Quotas
           </span>
         </button>
       </div>
@@ -1689,6 +1707,16 @@ export function YouTubeStudioView({
         <AutomationsView
           institutionId={institution.id}
           isOwnerOrAdmin={isOwnerOrAdmin}
+        />
+      )}
+
+      {/* ========================================================================= */}
+      {/* 5. TAB 8: BILLING & PLAN MANAGEMENT (QUOTAS & TIER UPGRADES)              */}
+      {/* ========================================================================= */}
+      {activeTab === "billing" && (
+        <SubscriptionBillingView
+          institutionId={institution.id}
+          institutionName={institution.name}
         />
       )}
 

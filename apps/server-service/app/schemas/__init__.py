@@ -161,6 +161,17 @@ from app.schemas.search import (
     SearchSuggestionsResponse,
     PaginatedSearchResponse,
 )
+from app.schemas.subscription import (
+    PlanEntitlementResponse,
+    PlatformPlanResponse,
+    PlatformSubscriptionResponse,
+    TenantUsageMetric,
+    TenantSubscriptionOverviewResponse,
+    SubscriptionCheckoutRequest,
+    SubscriptionCheckoutResponse,
+    SubscriptionCancelRequest,
+    RecordUsageRequest,
+)
 
 __all__ = [
     "UserResponse",
@@ -305,4 +316,13 @@ __all__ = [
     "GlobalSearchResponse",
     "SearchSuggestionsResponse",
     "PaginatedSearchResponse",
+    "PlanEntitlementResponse",
+    "PlatformPlanResponse",
+    "PlatformSubscriptionResponse",
+    "TenantUsageMetric",
+    "TenantSubscriptionOverviewResponse",
+    "SubscriptionCheckoutRequest",
+    "SubscriptionCheckoutResponse",
+    "SubscriptionCancelRequest",
+    "RecordUsageRequest",
 ]

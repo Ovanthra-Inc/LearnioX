@@ -177,8 +177,9 @@ REGISTRY_RECIPES: Dict[str, Dict[str, Any]] = {
 
 
 class AutomationService:
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, subscription_service: Optional[Any] = None):
         self.db = db
+        self.sub_service = subscription_service
 
     async def _get_institution(self, institution_id: UUID) -> Institution:
         res = await self.db.execute(select(Institution).where(Institution.id == institution_id))
@@ -240,6 +241,9 @@ class AutomationService:
 
         template = REGISTRY_RECIPES[automation_id]
 
+        if payload.is_enabled and self.sub_service:
+            await self.sub_service.check_entitlement(institution_id, "automations.enabled")
+
         res = await self.db.execute(
             select(InstitutionAutomation).where(
                 InstitutionAutomation.institution_id == institution_id,
@@ -298,6 +302,9 @@ class AutomationService:
                 message=f"Automation '{automation_id}' not found in registry",
                 error_code="AUTOMATION_NOT_FOUND",
             )
+
+        if self.sub_service:
+            await self.sub_service.check_entitlement(institution_id, "automations.enabled")
 
         start_time = time.time()
         template = REGISTRY_RECIPES[automation_id]

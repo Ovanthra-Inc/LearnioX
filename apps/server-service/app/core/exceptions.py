@@ -105,3 +105,34 @@ class ConflictException(AppException):
             error_code=error_code,
             details=details,
         )
+
+
+class EntitlementLimitExceededException(AppException):
+    def __init__(
+        self,
+        message: str = "Plan entitlement limit reached. Please upgrade your plan to continue.",
+        error_code: str = "ENTITLEMENT_LIMIT_EXCEEDED",
+        details: Optional[List[Any]] = None,
+    ):
+        super().__init__(
+            message=message,
+            status_code=402,
+            error_code=error_code,
+            details=details,
+        )
+
+
+class FeatureNotEntitledException(AppException):
+    def __init__(
+        self,
+        message: str = "This feature is not included in your current subscription plan. Upgrade to access.",
+        error_code: str = "FEATURE_NOT_ENTITLED",
+        details: Optional[List[Any]] = None,
+    ):
+        super().__init__(
+            message=message,
+            status_code=403,
+            error_code=error_code,
+            details=details,
+        )
+
