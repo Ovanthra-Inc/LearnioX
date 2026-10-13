@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cache.redis_client import get_redis
 from app.core.config import settings
+from app.core.http_client import get_http_client
 from app.core.exceptions import (
     AppException,
     ConflictException,
@@ -416,20 +417,20 @@ class AssessmentService:
 
         generated_item = None
         try:
-            async with httpx.AsyncClient(timeout=45.0) as client:
-                res = await client.post(
-                    f"{ai_service_url}/api/v1/ai/assessments/generate",
-                    json=req_payload,
-                    headers={
-                        "X-User-ID": str(user_id),
-                        "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
-                    },
-                )
-                if res.status_code == 200:
-                    resp_json = res.json()
-                    items = resp_json.get("data", {}).get("items", [])
-                    if items:
-                        generated_item = items[0]
+            client = get_http_client()
+            res = await client.post(
+                f"{ai_service_url}/api/v1/ai/assessments/generate",
+                json=req_payload,
+                headers={
+                    "X-User-ID": str(user_id),
+                    "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                },
+            )
+            if res.status_code == 200:
+                resp_json = res.json()
+                items = resp_json.get("data", {}).get("items", [])
+                if items:
+                    generated_item = items[0]
         except Exception as exc:
             logger.error(f"Failed to generate assignment with AI Service: {exc}", exc_info=True)
 
@@ -657,29 +658,28 @@ class AssessmentService:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=45.0) as client:
-                res = await client.post(
-                    f"{ai_service_url}/api/v1/ai/assessments/grade",
-                    json=payload,
-                    headers={
-                        "X-User-ID": str(submission.student_id),
-                        "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
-                    },
+            client = get_http_client()
+            res = await client.post(
+                f"{ai_service_url}/api/v1/ai/assessments/grade",
+                json=payload,
+                headers={
+                    "X-User-ID": str(submission.student_id),
+                    "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                },
+            )
+            if res.status_code == 200:
+                resp_json = res.json()
+                grade_data = resp_json.get("data", {})
+                score = grade_data.get("score", 0)
+                feedback_str = json.dumps(grade_data)
+                # Update submission record in database
+                await self.repo.grade_submission(
+                    submission,
+                    marks=score,
+                    feedback=feedback_str,
                 )
-                if res.status_code == 200:
-                    resp_json = res.json()
-                    grade_data = resp_json.get("data", {})
-                    score = grade_data.get("score", 0)
-                    feedback_str = json.dumps(grade_data)
-
-                    # Update submission record in database
-                    await self.repo.grade_submission(
-                        submission,
-                        marks=score,
-                        feedback=feedback_str,
-                    )
-                    return AIGradeSubmissionResponse.model_validate(grade_data)
-                else:
+                return AIGradeSubmissionResponse.model_validate(grade_data)
+            else:
                     logger.error(f"AI Service returned HTTP {res.status_code}: {res.text}")
                     raise AppException(
                         message=f"AI Evaluation Service returned error status {res.status_code}",
@@ -803,21 +803,21 @@ class AssessmentService:
                     "reference_solution": assignment.reference_solution,
                 }
 
-                # 3. Call AI Service with resilient timeout
+                # 3. Call AI Service with resilient timeout and connection reuse
                 grade_data = None
-                async with httpx.AsyncClient(timeout=60.0) as client:
-                    res = await client.post(
-                        f"{ai_service_url}/api/v1/ai/assessments/grade",
-                        json=payload,
-                        headers={
-                            "X-User-ID": str(sub.student_id),
-                            "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
-                        },
-                    )
-                    if res.status_code == 200:
-                        grade_data = res.json().get("data", {})
-                    else:
-                        logger.error(f"AI evaluation service failed with HTTP {res.status_code}: {res.text}")
+                client = get_http_client()
+                res = await client.post(
+                    f"{ai_service_url}/api/v1/ai/assessments/grade",
+                    json=payload,
+                    headers={
+                        "X-User-ID": str(sub.student_id),
+                        "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                    },
+                )
+                if res.status_code == 200:
+                    grade_data = res.json().get("data", {})
+                else:
+                    logger.error(f"AI evaluation service failed with HTTP {res.status_code}: {res.text}")
 
                 if not grade_data:
                     logger.error(f"AI evaluation service failed for task {task_id}. Aborting background grading without fabricating score.")
@@ -929,19 +929,19 @@ class AssessmentService:
 
                 generated_item = None
                 try:
-                    async with httpx.AsyncClient(timeout=60.0) as client:
-                        res = await client.post(
-                            f"{ai_service_url}/api/v1/ai/assessments/generate",
-                            json=req_payload,
-                            headers={
-                                "X-User-ID": str(user_id),
-                                "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
-                            },
-                        )
-                        if res.status_code == 200:
-                            items = res.json().get("data", {}).get("items", [])
-                            if items:
-                                generated_item = items[0]
+                    client = get_http_client()
+                    res = await client.post(
+                        f"{ai_service_url}/api/v1/ai/assessments/generate",
+                        json=req_payload,
+                        headers={
+                            "X-User-ID": str(user_id),
+                            "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                        },
+                    )
+                    if res.status_code == 200:
+                        items = res.json().get("data", {}).get("items", [])
+                        if items:
+                            generated_item = items[0]
                 except Exception as exc:
                     logger.warning(f"AI generation call failed: {exc}")
 

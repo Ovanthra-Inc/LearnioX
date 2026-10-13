@@ -45,6 +45,7 @@ class LiveSettings(BaseSettings):
     DB_POOL_SIZE: int = 25
     DB_MAX_OVERFLOW: int = 15
     DB_POOL_RECYCLE: int = 1800
+    DB_STATEMENT_CACHE_SIZE: int = 0
 
     # Redis Cache & Realtime Pub/Sub
     REDIS_HOST: str = "redis"

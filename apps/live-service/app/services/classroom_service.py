@@ -199,8 +199,19 @@ class ClassroomService:
         else:
             role = ParticipantRole.GUEST
 
+        # Zero-Trust BOLA Authorization: Verify course enrollment
+        if getattr(classroom, "course_id", None):
+            if role == ParticipantRole.GUEST:
+                raise PermissionError("Active course enrollment is required to join this live classroom.")
+            if role != ParticipantRole.HOST:
+                is_enrolled = await self.repo.is_user_enrolled(user_id=user_id, course_id=classroom.course_id)
+                if not is_enrolled:
+                    raise PermissionError("Active course enrollment is required to join this live classroom.")
+
         # Waiting room policy
         settings_dict = classroom.settings or {}
+        if role == ParticipantRole.GUEST and not settings_dict.get("guest_allowed", True):
+            raise PermissionError("Guest learners are not allowed in this live classroom.")
         waiting_room_enabled = settings_dict.get("waiting_room_enabled", True)
 
         admission_status = AdmissionStatus.ADMITTED

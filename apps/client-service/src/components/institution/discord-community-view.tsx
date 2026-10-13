@@ -44,6 +44,7 @@ import { TeacherInvitationModal } from "@/components/institution/teacher-invitat
 import { CreateChannelModal } from "@/components/institution/create-channel-modal"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
 
 interface DiscordCommunityViewProps {
   institution: {
@@ -307,9 +308,11 @@ export function DiscordCommunityView({
         </div>
 
         {/* ========================================================================= */}
-        {/* PANE 2: ACTIVE DISCORD CHAT AREA                                          */}
+        {/* PANE 2: ACTIVE DISCORD CHAT AREA & PANE 3: CHANNEL DETAILS                */}
         {/* ========================================================================= */}
-        <div className="flex-1 flex flex-col min-w-0 bg-background">
+        {activeChannel ? (
+          <>
+            <div className="flex-1 flex flex-col min-w-0 bg-background">
           
           {/* Channel Top Header */}
           <div className="h-12 border-b border-border/60 px-4 flex items-center justify-between shrink-0 bg-card/40 backdrop-blur-xs">
@@ -715,19 +718,46 @@ export function DiscordCommunityView({
 
           </div>
         )}
+          </>
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-background">
+            <div className="size-16 rounded-2xl bg-secondary flex items-center justify-center text-muted-foreground mb-4 border border-border">
+              <Hash className="size-8" />
+            </div>
+            <h3 className="text-base font-bold text-foreground">No Channels Created Yet</h3>
+            <p className="text-xs text-muted-foreground max-w-sm mt-1">
+              There are no community channels in this academy workspace yet. Create channels for course discussions, announcements, and doubt desks.
+            </p>
+            {isOwnerOrAdmin && (
+              <Button
+                size="sm"
+                className="mt-4 gap-1.5"
+                onClick={() => {
+                  setTargetCategoryForCreate("COURSE_CHANNELS")
+                  setIsCreateModalOpen(true)
+                }}
+              >
+                <Plus className="size-4" />
+                Create First Channel
+              </Button>
+            )}
+          </div>
+        )}
 
       </div>
 
       {/* ========================================================================= */}
       {/* MODAL 1: TEACHER INVITATION & ASSIGNMENT                                   */}
       {/* ========================================================================= */}
-      <TeacherInvitationModal
-        isOpen={isTeacherModalOpen}
-        onClose={() => setIsTeacherModalOpen(false)}
-        channel={activeChannel}
-        onAssignTeacher={(teacher) => assignTeacherToChannel(activeChannel.id, teacher)}
-        onRemoveTeacher={(teacherId) => removeTeacherFromChannel(activeChannel.id, teacherId)}
-      />
+      {activeChannel && (
+        <TeacherInvitationModal
+          isOpen={isTeacherModalOpen}
+          onClose={() => setIsTeacherModalOpen(false)}
+          channel={activeChannel}
+          onAssignTeacher={(teacher) => assignTeacherToChannel(activeChannel.id, teacher)}
+          onRemoveTeacher={(teacherId) => removeTeacherFromChannel(activeChannel.id, teacherId)}
+        />
+      )}
 
       {/* ========================================================================= */}
       {/* MODAL 2: CREATE CHANNEL MODAL                                             */}

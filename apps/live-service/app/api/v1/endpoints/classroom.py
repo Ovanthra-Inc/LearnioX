@@ -179,6 +179,11 @@ async def create_join_ticket(
             "data": ticket_data,
             "error": None,
         }
+    except PermissionError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"success": False, "message": str(e), "data": None, "error": {"code": "FORBIDDEN"}},
+        )
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

@@ -43,6 +43,18 @@ class ClassroomRepository:
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def is_user_enrolled(self, user_id: UUID, course_id: UUID) -> bool:
+        """Verify if student has an active enrollment in the course to prevent BOLA/IDOR."""
+        try:
+            from sqlalchemy import text
+            stmt = text(
+                "SELECT 1 FROM enrollments WHERE user_id = :user_id AND course_id = :course_id AND status = 'ACTIVE' LIMIT 1"
+            )
+            result = await self.db.execute(stmt, {"user_id": user_id, "course_id": course_id})
+            return result.scalar() is not None
+        except Exception:
+            return False
+
     async def get_classroom_by_lesson_id(self, lesson_id: UUID) -> Optional[LiveClassroom]:
         stmt = (
             select(LiveClassroom)

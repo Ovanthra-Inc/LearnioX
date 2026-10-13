@@ -7,8 +7,6 @@ import {
   CommunityMessage,
   CommunityType,
   DiscordCategory,
-  INITIAL_CHANNELS,
-  SEED_MESSAGES,
   MessageAttachment,
 } from "@/types/community"
 import { apiClient } from "@/lib/api/client"
@@ -28,7 +26,7 @@ export function useCommunity(
   const { user } = useAuth()
 
   const [activeChannelId, setActiveChannelId] = useState<string>(
-    initialChannelId || "comm-fullstack"
+    initialChannelId || ""
   )
   const [searchQuery, setSearchQuery] = useState<string>("")
   const [activeTab, setActiveTab] = useState<"all" | "courses" | "personal" | "announcements">("all")
@@ -42,7 +40,7 @@ export function useCommunity(
 
   // ─── 1. Query Channels ──────────────────────────────────────────────────────
   const {
-    data: channelsData = INITIAL_CHANNELS,
+    data: channelsData = [],
     isLoading: isLoadingChannels,
     refetch: refetchChannels,
   } = useQuery<CommunityChannel[]>({
@@ -55,13 +53,13 @@ export function useCommunity(
         const qs = params.toString() ? `?${params.toString()}` : ""
         const res: any = await apiClient.get(`/community/channels${qs}`)
         const list = res?.data || res
-        if (Array.isArray(list) && list.length > 0) {
+        if (Array.isArray(list)) {
           return list as CommunityChannel[]
         }
-        return INITIAL_CHANNELS
+        return []
       } catch (err) {
-        console.warn("Failed to load community channels from server, using local fallback:", err)
-        return INITIAL_CHANNELS
+        console.warn("Failed to load community channels from server:", err)
+        return []
       }
     },
     staleTime: 1000 * 30, // 30 seconds
@@ -71,13 +69,13 @@ export function useCommunity(
   useEffect(() => {
     if (initialChannelId && channelsData.some((c) => c.id === initialChannelId)) {
       setActiveChannelId(initialChannelId)
-    } else if (channelsData.length > 0 && !channelsData.some((c) => c.id === activeChannelId)) {
+    } else if (channelsData.length > 0 && (!activeChannelId || !channelsData.some((c) => c.id === activeChannelId))) {
       setActiveChannelId(channelsData[0].id)
     }
   }, [initialChannelId, channelsData, activeChannelId])
 
   const activeChannel = useMemo(() => {
-    return channelsData.find((c) => c.id === activeChannelId) || channelsData[0] || INITIAL_CHANNELS[0]
+    return channelsData.find((c) => c.id === activeChannelId) || channelsData[0] || null
   }, [channelsData, activeChannelId])
 
   // ─── 2. Query Messages ──────────────────────────────────────────────────────
@@ -95,10 +93,10 @@ export function useCommunity(
         if (Array.isArray(msgs)) {
           return msgs as CommunityMessage[]
         }
-        return SEED_MESSAGES[activeChannelId] || []
+        return []
       } catch (err) {
-        console.warn(`Failed to fetch messages for ${activeChannelId}, using local seed:`, err)
-        return SEED_MESSAGES[activeChannelId] || []
+        console.warn(`Failed to fetch messages for ${activeChannelId}:`, err)
+        return []
       }
     },
     enabled: Boolean(activeChannelId),
@@ -106,8 +104,8 @@ export function useCommunity(
   })
 
   const activeMessages = useMemo(() => {
-    return messagesData || SEED_MESSAGES[activeChannelId] || []
-  }, [messagesData, activeChannelId])
+    return messagesData || []
+  }, [messagesData])
 
   // ─── 3. Real-Time WebSocket Connection ──────────────────────────────────────
   useEffect(() => {

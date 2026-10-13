@@ -111,6 +111,13 @@ async def lifespan(app: FastAPI):
 
     # ── Shutdown ──────────────────────────────────────────────────────────────
     logger.info("Shutting down application...")
+    try:
+        from app.core.http_client import close_http_client
+        await close_http_client()
+        logger.info("HTTP client connection pool closed.")
+    except Exception as e:
+        logger.warning(f"Error closing HTTP client pool: {e}")
+
     redis_pool = get_redis_pool()
     if redis_pool:
         try:
