@@ -29,3 +29,14 @@ helm.sh/chart: {{ include "learniox.name" . }}-{{ .Chart.Version | replace "+" "
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/part-of: learniox
 {{- end }}
+
+{{/*
+Resolve the Secret name (pre-created external secret or chart-managed secret).
+*/}}
+{{- define "learniox.secretName" -}}
+{{- if .Values.secrets.create -}}
+{{ include "learniox.fullname" . }}-secrets
+{{- else -}}
+{{ .Values.secrets.existingSecret | default (printf "%s-secrets" (include "learniox.fullname" .)) }}
+{{- end -}}
+{{- end }}

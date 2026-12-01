@@ -31,13 +31,6 @@ spec:
                 name: {{ include "learniox.fullname" . }}-gateway
                 port:
                   number: 8080
-          - path: /uploads
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ include "learniox.fullname" . }}-server
-                port:
-                  number: 8000
           - path: /
             pathType: Prefix
             backend:

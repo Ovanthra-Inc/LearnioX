@@ -1,7 +1,7 @@
+import asyncio
 import logging
 import os
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Optional, Tuple
 from app.core.config import settings
@@ -59,11 +59,12 @@ class AudioProcessingUtils:
 
         return True, "Valid"
 
-    def probe_media_duration(self, file_path: str) -> float:
+    async def probe_media_duration(self, file_path: str) -> float:
         """Probes media duration in seconds using ffprobe or file size estimation."""
         if not os.path.exists(file_path):
             return 0.0
 
+        proc = None
         try:
             cmd = [
                 "ffprobe",
@@ -72,9 +73,21 @@ class AudioProcessingUtils:
                 "-of", "default=noprint_wrappers=1:nokey=1",
                 file_path,
             ]
-            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
-            if result.returncode == 0 and result.stdout.strip():
-                return float(result.stdout.strip())
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10.0)
+            if proc.returncode == 0 and stdout:
+                decoded = stdout.decode("utf-8", errors="ignore").strip()
+                if decoded:
+                    return float(decoded)
+        except asyncio.TimeoutError:
+            if proc is not None:
+                proc.kill()
+                await proc.wait()
+            logger.debug("ffprobe duration probe timed out after 10s.")
         except Exception as e:
             logger.debug(f"ffprobe duration probe notice: {e}")
 
@@ -84,7 +97,7 @@ class AudioProcessingUtils:
         except Exception:
             return 30.0
 
-    def extract_audio_if_needed(self, media_path: str, job_id: str) -> str:
+    async def extract_audio_if_needed(self, media_path: str, job_id: str) -> str:
         """
         If the file is video or container format, extracts mono 16kHz audio via FFmpeg.
         Returns the path to the ready-to-transcribe audio file.
@@ -97,6 +110,7 @@ class AudioProcessingUtils:
             logger.warning("FFmpeg binary not found on PATH. Using original media file directly.")
             return str(media_path)
 
+        proc = None
         try:
             cmd = [
                 "ffmpeg",
@@ -109,11 +123,22 @@ class AudioProcessingUtils:
                 "-b:a", "64k",
                 str(output_audio_path),
             ]
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
-            if res.returncode == 0 and output_audio_path.exists():
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            await asyncio.wait_for(proc.communicate(), timeout=120.0)
+            if proc.returncode == 0 and output_audio_path.exists():
                 return str(output_audio_path)
             else:
                 return str(media_path)
+        except asyncio.TimeoutError:
+            if proc is not None:
+                proc.kill()
+                await proc.wait()
+            logger.error("FFmpeg audio extraction timed out after 120s. Using source file.")
+            return str(media_path)
         except Exception as exc:
             logger.error(f"FFmpeg audio extraction error: {exc}. Using source file.")
             return str(media_path)

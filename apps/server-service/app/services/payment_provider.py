@@ -138,6 +138,7 @@ class RazorpayProvider(PaymentProvider):
         payment = await loop.run_in_executor(None, lambda: self.client.payment.fetch(provider_payment_id))
         return {
             "provider_payment_id": provider_payment_id,
+            "order_id": payment.get("order_id"),
             "status": payment["status"],
             "amount": float(payment.get("amount", 0)) / 100,
             "currency": payment.get("currency", "INR"),

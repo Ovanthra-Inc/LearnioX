@@ -1,4 +1,5 @@
 import asyncio
+import os
 from logging.config import fileConfig
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
@@ -15,7 +16,7 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
-db_url = settings.DATABASE_URL
+db_url = os.getenv("DIRECT_DATABASE_URL") or settings.DATABASE_URL
 if db_url.startswith("postgresql://"):
     db_url = db_url.replace("postgresql://", "postgresql+asyncpg://", 1)
 config.set_main_option("sqlalchemy.url", db_url)

@@ -7,6 +7,7 @@ from app.modules.assessments.schemas import (
     GradeAssessmentRequest,
     GradeAssessmentResponse,
 )
+from app.core.metrics import AI_ASSESSMENTS_GENERATED_TOTAL
 from app.modules.assessments.service import assessment_module_service
 
 router = APIRouter(prefix="/assessments", tags=["Assessments AI"])
@@ -40,6 +41,10 @@ async def generate_assessments(request: GenerateAssessmentRequest):
     test cases, options, matching pairs, rubrics) across any of the 14 assessment types.
     """
     result = await assessment_module_service.generate_assessments(request)
+    AI_ASSESSMENTS_GENERATED_TOTAL.labels(
+        type=request.assessment_type.value,
+        difficulty=request.difficulty.value,
+    ).inc(result.count)
     return APIResponse.ok(
         data=result,
         message=f"Generated {result.count} {request.assessment_type.value} assessment item(s) for topic '{request.topic}'",
@@ -79,15 +84,21 @@ async def get_assessment_task(task_id: str):
 
     key = f"assessment:task:{task_id}"
     data = None
+    redis_client = None
     try:
         redis_client = Redis.from_url(settings.REDIS_URL, decode_responses=True)
         raw = await redis_client.get(key)
-        await redis_client.aclose()
         if raw:
             import json
             data = json.loads(raw)
     except Exception:
         pass
+    finally:
+        if redis_client is not None:
+            try:
+                await redis_client.aclose()
+            except Exception:
+                pass
 
     if not data:
         return APIResponse.fail(message="Task not found", code="TASK_NOT_FOUND")

@@ -174,6 +174,16 @@ export default function CourseLearningWorkspacePage() {
   const { data: courseDetail } = useCourseDetail(courseId)
   const { updateProgress, completeLesson } = useCurriculumMutations()
 
+  useEffect(() => {
+    localStorage.removeItem("learniox_active_institution_id")
+  }, [courseId])
+
+  useEffect(() => {
+    if (courseDetail?.institution_id) {
+      localStorage.setItem("learniox_active_institution_id", courseDetail.institution_id)
+    }
+  }, [courseDetail?.institution_id])
+
   const modules: Module[] = useMemo(() => {
     if (structureData?.modules && structureData.modules.length > 0) {
       return structureData.modules.map((mod) => ({
@@ -184,7 +194,7 @@ export default function CourseLearningWorkspacePage() {
           const secs = (l.duration || 600) % 60
           const fileId = l.content?.file_id
           const videoUrl = fileId
-            ? `/api/v1/storage/preview/${fileId}`
+            ? `/api/v1/storage/files/${fileId}/preview`
             : l.content?.file_url || l.content?.external_url
           return {
             id: l.id,
@@ -200,7 +210,7 @@ export default function CourseLearningWorkspacePage() {
         }),
       }))
     }
-    return COURSE_PLAYLIST_DATA.modules
+    return []
   }, [structureData])
 
   // Active Lesson State
@@ -1690,6 +1700,7 @@ export default function CourseLearningWorkspacePage() {
           isOpen={isTutorOpen}
           onClose={() => setIsTutorOpen(false)}
           courseId={courseId}
+          institutionId={courseDetail?.institution_id}
           courseTitle={COURSE_PLAYLIST_DATA.title}
           lessonId={activeLessonId}
           lessonTitle={currentLesson.title}

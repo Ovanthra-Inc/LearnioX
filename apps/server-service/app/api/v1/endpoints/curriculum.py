@@ -23,7 +23,9 @@ async def get_course_structure(
     current_user: Optional[User] = Depends(get_optional_user),
     service: CurriculumService = Depends(get_curriculum_service),
 ):
-    result = await service.get_course_structure(course_id=course_id)
+    result = await service.get_course_structure(
+        course_id=course_id, user_id=current_user.id if current_user else None
+    )
     return APIResponse.ok(data=result, message="Course curriculum structure compiled successfully")
 
 

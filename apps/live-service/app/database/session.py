@@ -1,4 +1,5 @@
 from typing import AsyncGenerator
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 from app.core.config import settings
@@ -22,9 +23,6 @@ else:
     engine_kwargs["pool_pre_ping"] = True
     engine_kwargs["connect_args"] = {
         "statement_cache_size": getattr(settings, "DB_STATEMENT_CACHE_SIZE", 0),
-        "server_settings": {
-            "statement_timeout": "15000",  # 15s query timeout to prevent pool starvation
-        },
     }
 
 engine = create_async_engine(db_url, **engine_kwargs)
@@ -41,6 +39,8 @@ AsyncSessionLocal = async_sessionmaker(
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with AsyncSessionLocal() as session:
         try:
+            if "sqlite" not in db_url:
+                await session.execute(text("SET LOCAL statement_timeout = '15000'"))
             yield session
             await session.commit()
         except Exception:

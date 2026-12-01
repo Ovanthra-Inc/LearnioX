@@ -73,51 +73,86 @@ class CommunityRepository:
         if filters:
             stmt = stmt.where(and_(*filters))
 
-        stmt = stmt.order_by(CommunityChannel.created_at.asc())
+        stmt = stmt.order_by(CommunityChannel.created_at.asc()).limit(100)
         result = await self.db.execute(stmt)
         channels = result.scalars().all()
+        if not channels:
+            return []
 
-        channel_data = []
+        channel_ids = [ch.id for ch in channels]
+
+        # Batch-fetch latest message per channel
+        latest_subq = (
+            select(
+                CommunityMessage.channel_id.label("channel_id"),
+                func.max(CommunityMessage.created_at).label("max_created_at"),
+            )
+            .where(
+                CommunityMessage.channel_id.in_(channel_ids),
+                CommunityMessage.is_deleted == False,
+            )
+            .group_by(CommunityMessage.channel_id)
+            .subquery()
+        )
+        last_msgs_stmt = (
+            select(CommunityMessage)
+            .join(
+                latest_subq,
+                and_(
+                    CommunityMessage.channel_id == latest_subq.c.channel_id,
+                    CommunityMessage.created_at == latest_subq.c.max_created_at,
+                ),
+            )
+            .where(CommunityMessage.is_deleted == False)
+            .options(selectinload(CommunityMessage.sender))
+        )
+        last_msgs_by_channel = {
+            msg.channel_id: msg
+            for msg in (await self.db.execute(last_msgs_stmt)).scalars().all()
+        }
+
+        # Batch-fetch unread counts for channels where user has last_read_at
+        unread_filters = []
+        user_members_by_channel = {}
         for ch in channels:
-            # Check user membership
             user_member = None
             if user_id:
                 for m in ch.members:
                     if m.user_id == user_id:
                         user_member = m
                         break
-
-            # Fetch last message for this channel
-            last_msg_stmt = (
-                select(CommunityMessage)
-                .where(
-                    CommunityMessage.channel_id == ch.id,
-                    CommunityMessage.is_deleted == False,
-                )
-                .options(selectinload(CommunityMessage.sender))
-                .order_by(CommunityMessage.created_at.desc())
-                .limit(1)
-            )
-            last_msg_res = await self.db.execute(last_msg_stmt)
-            last_msg = last_msg_res.scalars().first()
-
-            # Calculate unread count
-            unread_count = 0
+            user_members_by_channel[ch.id] = user_member
             if user_member and user_member.last_read_at:
-                unread_stmt = (
-                    select(func.count(CommunityMessage.id))
-                    .where(
+                unread_filters.append(
+                    and_(
                         CommunityMessage.channel_id == ch.id,
                         CommunityMessage.created_at > user_member.last_read_at,
-                        CommunityMessage.is_deleted == False,
                     )
                 )
-                unread_res = await self.db.execute(unread_stmt)
-                unread_count = unread_res.scalar() or 0
-            elif not user_member:
-                unread_count = 0
 
-            channel_data.append((ch, user_member, last_msg, unread_count))
+        unread_by_channel: dict = {}
+        if unread_filters:
+            unread_stmt = (
+                select(CommunityMessage.channel_id, func.count(CommunityMessage.id))
+                .where(
+                    or_(*unread_filters),
+                    CommunityMessage.is_deleted == False,
+                )
+                .group_by(CommunityMessage.channel_id)
+            )
+            unread_by_channel = {
+                ch_id: cnt for ch_id, cnt in (await self.db.execute(unread_stmt)).fetchall()
+            }
+
+        channel_data = [
+            (
+                ch,
+                user_members_by_channel.get(ch.id),
+                last_msgs_by_channel.get(ch.id),
+                unread_by_channel.get(ch.id, 0),
+            )
+            for ch in channels
+        ]
 
         return channel_data
 

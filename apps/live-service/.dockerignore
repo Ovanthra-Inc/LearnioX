@@ -42,3 +42,9 @@ uploads/*
 Thumbs.db
 *.swp
 README.md
+
+# TLS / Private Keys & Certificates
+*.pem
+*.key
+*.cert
+*.crt

@@ -209,3 +209,38 @@ async def test_setup_agent_upstream_connection_failure():
     course_step = next(s for s in resp.plan.steps if s.action == "PROVISION_COURSE")
     assert course_step.status == "FAILED"
     assert "Connection refused" in course_step.error
+
+
+@pytest.mark.asyncio
+async def test_setup_agent_generate_plan_accepts_system_prompt():
+    """All BaseLLMProvider implementations accept system_prompt without TypeError."""
+    import json
+    from unittest.mock import AsyncMock
+    from app.providers.mock import MockLLMProvider
+
+    provider = MockLLMProvider()
+    llm_plan = {
+        "title": "LLM Synthesized Bootcamp",
+        "estimated_duration_seconds": 3,
+        "steps": [
+            {
+                "step_id": "step_1",
+                "action": "PROVISION_COURSE",
+                "title": "Create Bootcamp Course",
+                "description": "Provisions course via LLM plan",
+                "payload": {"title": "LLM Bootcamp", "price": 99},
+                "depends_on": [],
+            }
+        ],
+    }
+    provider.generate_text = AsyncMock(wraps=provider.generate_text, return_value=json.dumps(llm_plan))
+
+    orchestrator = SetupAgentOrchestrator()
+    orchestrator.ai_provider = provider
+    plan = await orchestrator.generate_plan("Create LLM Bootcamp", institution_id="inst-1")
+
+    provider.generate_text.assert_awaited_once()
+    assert provider.generate_text.call_args.kwargs.get("system_prompt")
+    assert plan.title == "LLM Synthesized Bootcamp"
+    assert len(plan.steps) == 1
+

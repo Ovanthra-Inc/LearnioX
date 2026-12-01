@@ -17,8 +17,9 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-body-size: "500m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
     nginx.ingress.kubernetes.io/configuration-snippet: |
-      more_clear_input_headers "X-User-ID" "X-User-Role" "X-User-Email" "X-Institution-ID";
+      more_clear_input_headers "X-User-ID" "X-User-Role" "X-User-Email" "X-Internal-Key";
   hosts:
     - host: learniox.com
       paths:
@@ -30,10 +31,6 @@ ingress:
           pathType: Prefix
           service: api-gateway
           port: 8080
-        - path: /uploads
-          pathType: Prefix
-          service: server-service
-          port: 8000
         - path: /
           pathType: Prefix
           service: client-service
@@ -207,7 +204,7 @@ taskWorker:
 # Database connection pooling proxy
 pgbouncer:
   enabled: true
-  replicaCount: 1
+  replicaCount: 2
   image:
     repository: edoburu/pgbouncer
     tag: "v1.22.1"
@@ -220,3 +217,29 @@ pgbouncer:
 podDisruptionBudgets:
   enabled: true
   minAvailable: 1
+
+# Secret Management (prefer ExternalSecrets / SealedSecrets in production)
+secrets:
+  create: false
+  existingSecret: ""
+  secretKey: ""
+  internalApiKey: ""
+  webhookSecret: ""
+  postgresUser: ""
+  postgresPassword: ""
+  postgresDb: "learniox"
+  databaseUrl: ""
+  redisPassword: ""
+  redisUrl: ""
+
+# External Managed / In-Cluster Database & Cache Endpoints
+externalDependencies:
+  postgres:
+    host: "postgres"
+    port: "5432"
+  pgbouncer:
+    host: "pgbouncer"
+    port: "6432"
+  redis:
+    host: "redis-master"
+    port: "6379"

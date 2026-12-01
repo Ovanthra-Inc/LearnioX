@@ -64,6 +64,17 @@ async def test_full_course_purchase_and_refund_lifecycle(payment_service):
     payment_service.enrollment_repo.find_enrollment = AsyncMock(return_value=None)
 
     # 1. Initiate purchase (with mock provider configured)
+    payment_service.provider.create_order = AsyncMock(
+        return_value={
+            "provider": "MOCK",
+            "provider_order_id": "order_mock_123",
+            "key_id": "mock_key",
+        }
+    )
+    payment_service.provider.verify_signature = AsyncMock(return_value=True)
+    payment_service.provider.verify_payment = AsyncMock(return_value=True)
+    payment_service.repo.confirm_payment = AsyncMock()
+
     fake_pending_payment = MagicMock()
     fake_pending_payment.id = payment_id
     fake_pending_payment.amount = Decimal("99.99")

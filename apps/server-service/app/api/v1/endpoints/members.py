@@ -91,7 +91,7 @@ async def search_members(
     status: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("member.view")),
     service: MemberService = Depends(get_member_service),
 ):
     result = await service.list_members(
@@ -111,7 +111,7 @@ async def search_members(
 )
 async def get_member_statistics(
     institution_id: UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("member.view")),
     service: MemberService = Depends(get_member_service),
 ):
     result = await service.get_member_statistics(institution_id=institution_id)
@@ -144,7 +144,7 @@ async def get_institution_activity(
 async def get_member_details(
     institution_id: UUID,
     member_id: UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("member.view")),
     service: MemberService = Depends(get_member_service),
 ):
     result = await service.get_member(member_id=member_id, institution_id=institution_id)
@@ -228,7 +228,7 @@ async def activate_member(
 async def get_member_activity(
     institution_id: UUID,
     member_id: UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("member.view")),
     service: MemberService = Depends(get_member_service),
 ):
     result = await service.get_member_activity(member_id=member_id, institution_id=institution_id)
@@ -245,7 +245,7 @@ async def list_institution_invites(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     status: Optional[str] = Query("PENDING"),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("member.view")),
     service: MemberService = Depends(get_member_service),
 ):
     # FIX #11: call service method instead of service.repo directly
@@ -263,7 +263,7 @@ async def list_institution_invites(
 async def delete_institution_invite(
     institution_id: UUID,
     invite_id: UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("member.invite")),
     service: MemberService = Depends(get_member_service),
 ):
     # FIX #12: raise NotFoundException if invite not found instead of silently returning 200

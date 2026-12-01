@@ -4,6 +4,11 @@ PERMISSIONS_CATALOG = [
     {"code": "institution.update", "name": "Update Institution", "category": "Institution", "description": "Update institution branding & details"},
     {"code": "institution.delete", "name": "Delete Institution", "category": "Institution", "description": "Soft delete institution"},
     {"code": "institution.settings", "name": "Manage Settings", "category": "Institution", "description": "Update institution settings"},
+    {"code": "institution.settings.view", "name": "View Settings", "category": "Institution", "description": "View institution settings"},
+
+    # Roles
+    {"code": "role.view", "name": "View Roles", "category": "Roles", "description": "View institution roles and permissions"},
+    {"code": "role.manage", "name": "Manage Roles", "category": "Roles", "description": "Create, update, delete, and configure roles"},
 
     # Members
     {"code": "member.invite", "name": "Invite Members", "category": "Members", "description": "Invite team members"},
@@ -38,14 +43,17 @@ PERMISSIONS_CATALOG = [
     {"code": "student.view", "name": "View Students", "category": "Students", "description": "View student list"},
     {"code": "student.progress", "name": "Track Progress", "category": "Students", "description": "View student progress"},
     {"code": "student.enrollment", "name": "Manage Enrollment", "category": "Students", "description": "Enroll or unenroll students"},
+    {"code": "student.manage", "name": "Manage Students", "category": "Students", "description": "Manage student enrollments and status"},
 
     # Analytics
     {"code": "analytics.view", "name": "View Analytics", "category": "Analytics", "description": "View platform analytics"},
+    {"code": "course.analytics", "name": "View Course Analytics", "category": "Analytics", "description": "View course-level analytics"},
     {"code": "analytics.export", "name": "Export Analytics", "category": "Analytics", "description": "Export analytics data"},
 
-    # Payments
+    # Payments & Memberships
     {"code": "payment.view", "name": "View Payments", "category": "Payments", "description": "View transaction history"},
     {"code": "payment.manage", "name": "Manage Payments", "category": "Payments", "description": "Manage payouts & pricing"},
+    {"code": "membership.manage", "name": "Manage Memberships", "category": "Payments", "description": "Manage institution membership plans"},
 
     # Certificates
     {"code": "certificate.generate", "name": "Generate Certificate", "category": "Certificates", "description": "Issue certificates"},

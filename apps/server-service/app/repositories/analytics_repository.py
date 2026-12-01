@@ -75,7 +75,7 @@ class AnalyticsRepository:
                 errors += 1
 
         if accepted > 0:
-            await self.db.commit()
+            await self.db.flush()
 
         return accepted, deduplicated, errors
 
@@ -156,47 +156,55 @@ class AnalyticsRepository:
         Calculates cohort-based retention for learners and creators based on Meaningful Activity.
         """
         now = datetime.now(timezone.utc)
-        cohort_buckets: List[CohortBucket] = []
+        window_start = now - timedelta(days=lookback_periods * 7)
 
-        # Meaningful learning events: lesson completion, quiz attempt, course completion
+        # 1. Single batched enrollment fetch for the entire lookback window
+        enr_query = select(Enrollment.user_id, Enrollment.enrolled_at).where(
+            Enrollment.enrolled_at >= window_start,
+            Enrollment.enrolled_at < now,
+        )
+        if tenant_id:
+            enr_query = enr_query.where(Enrollment.institution_id == tenant_id)
+        enr_rows = (await self.db.execute(enr_query)).fetchall()
+
+        # 2. Single batched activity fetch for all acquired users
+        all_user_ids = list({row[0] for row in enr_rows})
+        events_by_user: Dict[UUID, List[datetime]] = {}
+        if all_user_ids:
+            ev_query = select(AnalyticsEvent.user_id, AnalyticsEvent.created_at).where(
+                AnalyticsEvent.user_id.in_(all_user_ids),
+                AnalyticsEvent.created_at >= window_start,
+                AnalyticsEvent.created_at < now,
+            )
+            if tenant_id:
+                ev_query = ev_query.where(AnalyticsEvent.tenant_id == tenant_id)
+            for uid, created_at in (await self.db.execute(ev_query)).fetchall():
+                events_by_user.setdefault(uid, []).append(created_at)
+
+        cohort_buckets: List[CohortBucket] = []
         for period_idx in range(lookback_periods - 1, -1, -1):
             cohort_start = now - timedelta(days=(period_idx + 1) * 7)
             cohort_end = now - timedelta(days=period_idx * 7)
             cohort_label = cohort_start.strftime("%Y-W%W")
 
-            # Count new distinct active learners acquired or first active in this window
-            enr_query = select(distinct(Enrollment.user_id)).where(
-                Enrollment.enrolled_at >= cohort_start,
-                Enrollment.enrolled_at < cohort_end,
-            )
-            if tenant_id:
-                enr_query = enr_query.where(Enrollment.institution_id == tenant_id)
-
-            res = await self.db.execute(enr_query)
-            cohort_user_ids = [row[0] for row in res.fetchall()]
+            cohort_user_ids = {
+                uid for uid, enrolled_at in enr_rows if cohort_start <= enrolled_at < cohort_end
+            }
             cohort_size = len(cohort_user_ids)
 
             retention_by_period: Dict[str, float] = {}
             if cohort_size > 0:
                 retention_by_period["0"] = 100.0
-                # Check retention in subsequent periods
                 for future_offset in range(1, lookback_periods - period_idx):
                     ret_start = cohort_start + timedelta(days=future_offset * 7)
                     ret_end = ret_start + timedelta(days=7)
                     if ret_start > now:
                         break
-
-                    # Count how many returned for an active event
-                    ret_query = select(func.count(distinct(AnalyticsEvent.user_id))).where(
-                        AnalyticsEvent.user_id.in_(cohort_user_ids),
-                        AnalyticsEvent.created_at >= ret_start,
-                        AnalyticsEvent.created_at < ret_end,
+                    retained_count = sum(
+                        1
+                        for uid in cohort_user_ids
+                        if any(ret_start <= ts < ret_end for ts in events_by_user.get(uid, ()))
                     )
-                    if tenant_id:
-                        ret_query = ret_query.where(AnalyticsEvent.tenant_id == tenant_id)
-
-                    ret_res = await self.db.execute(ret_query)
-                    retained_count = ret_res.scalar_one() or 0
                     retention_by_period[str(future_offset)] = round(retained_count / cohort_size * 100.0, 1)
             else:
                 retention_by_period["0"] = 0.0
@@ -390,7 +398,7 @@ class AnalyticsRepository:
             status="ACTIVE",
         )
         self.db.add(exp)
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(exp)
         return exp
 
@@ -428,5 +436,5 @@ class AnalyticsRepository:
             exposed_at=datetime.now(timezone.utc),
         )
         self.db.add(exposure)
-        await self.db.commit()
+        await self.db.flush()
         return True

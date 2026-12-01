@@ -61,23 +61,7 @@ async def get_submission_by_id(
     current_user: User = Depends(get_current_active_user),
     service: AssessmentService = Depends(get_assessment_service),
 ):
-    result = await service.repo.get_submission_by_id(submission_id)
-    if not result:
-        return APIResponse.fail(message="Submission not found", code="NOT_FOUND")
-
-    resp = SubmissionResponse(
-        id=result.id,
-        assignment_id=result.assignment_id,
-        student_id=result.student_id,
-        file_id=result.file_id,
-        file_url=service._resolve_file_url(result.file_id),
-        remarks=result.remarks,
-        marks=result.marks,
-        feedback=result.feedback,
-        status=result.status.value if hasattr(result.status, "value") else str(result.status),
-        submitted_at=result.submitted_at,
-        graded_at=result.graded_at,
-    )
+    resp = await service.get_submission(submission_id=submission_id, user_id=current_user.id)
     return APIResponse.ok(data=resp, message="Submission details retrieved")
 
 

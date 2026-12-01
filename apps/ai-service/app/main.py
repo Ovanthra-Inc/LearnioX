@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 import logging
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.core.config import settings
@@ -8,6 +9,7 @@ from app.core.logging_config import setup_logging
 from app.core.telemetry import setup_telemetry
 from app.core.metrics import AIMetricsMiddleware, metrics_endpoint
 from app.api.v1.router import api_v1_router
+from app.middleware.auth import AIAuthRateLimitMiddleware, close_tenant_check_client
 from app.schemas.response import APIResponse
 
 logger = setup_logging("ai-service", log_level="DEBUG" if settings.DEBUG else "INFO")
@@ -28,6 +30,7 @@ async def lifespan(app: FastAPI):
             )
         logger.warning("No AI API keys set — running with local deterministic simulation mode.")
     yield
+    await close_tenant_check_client()
     logger.info("Shutting down LearnioX AI Microservice...")
 
 
@@ -35,8 +38,8 @@ app = FastAPI(
     title="LearnioX AI Intelligence & Assessment Microservice",
     version="1.0.0",
     description="Dedicated microservice for 14-type assessment grading, automated quiz generation, and AI intelligence.",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if settings.DEBUG else None,
+    redoc_url="/redoc" if settings.DEBUG else None,
     lifespan=lifespan,
 )
 
@@ -50,7 +53,6 @@ app.add_middleware(
 )
 app.add_middleware(AIMetricsMiddleware, service_name="ai-service")
 
-from app.middleware.auth import AIAuthRateLimitMiddleware
 app.add_middleware(AIAuthRateLimitMiddleware)
 
 
@@ -79,16 +81,44 @@ async def ai_service_exception_handler(request: Request, exc: AIServiceException
     )
 
 
+# Unified HTTPException & Validation Handlers
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    detail = exc.detail
+    if isinstance(detail, dict) and "success" in detail:
+        return JSONResponse(status_code=exc.status_code, content=detail)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=APIResponse.fail(
+            message=str(detail),
+            code=f"HTTP_{exc.status_code}",
+        ).model_dump(),
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content=APIResponse.fail(
+            message="Validation failed",
+            code="VALIDATION_ERROR",
+            details=[str(err.get("msg", err)) for err in exc.errors()],
+        ).model_dump(),
+    )
+
+
 # Global Exception Handler
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     logger.error(f"Unhandled AI Service Error on {request.url.path}: {exc}", exc_info=True)
+    is_prod = settings.ENVIRONMENT.lower() == "production"
     return JSONResponse(
         status_code=500,
         content=APIResponse.fail(
             message="An unexpected error occurred in AI Service",
             code="AI_SERVICE_INTERNAL_ERROR",
-            details=[str(exc)],
+            details=[] if is_prod else [str(exc)],
         ).model_dump(),
     )
 
@@ -113,10 +143,19 @@ async def root_ready():
         or bool(settings.GEMINI_API_KEY)
         or settings.ENVIRONMENT.lower() != "production"
     )
+    if not configured:
+        return JSONResponse(
+            status_code=503,
+            content=APIResponse.fail(
+                message="AI Service provider is not configured",
+                code="AI_SERVICE_NOT_READY",
+                details=["Missing configured AI provider credentials"],
+            ).model_dump(),
+        )
     return APIResponse.ok(
         data={
             "service": "ai-service",
-            "status": "healthy" if configured else "unhealthy",
+            "status": "healthy",
             "provider": settings.AI_PROVIDER,
             "configured": configured,
         },

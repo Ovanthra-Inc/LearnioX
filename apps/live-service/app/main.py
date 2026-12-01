@@ -1,6 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from redis.asyncio import ConnectionPool
@@ -60,6 +61,8 @@ async def lifespan(app: FastAPI):
     await community_ws_manager.shutdown()
     if ws_manager.redis_pool:
         await ws_manager.redis_pool.disconnect()
+    from app.services.internal_client import close_internal_http_client
+    await close_internal_http_client()
     await engine.dispose()
 
 
@@ -92,17 +95,51 @@ async def request_logging_middleware(request: Request, call_next):
     return response
 
 
+# Unified HTTPException & Validation Handlers
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    detail = exc.detail
+    if isinstance(detail, dict) and "success" in detail:
+        return JSONResponse(status_code=exc.status_code, content=detail)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "success": False,
+            "message": str(detail),
+            "data": None,
+            "error": {"code": f"HTTP_{exc.status_code}", "details": [str(detail)]},
+        },
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={
+            "success": False,
+            "message": "Validation failed",
+            "data": None,
+            "error": {
+                "code": "VALIDATION_ERROR",
+                "details": [str(err.get("msg", err)) for err in exc.errors()],
+            },
+        },
+    )
+
+
 # Global Exception Handler
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     logger.error(f"Unhandled error in live-service: {str(exc)}", exc_info=True)
+    is_prod = settings.ENVIRONMENT.lower() == "production"
     return JSONResponse(
         status_code=500,
         content={
             "success": False,
             "message": "An internal error occurred in Live Classroom service.",
             "data": None,
-            "error": {"code": "INTERNAL_SERVER_ERROR", "details": [str(exc)]},
+            "error": {"code": "INTERNAL_SERVER_ERROR", "details": [] if is_prod else [str(exc)]},
         },
     )
 
@@ -146,30 +183,41 @@ async def live_readiness():
 
     redis_ok = False
     redis_err = None
+    r = None
     try:
         if ws_manager.redis_pool:
             r = Redis(connection_pool=ws_manager.redis_pool)
-            redis_ok = await asyncio.wait_for(r.ping(), timeout=2.0)
+            redis_ok = bool(await asyncio.wait_for(r.ping(), timeout=2.0))
     except Exception as exc:
         redis_err = str(exc)
+    finally:
+        if r is not None:
+            try:
+                await r.aclose()
+            except Exception:
+                pass
 
-    is_ready = db_ok or settings.DEBUG or settings.ENVIRONMENT != "production"
+    is_prod = settings.ENVIRONMENT.lower() == "production"
+    is_ready = (db_ok and redis_ok) if is_prod else (db_ok or settings.DEBUG or not is_prod)
     status_code = 200 if is_ready else 503
 
     return JSONResponse(
         status_code=status_code,
         content={
             "success": is_ready,
-            "message": f"Live Service readiness: {'healthy' if db_ok and redis_ok else ('degraded' if db_ok else 'unhealthy')}",
+            "message": f"Live Service readiness: {'healthy' if db_ok and redis_ok else ('degraded' if db_ok and not is_prod else 'unhealthy')}",
             "data": {
                 "status": "healthy" if is_ready else "unhealthy",
                 "service": "live-service",
                 "dependencies": {
                     "postgresql": "ok" if db_ok else "error",
-                    "redis": "ok" if redis_ok else "degraded",
+                    "redis": "ok" if redis_ok else ("error" if is_prod else "degraded"),
                 },
             },
-            "error": None if is_ready else {"code": "SERVICE_NOT_READY", "details": [f"Database: {db_err}"]},
+            "error": None if is_ready else {
+                "code": "SERVICE_NOT_READY",
+                "details": ["Service dependencies unavailable"] if is_prod else [f"Database: {db_err}", f"Redis: {redis_err}"],
+            },
         },
     )
 

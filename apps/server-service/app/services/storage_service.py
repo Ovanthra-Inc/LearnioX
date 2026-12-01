@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import logging
+import mimetypes
 import os
 import re
 import shutil
@@ -10,6 +11,7 @@ from typing import List, Optional, Tuple
 from uuid import UUID
 from fastapi import UploadFile
 from fastapi.responses import FileResponse as FastAPIFileResponse, RedirectResponse, StreamingResponse
+from sqlalchemy import Text, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger("server-service.storage")
@@ -36,9 +38,16 @@ from app.schemas.storage import (
 # Upload categories and subdirectories
 ALLOWED_EXTENSIONS = {
     "image": {"jpg", "jpeg", "png", "webp"},
-    "video": {"mp4", "mov", "mkv"},
+    "video": {"mp4", "mov", "mkv", "webm"},
     "pdf": {"pdf"},
     "doc": {"doc", "docx", "xlsx", "pptx", "zip", "txt"},
+    "audio": {"wav", "mp3", "ogg", "m4a", "webm"},
+    "attachment": {
+        "jpg", "jpeg", "png", "webp", "mp4", "mov", "mkv", "webm",
+        "pdf", "doc", "docx", "xlsx", "pptx", "zip", "txt", "md",
+        "csv", "py", "ts", "tsx", "js", "jsx", "json", "css", "sql",
+        "sh", "yaml", "yml", "wav", "mp3", "ogg", "m4a",
+    },
 }
 
 SIZE_LIMITS = {
@@ -46,6 +55,8 @@ SIZE_LIMITS = {
     "pdf": 100 * 1024 * 1024,         # 100 MB
     "doc": 200 * 1024 * 1024,         # 200 MB
     "video": 5 * 1024 * 1024 * 1024,  # 5 GB
+    "audio": 100 * 1024 * 1024,
+    "attachment": 200 * 1024 * 1024,
 }
 
 # MED-05: Magic-byte signatures for MIME validation (extension → expected header bytes)
@@ -140,7 +151,12 @@ class StorageService:
 
         if category:
             allowed = ALLOWED_EXTENSIONS.get(category)
-            if allowed and ext not in allowed:
+            if not allowed:
+                raise ValidationException(
+                    message=f"Unsupported upload category '{category}'",
+                    error_code="INVALID_UPLOAD_CATEGORY",
+                )
+            if ext not in allowed:
                 raise ValidationException(
                     message=f"Invalid extension '.{ext}' for category '{category}'. Allowed: {', '.join(allowed)}",
                     error_code="INVALID_EXTENSION",
@@ -196,8 +212,10 @@ class StorageService:
 
         checksum = checksum
         relative_path = str(Path(folder) / stored_name).replace("\\", "/")
-        # MED-05: Always derive MIME from extension — do NOT trust client Content-Type
-        mime_type = upload_file.content_type or "application/octet-stream"
+        # Derive MIME from the filename extension; never trust the client header.
+        mime_type = mimetypes.guess_type(original_name)[0] or "application/octet-stream"
+        if ext in {"py", "ts", "tsx", "js", "jsx", "json", "css", "sql", "sh", "yaml", "yml", "md"}:
+            mime_type = "text/plain"
 
         return original_name, stored_name, total_size, relative_path, checksum, mime_type, ext
 
@@ -211,6 +229,7 @@ class StorageService:
     ) -> FileResponse:
         # CRIT-03: Sanitize folder path before any disk operation
         folder = self._sanitize_folder(folder)
+        category = category or "attachment"
 
         # HIGH-02: Stream the file to disk/cloud storage in 1MB chunks (memory bounded <50MB)
         rel_path = None
@@ -248,7 +267,63 @@ class StorageService:
             except Exception as e:
                 logger.warning(f"Could not enqueue HLS transcoding for file {record.id}: {e}")
 
-        return FileResponse.model_validate(record)
+        return FileResponse.model_validate(record).model_copy(
+            update={"url": f"/api/v1/storage/files/{record.id}/preview"}
+        )
+
+    async def _authorize_file_access(self, record, file_id: UUID, user_id: Optional[UUID]) -> None:
+        public_folders = {"avatars", "institutions/logos", "institutions/banners", "courses/thumbnails"}
+        if (user_id and record.uploaded_by == user_id) or record.is_public or record.folder in public_folders:
+            return
+
+        from app.models.curriculum import LessonContent, LessonResource
+        from app.services.access_service import AccessService
+
+        content_res = await self.db.execute(
+            select(LessonContent.lesson_id).where(LessonContent.file_id == file_id)
+        )
+        lesson_id = content_res.scalars().first()
+        if not lesson_id:
+            resource_res = await self.db.execute(
+                select(LessonResource.lesson_id).where(LessonResource.file_id == file_id)
+            )
+            lesson_id = resource_res.scalars().first()
+        if lesson_id:
+            access = await AccessService(self.db).can_access_lesson(lesson_id, user_id=user_id)
+            if access.allowed:
+                return
+
+        from app.models.community import CommunityMessage
+        from app.models.user import User
+        from app.services.community_service import CommunityService
+
+        message_res = await self.db.execute(
+            select(CommunityMessage.channel_id).where(
+                CommunityMessage.attachments.is_not(None),
+                cast(CommunityMessage.attachments, Text).ilike(f"%{file_id}%"),
+                CommunityMessage.is_deleted.is_(False),
+            ).distinct()
+        )
+        channel_ids = message_res.scalars().all()
+        if channel_ids:
+            user = None
+            if user_id:
+                user_res = await self.db.execute(select(User).where(User.id == user_id))
+                user = user_res.scalars().first()
+            community_service = CommunityService(self.db)
+            for channel_id in channel_ids:
+                channel_data = await community_service.repo.get_channel_by_id(
+                    channel_id, user_id=user_id
+                )
+                if not channel_data:
+                    continue
+                try:
+                    await community_service.verify_read_access(channel_data[0], user)
+                    return
+                except AppException:
+                    continue
+
+        raise ForbiddenException(message="Access denied to file", error_code="FILE_ACCESS_DENIED")
 
     async def upload_multiple(
         self,
@@ -316,34 +391,10 @@ class StorageService:
         record = await self.repo.get_file_by_id(file_id)
         if not record:
             raise NotFoundException(message="File not found", error_code="FILE_NOT_FOUND")
+        await self._authorize_file_access(record, file_id, user_id)
 
-        public_folders = {"avatars", "institutions/logos", "institutions/banners", "courses/thumbnails"}
-        is_owner = bool(user_id and record.uploaded_by == user_id)
-        is_asset = record.is_public or record.folder in public_folders
-
-        if not (is_owner or is_asset):
-            from app.models.curriculum import LessonContent, LessonResource
-            from app.services.access_service import AccessService
-            from sqlalchemy import select
-
-            access_svc = AccessService(self.db)
-            content_q = select(LessonContent.lesson_id).where(LessonContent.file_id == file_id)
-            content_res = await self.db.execute(content_q)
-            lesson_id = content_res.scalars().first()
-
-            if not lesson_id:
-                resource_q = select(LessonResource.lesson_id).where(LessonResource.file_id == file_id)
-                resource_res = await self.db.execute(resource_q)
-                lesson_id = resource_res.scalars().first()
-
-            if lesson_id:
-                access = await access_svc.can_access_lesson(lesson_id, user_id=user_id)
-                if not access.allowed:
-                    raise ForbiddenException(message=f"Access denied: {access.reason}", error_code="FILE_ACCESS_DENIED")
-            else:
-                raise ForbiddenException(message="Access denied to file", error_code="FILE_ACCESS_DENIED")
-
-        # Zero-RAM offload: HTTP 307 Redirect to Cloudflare R2 / S3 presigned URL or Nginx static alias
+        # Remote object stores may return a time-limited signed URL. Local
+        # storage always streams through this authorized route.
         redirect_url = await self.provider.get_download_url(
             record.path, filename=record.original_name, disposition="attachment"
         )
@@ -360,42 +411,17 @@ class StorageService:
             path=str(full_path),
             filename=record.original_name,
             media_type=record.mime_type,
+            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
         )
 
     async def preview_file(self, file_id: UUID, user_id: Optional[UUID] = None) -> FastAPIFileResponse:
         record = await self.repo.get_file_by_id(file_id)
         if not record:
             raise NotFoundException(message="File not found", error_code="FILE_NOT_FOUND")
+        await self._authorize_file_access(record, file_id, user_id)
 
-        # Public assets (avatars, logos, banners, thumbnails, or explicitly public files)
-        public_folders = {"avatars", "institutions/logos", "institutions/banners", "courses/thumbnails"}
-        is_owner = bool(user_id and record.uploaded_by == user_id)
-        is_asset = record.is_public or record.folder in public_folders
-
-        if not (is_owner or is_asset):
-            # Check if file is attached to course lesson content or resource that requester has access to
-            from app.models.curriculum import LessonContent, LessonResource
-            from app.services.access_service import AccessService
-            from sqlalchemy import select
-
-            access_svc = AccessService(self.db)
-            content_q = select(LessonContent.lesson_id).where(LessonContent.file_id == file_id)
-            content_res = await self.db.execute(content_q)
-            lesson_id = content_res.scalars().first()
-
-            if not lesson_id:
-                resource_q = select(LessonResource.lesson_id).where(LessonResource.file_id == file_id)
-                resource_res = await self.db.execute(resource_q)
-                lesson_id = resource_res.scalars().first()
-
-            if lesson_id:
-                access = await access_svc.can_access_lesson(lesson_id, user_id=user_id)
-                if not access.allowed:
-                    raise ForbiddenException(message=f"Access denied: {access.reason}", error_code="FILE_ACCESS_DENIED")
-            else:
-                raise ForbiddenException(message="Access denied to file", error_code="FILE_ACCESS_DENIED")
-
-        # Zero-RAM offload: HTTP 307 Redirect to Cloudflare R2 / S3 presigned URL or Nginx static alias
+        # Remote object stores may return a time-limited signed URL. Local
+        # storage always streams through this authorized route.
         redirect_url = await self.provider.get_download_url(
             record.path, filename=record.original_name, disposition="inline"
         )
@@ -411,7 +437,13 @@ class StorageService:
         return FastAPIFileResponse(
             path=str(full_path),
             media_type=record.mime_type,
-            headers={"Content-Disposition": f'inline; filename="{record.original_name}"'},
+            filename=record.original_name,
+            content_disposition_type=(
+                "attachment"
+                if record.extension.lower() in {"html", "htm", "xhtml", "svg", "xml", "js", "jsx"}
+                else "inline"
+            ),
+            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
         )
 
     async def get_hls_stream(
@@ -430,16 +462,27 @@ class StorageService:
 
         hls_dir = self.base_upload_dir / "hls" / str(file_id)
         target_name = segment if segment else "master.m3u8"
+        if segment and (
+            Path(segment).name != segment
+            or segment in {".", ".."}
+            or "/" in segment
+            or "\\" in segment
+        ):
+            raise ValidationException(
+                message="Invalid HLS segment path", error_code="INVALID_HLS_SEGMENT"
+            )
         target_path = hls_dir / target_name
 
         if hls_dir.exists() and target_path.exists():
+            await self._authorize_file_access(record, file_id, user_id)
             media_type = "application/vnd.apple.mpegurl" if target_name.endswith(".m3u8") else "video/mp2t"
             return FastAPIFileResponse(
                 path=str(target_path),
                 media_type=media_type,
                 headers={
-                    "Cache-Control": "public, max-age=3600",
+                    "Cache-Control": "private, no-store",
                     "Access-Control-Allow-Origin": "*",
+                    "X-Content-Type-Options": "nosniff",
                 },
             )
 
@@ -479,7 +522,7 @@ class StorageService:
         new_path = target_dir / record.stored_name
 
         if old_path.exists():
-            shutil.move(str(old_path), str(new_path))
+            await asyncio.to_thread(shutil.move, str(old_path), str(new_path))
 
         new_rel_path = str(Path(target_folder) / record.stored_name).replace("\\", "/")
         updated = await self.repo.update_file(
@@ -586,19 +629,28 @@ async def transcode_video_to_hls(file_id: str, input_path: str):
             str(master_m3u8),
             "-y",
         ]
+        proc = None
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            _, stderr = await proc.communicate()
+            _, stderr = await asyncio.wait_for(proc.communicate(), timeout=120.0)
             if proc.returncode == 0:
                 logger.info(f"HLS Transcoding completed for video {file_id}: {master_m3u8}")
                 return
             logger.warning(f"FFmpeg transcoding exited with {proc.returncode}: {stderr.decode('utf-8', errors='ignore')[:300]}")
+        except asyncio.TimeoutError:
+            logger.warning(f"FFmpeg transcoding timed out after 120s for video {file_id}")
+            if proc is not None and proc.returncode is None:
+                proc.kill()
+                await proc.wait()
         except Exception as e:
             logger.warning(f"FFmpeg execution failed: {e}")
+            if proc is not None and proc.returncode is None:
+                proc.kill()
+                await proc.wait()
 
     # Fallback VOD playlist wrapper referencing preview stream
     try:

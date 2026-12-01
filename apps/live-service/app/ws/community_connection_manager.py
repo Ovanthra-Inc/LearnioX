@@ -48,6 +48,9 @@ class CommunityConnectionManager:
     ):
         await websocket.accept()
 
+        from app.core.metrics import LIVE_ACTIVE_WEBSOCKETS
+        LIVE_ACTIVE_WEBSOCKETS.inc()
+
         if channel_id not in self.active_channels:
             self.active_channels[channel_id] = {}
             if self.redis_pool:
@@ -85,6 +88,8 @@ class CommunityConnectionManager:
         self.connection_meta.pop(connection_id, None)
         if channel_id in self.active_channels and connection_id in self.active_channels[channel_id]:
             self.active_channels[channel_id].pop(connection_id, None)
+            from app.core.metrics import LIVE_ACTIVE_WEBSOCKETS
+            LIVE_ACTIVE_WEBSOCKETS.dec()
             logger.info(f"Community WS disconnected: conn={connection_id} channel={channel_id}")
 
             if not self.active_channels[channel_id]:
@@ -126,6 +131,7 @@ class CommunityConnectionManager:
 
         for conn_id in stale_conns:
             self.active_channels[channel_id].pop(conn_id, None)
+            self.connection_meta.pop(conn_id, None)
 
     async def _redis_channel_subscriber(self, channel_id: str, ready_event: Optional[asyncio.Event] = None):
         """

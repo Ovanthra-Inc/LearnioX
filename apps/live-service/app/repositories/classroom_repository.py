@@ -44,16 +44,18 @@ class ClassroomRepository:
         return result.scalar_one_or_none()
 
     async def is_user_enrolled(self, user_id: UUID, course_id: UUID) -> bool:
-        """Verify if student has an active enrollment in the course to prevent BOLA/IDOR."""
-        try:
-            from sqlalchemy import text
-            stmt = text(
-                "SELECT 1 FROM enrollments WHERE user_id = :user_id AND course_id = :course_id AND status = 'ACTIVE' LIMIT 1"
-            )
-            result = await self.db.execute(stmt, {"user_id": user_id, "course_id": course_id})
-            return result.scalar() is not None
-        except Exception:
-            return False
+        """Verify if student has an active enrollment in the course via internal server-service API."""
+        from app.services import internal_client
+
+        return await internal_client.is_user_enrolled(user_id=user_id, course_id=course_id)
+
+    async def is_institution_member(self, user_id: UUID, institution_id: UUID) -> bool:
+        """Verify user is the institution owner or an ACTIVE institution member via internal API."""
+        from app.services import internal_client
+
+        return await internal_client.is_institution_member(
+            user_id=user_id, institution_id=institution_id
+        )
 
     async def get_classroom_by_lesson_id(self, lesson_id: UUID) -> Optional[LiveClassroom]:
         stmt = (
@@ -378,6 +380,12 @@ class ClassroomRepository:
         )
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
+
+    async def get_qna_by_id(self, question_id: UUID) -> Optional[ClassroomQnAQuestion]:
+        result = await self.db.execute(
+            select(ClassroomQnAQuestion).where(ClassroomQnAQuestion.id == question_id)
+        )
+        return result.scalar_one_or_none()
 
     async def upvote_qna_question(self, question_id: UUID) -> Optional[ClassroomQnAQuestion]:
         stmt = (

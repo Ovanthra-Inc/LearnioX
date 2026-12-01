@@ -4,6 +4,18 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.core.logging_config import reset_request_id, set_request_id
+
+EXCLUDED_METRICS_PATHS = {
+    "/metrics",
+    "/health",
+    "/ready",
+    "/favicon.ico",
+    "/api/v1/ai/health",
+    "/api/v1/ai/ready",
+    "/api/v1/ai/metrics",
+}
+
 AI_HTTP_REQUESTS_TOTAL = Counter(
     "learniox_ai_requests_total",
     "Total count of HTTP requests handled by LearnioX AI Microservice",
@@ -23,6 +35,19 @@ AI_ASSESSMENTS_GENERATED_TOTAL = Counter(
     ["type", "difficulty"],
 )
 
+AI_TTFT_SECONDS = Histogram(
+    "learniox_ai_ttft_seconds",
+    "Time to first SSE token for AI tutor responses in seconds",
+    ["provider"],
+    buckets=(0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0),
+)
+
+AI_PROVIDER_REQUESTS_TOTAL = Counter(
+    "learniox_ai_provider_requests_total",
+    "Total upstream AI provider requests by provider and status",
+    ["provider", "status"],
+)
+
 
 class AIMetricsMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, service_name: str = "ai-service"):
@@ -30,12 +55,14 @@ class AIMetricsMiddleware(BaseHTTPMiddleware):
         self.service_name = service_name
 
     async def dispatch(self, request: Request, call_next):
-        if request.url.path in ("/metrics", "/health", "/ready", "/favicon.ico"):
+        if request.url.path in EXCLUDED_METRICS_PATHS:
             return await call_next(request)
 
+        rid = request.headers.get("x-request-id") or getattr(request.state, "request_id", None)
+        rid_token = set_request_id(rid)
         start_time = time.perf_counter()
         route = request.scope.get("route")
-        endpoint = route.path if route else request.url.path
+        endpoint = route.path if route else "__unmatched__"
 
         status_code = 500
         try:
@@ -43,6 +70,7 @@ class AIMetricsMiddleware(BaseHTTPMiddleware):
             status_code = response.status_code
             return response
         finally:
+            reset_request_id(rid_token)
             duration = time.perf_counter() - start_time
             AI_HTTP_REQUESTS_TOTAL.labels(
                 service=self.service_name,

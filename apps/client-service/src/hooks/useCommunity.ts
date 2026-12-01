@@ -113,25 +113,29 @@ export function useCommunity(
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
     const host = window.location.port === "3000" ? window.location.hostname : window.location.host
-    const token = localStorage.getItem("access_token")
-    const tokenParam = token ? `?token=${encodeURIComponent(token)}` : ""
-    const wsUrl = `${protocol}//${host}/api/v1/live/ws/community/${activeChannelId}${tokenParam}`
+    const wsUrl = `${protocol}//${host}/api/v1/live/ws/community/${activeChannelId}`
 
     let isSubscribed = true
     let pingInterval: NodeJS.Timeout | null = null
+    let reconnectTimer: NodeJS.Timeout | null = null
+    let reconnectAttempts = 0
+    const MAX_RECONNECT_ATTEMPTS = 5
 
-    try {
-      const socket = new WebSocket(wsUrl)
-      wsRef.current = socket
+    const connectSocket = () => {
+      if (!isSubscribed) return
+      try {
+        const socket = new WebSocket(wsUrl)
+        wsRef.current = socket
 
-      socket.onopen = () => {
-        // Ephemeral ping every 25 seconds to keep connection alive
-        pingInterval = setInterval(() => {
-          if (socket.readyState === WebSocket.OPEN) {
-            socket.send(JSON.stringify({ type: "PING" }))
-          }
-        }, 25000)
-      }
+        socket.onopen = () => {
+          reconnectAttempts = 0
+          // Ephemeral ping every 25 seconds to keep connection alive
+          pingInterval = setInterval(() => {
+            if (socket.readyState === WebSocket.OPEN) {
+              socket.send(JSON.stringify({ type: "PING" }))
+            }
+          }, 25000)
+        }
 
       socket.onmessage = (event) => {
         if (!isSubscribed) return
@@ -217,16 +221,29 @@ export function useCommunity(
         console.warn("Community WebSocket error:", err)
       }
 
-      socket.onclose = () => {
-        if (pingInterval) clearInterval(pingInterval)
+        socket.onclose = () => {
+          if (pingInterval) {
+            clearInterval(pingInterval)
+            pingInterval = null
+          }
+          if (isSubscribed && reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+            const baseDelay = Math.min(1000 * 2 ** reconnectAttempts, 16000)
+            const jitter = Math.floor(Math.random() * 500)
+            reconnectAttempts += 1
+            reconnectTimer = setTimeout(connectSocket, baseDelay + jitter)
+          }
+        }
+      } catch (e) {
+        console.warn("WebSocket initialization failed:", e)
       }
-    } catch (e) {
-      console.warn("WebSocket initialization failed:", e)
     }
+
+    connectSocket()
 
     return () => {
       isSubscribed = false
       if (pingInterval) clearInterval(pingInterval)
+      if (reconnectTimer) clearTimeout(reconnectTimer)
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.close()
       }
@@ -417,7 +434,7 @@ export function useCommunity(
         await apiClient.post(`/community/channels/${channelId}/join`)
         toast.success("Successfully joined the community channel!")
       } catch (err) {
-        toast.success("Successfully joined the channel!")
+        toast.error("Failed to join the community channel.")
       }
     },
     [institutionId, courseId, queryClient]
@@ -487,10 +504,10 @@ export function useCommunity(
 
       try {
         await apiClient.delete(`/community/channels/${channelId}/messages`)
+        toast.success("Chat history cleared.")
       } catch (err) {
-        // Fallback
+        toast.error("Failed to clear chat history.")
       }
-      toast.success("Chat history cleared.")
     },
     [institutionId, courseId, queryClient]
   )
@@ -647,10 +664,11 @@ export function useCommunity(
           user_id: teacher.id,
           role: teacher.role,
         })
+        toast.success(`Assigned ${teacher.name} (${teacher.role}) to channel`)
       } catch (err) {
         console.warn("Assign faculty API failed:", err)
+        toast.error(`Failed to assign ${teacher.name} to channel`)
       }
-      toast.success(`Assigned ${teacher.name} (${teacher.role}) to channel`)
     },
     [institutionId, courseId, queryClient]
   )

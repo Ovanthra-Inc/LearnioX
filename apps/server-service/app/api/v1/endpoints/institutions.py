@@ -364,34 +364,34 @@ async def update_favicon(
 
 # Settings Endpoints
 @router.get(
-    "/{id}/settings",
+    "/{institution_id}/settings",
     summary="Get Institution Settings (Admin Only)",
     response_model=APIResponse[InstitutionSettingsResponse],
 )
 async def get_settings(
-    id: UUID,
+    institution_id: UUID,
     # Settings contain payment config, storage quotas, and notification keys —
     # must be restricted to institution members with appropriate permission.
     _: bool = Depends(require_permission("institution.settings.view")),
     service: InstitutionService = Depends(get_institution_service),
 ):
-    result = await service.get_settings(institution_id=id)
+    result = await service.get_settings(institution_id=institution_id)
     return APIResponse.ok(data=result, message="Settings retrieved successfully")
 
 
 @router.patch(
-    "/{id}/settings",
+    "/{institution_id}/settings",
     summary="Update Institution Settings",
     response_model=APIResponse[InstitutionSettingsResponse],
 )
 async def update_settings(
-    id: UUID,
+    institution_id: UUID,
     body: UpdateInstitutionSettingsRequest,
     current_user: User = Depends(get_current_active_user),
     service: InstitutionService = Depends(get_institution_service),
 ):
     result = await service.update_settings(
-        institution_id=id, user_id=current_user.id, payload=body
+        institution_id=institution_id, user_id=current_user.id, payload=body
     )
     return APIResponse.ok(data=result, message="Settings updated successfully")
 

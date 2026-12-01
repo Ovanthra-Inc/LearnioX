@@ -15,6 +15,7 @@ from app.models.classroom import (
 )
 from app.services.classroom_service import ClassroomService
 from app.ws.connection_manager import ClassroomConnectionManager
+from app.api.v1.endpoints.ws import _can_read_community_channel
 
 
 @pytest.fixture
@@ -248,3 +249,157 @@ async def test_connection_manager_shutdown_clean():
     assert task1.cancelled() or task1.done()
     assert task2.cancelled() or task2.done()
     assert len(mgr.pubsub_tasks) == 0
+
+
+def test_private_community_channel_requires_member_or_enrollment():
+    user_id = uuid.uuid4()
+    base = {
+        "is_public": False,
+        "access_level": "INVITE_ONLY",
+        "channel_lead_id": None,
+        "is_member": False,
+        "is_enrolled": False,
+        "is_institution_member": False,
+        "is_institution_owner": False,
+        "user_active": True,
+    }
+    assert _can_read_community_channel(base, None) is False
+    assert _can_read_community_channel(base, user_id) is False
+    assert _can_read_community_channel({**base, "is_member": True}, user_id) is True
+    assert _can_read_community_channel(
+        {**base, "access_level": "ENROLLED_ONLY", "is_enrolled": True}, user_id
+    ) is True
+    assert _can_read_community_channel({**base, "is_public": True}, None) is True
+    assert _can_read_community_channel(
+        {**base, "is_member": True, "user_active": False}, user_id
+    ) is False
+
+
+@pytest.mark.asyncio
+async def test_live_service_does_not_trust_bare_user_id_header():
+    from app.api.deps import get_current_user_id
+
+    user_id = uuid.uuid4()
+    result = await get_current_user_id(
+        x_user_id=str(user_id), x_internal_key=None, authorization=None
+    )
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_ws_rejects_waiting_user_and_debug_bypass_outside_test_env():
+    import jwt
+    from app.api.v1.endpoints.ws import classroom_websocket_endpoint
+    from app.core.config import settings
+
+    session_id = str(uuid.uuid4())
+    waiting_ticket = jwt.encode(
+        {
+            "user_id": str(uuid.uuid4()),
+            "session_id": session_id,
+            "admission_status": "WAITING",
+        },
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+
+    ws_waiting = AsyncMock()
+    await classroom_websocket_endpoint(ws_waiting, session_id, ticket=waiting_ticket)
+    ws_waiting.close.assert_awaited_once_with(
+        code=4403, reason="Participant is not admitted to this classroom session"
+    )
+
+    ws_bypass = AsyncMock()
+    with patch("app.api.v1.endpoints.ws.settings.ENVIRONMENT", "production"), \
+         patch("app.api.v1.endpoints.ws.settings.DEBUG", True):
+        await classroom_websocket_endpoint(ws_bypass, session_id, ticket="test_ticket_bypass")
+    ws_bypass.close.assert_awaited_once_with(code=4003, reason="Invalid Join Ticket")
+
+
+@pytest.mark.asyncio
+async def test_ws_whiteboard_stroke_succeeds_without_name_error():
+    from fastapi import WebSocketDisconnect
+    from app.api.v1.endpoints.ws import classroom_websocket_endpoint
+
+    session_id = str(uuid.uuid4())
+    ws = AsyncMock()
+    ws.receive_text = AsyncMock(
+        side_effect=[
+            json.dumps({"type": "WHITEBOARD_STROKE", "stroke": {"x": 1}, "page": 1}),
+            WebSocketDisconnect(code=1000),
+        ]
+    )
+
+    with patch("app.api.v1.endpoints.ws.settings.ENVIRONMENT", "test"), \
+         patch("app.api.v1.endpoints.ws.ws_manager.connect", new_callable=AsyncMock), \
+         patch("app.api.v1.endpoints.ws.ws_manager.disconnect", new_callable=AsyncMock), \
+         patch("app.api.v1.endpoints.ws.ws_manager.publish_event", new_callable=AsyncMock) as mock_pub:
+        await classroom_websocket_endpoint(ws, session_id, ticket="test_ticket_wb")
+
+    mock_pub.assert_awaited_once()
+    published_event = mock_pub.call_args[0][1]
+    assert published_event["type"] == "WHITEBOARD_STROKE"
+    assert isinstance(published_event["server_ts"], str) and len(published_event["server_ts"]) > 0
+
+
+@pytest.mark.asyncio
+async def test_internal_client_uses_internal_key_and_caches():
+    from app.services import internal_client
+    from app.core.config import settings
+
+    inst_id = uuid.uuid4()
+    mock_redis = AsyncMock()
+    mock_redis.get = AsyncMock(side_effect=[None, json.dumps({"is_enabled": False})])
+    mock_redis.set = AsyncMock()
+    mock_redis.aclose = AsyncMock()
+
+    mock_http_resp = MagicMock()
+    mock_http_resp.raise_for_status = MagicMock()
+    mock_http_resp.json = MagicMock(return_value={"success": True, "data": {"is_enabled": False}})
+
+    mock_http_client = AsyncMock()
+    mock_http_client.__aenter__ = AsyncMock(return_value=mock_http_client)
+    mock_http_client.__aexit__ = AsyncMock(return_value=False)
+    mock_http_client.get = AsyncMock(return_value=mock_http_resp)
+
+    with patch.object(internal_client, "_get_redis", new_callable=AsyncMock, return_value=mock_redis), \
+         patch.object(settings, "INTERNAL_API_KEY", "test_internal_key_1234567890123456"), \
+         patch("httpx.AsyncClient", return_value=mock_http_client):
+        first = await internal_client.is_module_enabled(inst_id, "classroom.live")
+        second = await internal_client.is_module_enabled(inst_id, "classroom.live")
+
+    assert first is False
+    assert second is False
+    mock_http_client.get.assert_awaited_once()
+    assert mock_http_client.get.call_args.kwargs["headers"]["X-Internal-Key"] == "test_internal_key_1234567890123456"
+    mock_redis.set.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_live_ready_503_and_prod_500_redaction(monkeypatch):
+    from app.core.config import settings
+    from app.main import global_exception_handler, live_readiness, ws_manager
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "DEBUG", False)
+    monkeypatch.setattr(ws_manager, "redis_pool", None)
+
+    with patch("app.main.engine") as mock_engine:
+        mock_conn = AsyncMock()
+        mock_conn.execute = AsyncMock()
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__ = AsyncMock(return_value=mock_conn)
+        mock_ctx.__aexit__ = AsyncMock(return_value=False)
+        mock_engine.connect = MagicMock(return_value=mock_ctx)
+        resp = await live_readiness()
+
+    assert resp.status_code == 503
+
+    fake_req = MagicMock()
+    err_resp = await global_exception_handler(fake_req, RuntimeError("internal-secret-dsn"))
+    assert err_resp.status_code == 500
+    assert b"internal-secret-dsn" not in err_resp.body
+
+
+

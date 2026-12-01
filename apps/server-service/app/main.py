@@ -37,8 +37,12 @@ import app.models  # Registers all declarative models with Base.metadata for aut
 # Configure centralized structured JSON logging with local file rotation & stdout streaming
 logger = setup_logging("server-service", log_level="DEBUG" if settings.DEBUG else "INFO")
 
-# Rate limiter — keyed by client IP address
-limiter = Limiter(key_func=get_remote_address, default_limits=["200/minute"])
+# Rate limiter — keyed by client IP address, backed by Redis in multi-worker environments
+limiter = Limiter(
+    key_func=get_remote_address,
+    default_limits=["200/minute"],
+    storage_uri="memory://" if settings.ENVIRONMENT == "test" else settings.REDIS_URL,
+)
 
 
 # ─── Request Body Size Limit Middleware (MED-11) ──────────────────────────────
@@ -100,7 +104,7 @@ async def lifespan(app: FastAPI):
             logger.warning("Could not automatically create database tables on startup", extra={"error": str(e)})
 
     # ── 3. Automatic Seeding If Database Has No Data ──────────────────────────
-    if settings.AUTO_SEED:
+    if settings.AUTO_SEED and not settings.is_production:
         try:
             from app.services.seed_service import SeedService
             await SeedService.auto_seed_if_needed()
@@ -147,6 +151,27 @@ app = FastAPI(
 # Attach rate limiter to app state and register rate-limit handler
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+_CSRF_EXEMPT_PREFIXES = ("/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/payments/webhook", "/api/v1/internal")
+
+
+@app.middleware("http")
+async def csrf_protection_middleware(request: Request, call_next):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        path = request.url.path
+        if not any(path.startswith(p) for p in _CSRF_EXEMPT_PREFIXES):
+            has_bearer = (request.headers.get("authorization") or "").startswith("Bearer ")
+            has_internal = bool(request.headers.get("x-internal-key"))
+            csrf_cookie = request.cookies.get("csrf_token")
+            if csrf_cookie and not has_bearer and not has_internal and ("access_token" in request.cookies or "refresh_token" in request.cookies):
+                csrf_header = request.headers.get("x-csrf-token") or ""
+                import hmac
+                if not hmac.compare_digest(csrf_header, csrf_cookie):
+                    return JSONResponse(
+                        status_code=403,
+                        content={"success": False, "message": "CSRF token missing or invalid", "data": None, "error": {"code": "CSRF_INVALID", "details": []}},
+                    )
+    return await call_next(request)
 
 # ─── Middleware Execution Chain (Order Matters: Outer -> Inner) ───────────────
 # 1. Security HTTP Headers
@@ -231,10 +256,10 @@ async def readiness_check():
     except Exception as exc:
         redis_error = str(exc)
 
-    # In production, DB failure strictly fails readiness (HTTP 503).
-    # In local/test mode without local DB, return 200 with degraded status so offline tests pass.
-    is_ready = db_ok or settings.DEBUG or (not settings.is_production)
-    status = "healthy" if (db_ok and redis_ok) else ("degraded" if (db_ok or settings.DEBUG or not settings.is_production) else "unhealthy")
+    # In production, both DB and Redis must be reachable (HTTP 503 otherwise).
+    # In local/test mode without local DB/Redis, return 200 with degraded status so offline tests pass.
+    is_ready = (db_ok and redis_ok) if settings.is_production else (db_ok or settings.DEBUG or (not settings.is_production))
+    status = "healthy" if (db_ok and redis_ok) else ("degraded" if (not settings.is_production) else "unhealthy")
     status_code = 200 if is_ready else 503
 
     return JSONResponse(

@@ -79,7 +79,7 @@ async def get_member_roles(
     current_user: User = Depends(get_current_active_user),
     service: RoleService = Depends(get_role_service),
 ):
-    result = await service.get_member_roles(member_id=member_id)
+    result = await service.get_member_roles(member_id=member_id, user_id=current_user.id)
     return APIResponse.ok(data=result, message="Member roles retrieved successfully")
 
 

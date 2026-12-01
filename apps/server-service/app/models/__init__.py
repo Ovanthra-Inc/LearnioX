@@ -106,6 +106,7 @@ from app.models.analytics_event import (
     Experiment,
     ExperimentExposure,
 )
+from app.models.module_installation import InstitutionModuleInstallation
 
 __all__ = [
     "User",
@@ -197,5 +198,6 @@ __all__ = [
     "AnalyticsEvent",
     "Experiment",
     "ExperimentExposure",
+    "InstitutionModuleInstallation",
 ]
 

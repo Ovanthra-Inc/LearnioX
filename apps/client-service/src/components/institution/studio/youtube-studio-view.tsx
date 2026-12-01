@@ -122,7 +122,7 @@ export function YouTubeStudioView({
     }
   }, [initialOpenSetupAgent])
 
-  const isOwnerOrAdmin = ["OWNER", "ADMIN"].includes((institution.role || "OWNER").toUpperCase())
+  const isOwnerOrAdmin = ["OWNER", "ADMIN"].includes((institution.role || "VIEWER").toUpperCase())
 
   // Real API hooks
   const { lectures: apiLectures, isLoading: isLoadingLectures } = useStudioLectures(institution.id)

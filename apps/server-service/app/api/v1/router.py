@@ -1,4 +1,5 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from app.api.deps import require_module_enabled
 from app.api.v1.endpoints.auth import router as auth_router
 from app.api.v1.endpoints.users import router as users_router
 from app.api.v1.endpoints.storage import router as storage_router
@@ -40,11 +41,15 @@ from app.api.v1.endpoints.assessment_tasks import router as assessment_tasks_rou
 from app.api.v1.endpoints.community import router as community_router
 from app.api.v1.endpoints.automations import router as automations_router
 from app.api.v1.endpoints.subscriptions import router as subscriptions_router
+from app.api.v1.endpoints.internal import router as internal_router
+from app.api.v1.endpoints.module_installations import router as module_installations_router
 
 api_v1_router = APIRouter()
+api_v1_router.include_router(internal_router)
+api_v1_router.include_router(module_installations_router)
 api_v1_router.include_router(subscriptions_router)
 api_v1_router.include_router(automations_router)
-api_v1_router.include_router(community_router)
+api_v1_router.include_router(community_router, dependencies=[Depends(require_module_enabled("community.core"))])
 api_v1_router.include_router(assessment_tasks_router)
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(users_router)
@@ -56,31 +61,31 @@ api_v1_router.include_router(invites_router)
 api_v1_router.include_router(roles_router)
 api_v1_router.include_router(permissions_router)
 api_v1_router.include_router(discovery_courses_router)
-api_v1_router.include_router(courses_router)
+api_v1_router.include_router(courses_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
 api_v1_router.include_router(categories_router)
 api_v1_router.include_router(tags_router)
-api_v1_router.include_router(modules_router)
-api_v1_router.include_router(lessons_router)
-api_v1_router.include_router(curriculum_router)
-api_v1_router.include_router(enrollments_router)
-api_v1_router.include_router(learning_router)
-api_v1_router.include_router(bookmarks_router)
-api_v1_router.include_router(quizzes_router)
-api_v1_router.include_router(questions_router)
-api_v1_router.include_router(attempts_router)
-api_v1_router.include_router(assignments_router)
-api_v1_router.include_router(submissions_router)
+api_v1_router.include_router(modules_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(lessons_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(curriculum_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(enrollments_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(learning_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(bookmarks_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(quizzes_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(questions_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(attempts_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(assignments_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(submissions_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
 api_v1_router.include_router(memberships_router)
 api_v1_router.include_router(purchases_router)
 api_v1_router.include_router(payments_router)
 api_v1_router.include_router(coupons_router)
-api_v1_router.include_router(access_router)
+api_v1_router.include_router(access_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
 api_v1_router.include_router(search_router)
 api_v1_router.include_router(webhooks_router)
 api_v1_router.include_router(notifications_router)
-api_v1_router.include_router(reviews_router)
-api_v1_router.include_router(certificates_router)
-api_v1_router.include_router(discussions_router)
+api_v1_router.include_router(reviews_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(certificates_router, dependencies=[Depends(require_module_enabled("learning.delivery"))])
+api_v1_router.include_router(discussions_router, dependencies=[Depends(require_module_enabled("community.core"))])
 api_v1_router.include_router(analytics_router)
 api_v1_router.include_router(experiments_router)
 

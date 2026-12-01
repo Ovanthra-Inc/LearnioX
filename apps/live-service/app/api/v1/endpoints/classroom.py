@@ -24,8 +24,20 @@ from app.schemas.classroom import (
     AttendanceRecordResponse,
 )
 from app.services.classroom_service import ClassroomService
+from app.services.module_access import ModuleAccessUnavailable
 
 router = APIRouter()
+
+
+async def _authorize_session(
+    service: ClassroomService, session_id: UUID, user_id: UUID, host_only: bool = False
+) -> None:
+    try:
+        await service.require_session_access(session_id, user_id, host_only=host_only)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 # ─── Classroom Management ──────────────────────────────────────────────────────
@@ -35,7 +47,12 @@ async def create_classroom(
     user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
-    classroom = await service.create_classroom(data, instructor_id=user_id)
+    try:
+        classroom = await service.create_classroom(data, instructor_id=user_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ModuleAccessUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {
         "success": True,
         "message": "Live classroom created successfully",
@@ -52,16 +69,24 @@ async def list_classrooms(
     status: Optional[str] = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
+    user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
-    classrooms, total = await service.list_classrooms(
-        institution_id=institution_id,
-        course_id=course_id,
-        instructor_id=instructor_id,
-        status=status,
-        skip=skip,
-        limit=limit,
-    )
+    if instructor_id and instructor_id != user_id:
+        raise HTTPException(status_code=403, detail="Cannot list another instructor's classrooms")
+    try:
+        classrooms, total = await service.list_classrooms(
+            institution_id=institution_id,
+            course_id=course_id,
+            instructor_id=user_id,
+            status=status,
+            skip=skip,
+            limit=limit,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ModuleAccessUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {
         "success": True,
         "message": "Classrooms retrieved successfully",
@@ -76,14 +101,22 @@ async def list_classrooms(
 @router.get("/classrooms/{classroom_id}", response_model=Dict[str, Any])
 async def get_classroom(
     classroom_id: UUID,
+    user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
-    classroom = await service.get_classroom(classroom_id)
+    try:
+        classroom = await service.get_classroom(classroom_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ModuleAccessUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     if not classroom:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"success": False, "message": "Classroom not found", "data": None, "error": {"code": "NOT_FOUND"}},
         )
+    if classroom.instructor_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the classroom instructor can view classroom details")
     return {
         "success": True,
         "message": "Classroom details retrieved",
@@ -99,7 +132,12 @@ async def update_classroom(
     user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
-    updated = await service.update_classroom(classroom_id, data)
+    try:
+        updated = await service.update_classroom(classroom_id, data, instructor_id=user_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -128,6 +166,10 @@ async def start_session(
             "data": MeetingSessionResponse.model_validate(session),
             "error": None,
         }
+    except PermissionError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -149,6 +191,10 @@ async def end_session(
             "data": MeetingSessionResponse.model_validate(session),
             "error": None,
         }
+    except PermissionError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -196,8 +242,10 @@ async def create_join_ticket(
 async def list_participants(
     session_id: UUID,
     admission_status: Optional[str] = None,
+    user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id, host_only=True)
     participants = await service.repo.list_participants(session_id, admission_status=admission_status)
     return {
         "success": True,
@@ -217,6 +265,7 @@ async def admit_deny_participants(
     user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id, host_only=True)
     count = await service.admit_deny_participants(
         session_id=session_id,
         user_ids=data.user_ids,
@@ -236,8 +285,10 @@ async def admit_deny_participants(
 async def get_chat_history(
     session_id: UUID,
     limit: int = Query(100, ge=1, le=200),
+    user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id)
     messages = await service.repo.get_session_messages(session_id, limit=limit)
     return {
         "success": True,
@@ -256,6 +307,7 @@ async def send_chat_message(
     user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id)
     msg = await service.send_chat_message(
         session_id=session_id,
         sender_id=user_id,
@@ -275,9 +327,10 @@ async def send_chat_message(
 @router.get("/sessions/{session_id}/polls", response_model=Dict[str, Any])
 async def list_polls(
     session_id: UUID,
-    user_id: Optional[UUID] = Depends(get_current_user_id),
+    user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id)
     polls = await service.repo.list_session_polls(session_id)
     items = []
     for p in polls:
@@ -336,6 +389,7 @@ async def create_poll(
     user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id, host_only=True)
     poll = await service.create_and_launch_poll(session_id, creator_id=user_id, data=data)
     return {
         "success": True,
@@ -353,6 +407,10 @@ async def vote_poll(
     service: ClassroomService = Depends(get_classroom_service),
 ):
     try:
+        poll = await service.repo.get_poll_by_id(poll_id)
+        if not poll:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Poll not found")
+        await _authorize_session(service, poll.session_id, user_id)
         await service.vote_poll(poll_id, user_id=user_id, option_ids=data.option_ids)
         return {
             "success": True,
@@ -360,6 +418,8 @@ async def vote_poll(
             "data": {"success": True},
             "error": None,
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -373,6 +433,10 @@ async def close_poll(
     user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    poll = await service.repo.get_poll_by_id(poll_id)
+    if not poll:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Poll not found")
+    await _authorize_session(service, poll.session_id, user_id, host_only=True)
     closed = await service.close_poll(poll_id, user_id=user_id)
     return {
         "success": True,
@@ -386,8 +450,10 @@ async def close_poll(
 @router.get("/sessions/{session_id}/qna", response_model=Dict[str, Any])
 async def list_qna(
     session_id: UUID,
+    user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id)
     questions = await service.repo.list_session_qna(session_id)
     return {
         "success": True,
@@ -406,6 +472,7 @@ async def ask_question(
     user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id)
     q = await service.create_qna(
         session_id=session_id,
         asker_id=user_id,
@@ -426,6 +493,10 @@ async def upvote_question(
     user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    question = await service.repo.get_qna_by_id(question_id)
+    if not question:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
+    await _authorize_session(service, question.session_id, user_id)
     q = await service.upvote_qna(question_id, user_id=user_id)
     return {
         "success": True,
@@ -442,6 +513,10 @@ async def answer_question(
     user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    question = await service.repo.get_qna_by_id(question_id)
+    if not question:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
+    await _authorize_session(service, question.session_id, user_id, host_only=True)
     q = await service.answer_qna(
         question_id=question_id,
         answer=data.answer_text,
@@ -460,8 +535,10 @@ async def answer_question(
 @router.get("/sessions/{session_id}/attendance", response_model=Dict[str, Any])
 async def get_attendance(
     session_id: UUID,
+    user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id, host_only=True)
     records = await service.repo.list_session_attendance(session_id)
     return {
         "success": True,
@@ -479,8 +556,10 @@ async def get_attendance(
 async def get_whiteboard_page(
     session_id: UUID,
     page_number: int = 1,
+    user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id)
     snap = await service.repo.get_whiteboard_snapshot(session_id, page_number)
     return {
         "success": True,
@@ -502,6 +581,7 @@ async def save_whiteboard_page(
     user_id: UUID = Depends(require_user_id),
     service: ClassroomService = Depends(get_classroom_service),
 ):
+    await _authorize_session(service, session_id, user_id)
     snap = await service.repo.save_whiteboard_snapshot(
         session_id=session_id,
         page_number=page_number,

@@ -20,8 +20,10 @@ export interface ActiveLearningProgress {
   weekly_hours_target: number
 }
 
+import { useAppSelector } from "@/store/store"
+
 export function useLearningProgress() {
-  const hasToken = typeof window !== "undefined" && Boolean(localStorage.getItem("access_token"))
+  const hasToken = useAppSelector((state) => state.auth.isAuthenticated)
 
   const { data: continueLearningData, isLoading: isContinueLoading } = useQuery({
     queryKey: ["continue-learning"],

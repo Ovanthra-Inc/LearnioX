@@ -16,10 +16,19 @@ spec:
         app.kubernetes.io/name: {{ include "learniox.name" . }}-ai
         app.kubernetes.io/component: ai-service
     spec:
+      serviceAccountName: {{ include "learniox.fullname" . }}-sa
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: ai-service
           image: "{{ .Values.aiService.image.repository }}:{{ .Values.aiService.image.tag }}"
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: {{ .Values.aiService.port }}
               name: http
@@ -27,7 +36,7 @@ spec:
             - configMapRef:
                 name: {{ include "learniox.fullname" . }}-config
             - secretRef:
-                name: {{ include "learniox.fullname" . }}-secrets
+                name: {{ include "learniox.secretName" . }}
           resources:
             {{- toYaml .Values.aiService.resources | nindent 12 }}
           livenessProbe:

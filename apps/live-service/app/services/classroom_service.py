@@ -33,6 +33,7 @@ from app.schemas.classroom import (
     QnAQuestionCreateRequest,
 )
 from app.services.media_provider import get_media_provider
+from app.services.module_access import ensure_tenant_module_enabled
 from app.ws.connection_manager import ws_manager
 
 
@@ -42,10 +43,31 @@ class ClassroomService:
         self.repo = ClassroomRepository(db)
         self.media_provider = get_media_provider()
 
+    async def _ensure_classroom_modules(self, classroom: LiveClassroom) -> None:
+        await ensure_tenant_module_enabled(
+            self.db, classroom.institution_id, "classroom.live"
+        )
+        if classroom.course_id:
+            await ensure_tenant_module_enabled(
+                self.db, classroom.institution_id, "learning.delivery"
+            )
+
     # ─── Classroom Management ──────────────────────────────────────────────────
     async def create_classroom(
         self, data: ClassroomCreateRequest, instructor_id: UUID
     ) -> LiveClassroom:
+        await ensure_tenant_module_enabled(
+            self.db, data.institution_id, "classroom.live"
+        )
+        if data.course_id:
+            await ensure_tenant_module_enabled(
+                self.db, data.institution_id, "learning.delivery"
+            )
+        is_member = await self.repo.is_institution_member(instructor_id, data.institution_id)
+        if not is_member:
+            raise PermissionError(
+                "User must be an active member of the institution to create a classroom"
+            )
         settings_dict = (
             data.settings.model_dump()
             if data.settings
@@ -78,7 +100,47 @@ class ClassroomService:
         return await self.repo.create_classroom(classroom)
 
     async def get_classroom(self, classroom_id: UUID) -> Optional[LiveClassroom]:
-        return await self.repo.get_classroom_by_id(classroom_id)
+        classroom = await self.repo.get_classroom_by_id(classroom_id)
+        if classroom:
+            await self._ensure_classroom_modules(classroom)
+        return classroom
+
+    async def require_classroom_owner(
+        self, classroom_id: UUID, user_id: UUID
+    ) -> LiveClassroom:
+        classroom = await self.repo.get_classroom_by_id(classroom_id)
+        if not classroom:
+            raise ValueError("Classroom not found")
+        await self._ensure_classroom_modules(classroom)
+        if classroom.instructor_id != user_id:
+            raise PermissionError("Only the classroom instructor can manage this classroom")
+        return classroom
+
+    async def require_session_access(
+        self, session_id: UUID, user_id: UUID, host_only: bool = False
+    ) -> MeetingSession:
+        session = await self.repo.get_session_by_id(session_id)
+        if not session:
+            raise ValueError("Session not found")
+        classroom = getattr(session, "classroom", None)
+        if not classroom:
+            classroom = await self.repo.get_classroom_by_id(session.classroom_id)
+        if not classroom:
+            raise ValueError("Classroom not found")
+        await self._ensure_classroom_modules(classroom)
+        if classroom.instructor_id == user_id:
+            return session
+        if host_only:
+            raise PermissionError("Only the classroom instructor can perform this action")
+        participant = await self.repo.get_participant(session_id, user_id)
+        if (
+            not participant
+            or str(getattr(participant.admission_status, "value", participant.admission_status))
+            != AdmissionStatus.ADMITTED.value
+            or participant.left_at is not None
+        ):
+            raise PermissionError("An admitted session participant is required")
+        return session
 
     async def list_classrooms(
         self,
@@ -89,7 +151,15 @@ class ClassroomService:
         skip: int = 0,
         limit: int = 50,
     ) -> Tuple[List[LiveClassroom], int]:
-        return await self.repo.list_classrooms(
+        if institution_id:
+            await ensure_tenant_module_enabled(
+                self.db, institution_id, "classroom.live"
+            )
+            if course_id:
+                await ensure_tenant_module_enabled(
+                    self.db, institution_id, "learning.delivery"
+                )
+        classrooms, total = await self.repo.list_classrooms(
             institution_id=institution_id,
             course_id=course_id,
             instructor_id=instructor_id,
@@ -97,10 +167,26 @@ class ClassroomService:
             skip=skip,
             limit=limit,
         )
+        active_classrooms = []
+        module_cache: Dict[tuple, bool] = {}
+        for classroom in classrooms:
+            cache_key = (classroom.institution_id, classroom.course_id is not None)
+            allowed = module_cache.get(cache_key)
+            if allowed is None:
+                try:
+                    await self._ensure_classroom_modules(classroom)
+                    allowed = True
+                except PermissionError:
+                    allowed = False
+                module_cache[cache_key] = allowed
+            if allowed:
+                active_classrooms.append(classroom)
+        return active_classrooms, min(total, len(active_classrooms))
 
     async def update_classroom(
-        self, classroom_id: UUID, data: ClassroomUpdateRequest
+        self, classroom_id: UUID, data: ClassroomUpdateRequest, instructor_id: UUID
     ) -> Optional[LiveClassroom]:
+        await self.require_classroom_owner(classroom_id, instructor_id)
         update_data = data.model_dump(exclude_unset=True)
         if "settings" in update_data and update_data["settings"]:
             update_data["settings"] = update_data["settings"]
@@ -113,6 +199,9 @@ class ClassroomService:
         classroom = await self.repo.get_classroom_by_id(classroom_id)
         if not classroom:
             raise ValueError("Classroom not found")
+        await self._ensure_classroom_modules(classroom)
+        if classroom.instructor_id != host_id:
+            raise PermissionError("Only the classroom instructor can start this session")
 
         # Check if active session already exists
         existing = await self.repo.get_active_session_for_classroom(classroom_id)
@@ -144,6 +233,14 @@ class ClassroomService:
         session = await self.repo.get_session_by_id(session_id)
         if not session:
             raise ValueError("Session not found")
+        classroom = getattr(session, "classroom", None)
+        if not classroom:
+            classroom = await self.repo.get_classroom_by_id(session.classroom_id)
+        if not classroom or classroom.instructor_id != host_id:
+            raise PermissionError("Only the classroom instructor can end this session")
+
+        # Always allow the instructor to stop and clean up an existing session,
+        # even after the tenant disables Live Classroom or Learning.
 
         ended_session = await self.repo.end_session(session_id)
         await self.repo.update_classroom(
@@ -180,6 +277,7 @@ class ClassroomService:
         classroom = await self.repo.get_classroom_by_id(classroom_id)
         if not classroom:
             raise ValueError("Classroom not found")
+        await self._ensure_classroom_modules(classroom)
 
         # Get or auto-start active session
         session = await self.repo.get_active_session_for_classroom(classroom_id)
@@ -210,7 +308,7 @@ class ClassroomService:
 
         # Waiting room policy
         settings_dict = classroom.settings or {}
-        if role == ParticipantRole.GUEST and not settings_dict.get("guest_allowed", True):
+        if role == ParticipantRole.GUEST and not settings_dict.get("guest_allowed", False):
             raise PermissionError("Guest learners are not allowed in this live classroom.")
         waiting_room_enabled = settings_dict.get("waiting_room_enabled", True)
 
@@ -240,16 +338,18 @@ class ClassroomService:
         )
         await self.repo.upsert_participant(participant)
 
-        # Generate Media Token (LiveKit or Dev WebRTC)
-        can_publish = role in (ParticipantRole.HOST, ParticipantRole.INSTRUCTOR, ParticipantRole.CO_HOST)
-        media_token = await self.media_provider.generate_token(
-            room_name=session.session_code,
-            participant_id=str(user_id or uuid.uuid4()),
-            display_name=display_name,
-            role=role.value,
-            can_publish=can_publish,
-            can_subscribe=True,
-        )
+        # Generate Media Token (LiveKit or Dev WebRTC) only for admitted participants
+        media_token: Optional[str] = None
+        if admission_status == AdmissionStatus.ADMITTED:
+            can_publish = role in (ParticipantRole.HOST, ParticipantRole.INSTRUCTOR, ParticipantRole.CO_HOST)
+            media_token = await self.media_provider.generate_token(
+                room_name=session.session_code,
+                participant_id=str(user_id or uuid.uuid4()),
+                display_name=display_name,
+                role=role.value,
+                can_publish=can_publish,
+                can_subscribe=True,
+            )
 
         # Sign short-lived HMAC Join Ticket
         expires_at = int(time.time()) + settings.JOIN_TICKET_EXPIRE_SECONDS
@@ -288,6 +388,7 @@ class ClassroomService:
     async def admit_deny_participants(
         self, session_id: UUID, user_ids: List[UUID], action: str, host_id: UUID
     ) -> int:
+        await self.require_session_access(session_id, host_id, host_only=True)
         status = AdmissionStatus.ADMITTED if action == "ADMIT" else AdmissionStatus.DENIED
         count = await self.repo.update_participant_admission(session_id, user_ids, status)
 
@@ -313,6 +414,7 @@ class ClassroomService:
         sender_role: str,
         data: ChatMessageCreateRequest,
     ) -> ClassroomChatMessage:
+        await self.require_session_access(session_id, sender_id)
         msg = ClassroomChatMessage(
             session_id=session_id,
             sender_id=sender_id,
@@ -344,6 +446,7 @@ class ClassroomService:
     async def create_and_launch_poll(
         self, session_id: UUID, creator_id: UUID, data: PollCreateRequest
     ) -> ClassroomPoll:
+        await self.require_session_access(session_id, creator_id, host_only=True)
         poll = ClassroomPoll(
             session_id=session_id,
             creator_id=creator_id,
@@ -391,6 +494,7 @@ class ClassroomService:
         poll = await self.repo.get_poll_by_id(poll_id)
         if not poll or poll.status != "ACTIVE":
             raise ValueError("Poll is closed or does not exist")
+        await self.require_session_access(poll.session_id, user_id)
 
         for opt_id in option_ids:
             response = ClassroomPollResponse(
@@ -412,6 +516,10 @@ class ClassroomService:
         return True
 
     async def close_poll(self, poll_id: UUID, user_id: UUID) -> Optional[ClassroomPoll]:
+        poll_to_close = await self.repo.get_poll_by_id(poll_id)
+        if not poll_to_close:
+            return None
+        await self.require_session_access(poll_to_close.session_id, user_id, host_only=True)
         poll = await self.repo.close_poll(poll_id)
         if poll:
             # Broadcast final poll results
@@ -438,6 +546,7 @@ class ClassroomService:
         asker_name: str,
         data: QnAQuestionCreateRequest,
     ) -> ClassroomQnAQuestion:
+        await self.require_session_access(session_id, asker_id)
         q = ClassroomQnAQuestion(
             session_id=session_id,
             asker_id=asker_id,
@@ -464,6 +573,10 @@ class ClassroomService:
         return saved
 
     async def upvote_qna(self, question_id: UUID, user_id: UUID) -> Optional[ClassroomQnAQuestion]:
+        question = await self.repo.get_qna_by_id(question_id)
+        if not question:
+            return None
+        await self.require_session_access(question.session_id, user_id)
         q = await self.repo.upvote_qna_question(question_id)
         if q:
             await ws_manager.publish_event(
@@ -479,6 +592,10 @@ class ClassroomService:
     async def answer_qna(
         self, question_id: UUID, answer: str, answered_by: UUID, answered_by_name: str
     ) -> Optional[ClassroomQnAQuestion]:
+        question = await self.repo.get_qna_by_id(question_id)
+        if not question:
+            return None
+        await self.require_session_access(question.session_id, answered_by, host_only=True)
         q = await self.repo.answer_qna_question(
             question_id=question_id,
             answer=answer,

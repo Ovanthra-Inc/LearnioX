@@ -24,7 +24,7 @@ export function usePlatformPlans() {
     queryKey: subscriptionKeys.plans(),
     queryFn: async () => {
       const res = await apiClient.get<ApiResponse<PlatformPlan[]>>('/plans');
-      return res.data.data ?? [];
+      return res.data ?? [];
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
@@ -41,7 +41,7 @@ export function useInstitutionSubscription(institutionId?: string) {
       const res = await apiClient.get<ApiResponse<TenantSubscriptionOverview>>(
         `/institutions/${institutionId}/subscription`
       );
-      return res.data.data;
+      return res.data;
     },
     enabled: Boolean(institutionId),
     staleTime: 60 * 1000, // 1 minute
@@ -60,7 +60,7 @@ export function useCheckoutSubscription(institutionId: string) {
         `/institutions/${institutionId}/subscription/checkout`,
         payload
       );
-      return res.data.data;
+      return res.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
@@ -82,7 +82,7 @@ export function useCancelSubscription(institutionId: string) {
         `/institutions/${institutionId}/subscription/cancel`,
         payload
       );
-      return res.data.data;
+      return res.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({

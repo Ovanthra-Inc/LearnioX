@@ -33,7 +33,8 @@ def classroom_service(mock_db):
     service.media_provider.generate_token = AsyncMock(return_value="mock_media_token_abc")
     service.media_provider.create_room = AsyncMock()
     service.media_provider.end_room = AsyncMock()
-    return service
+    with patch("app.services.internal_client.is_module_enabled", new_callable=AsyncMock, return_value=True):
+        yield service
 
 
 @pytest.mark.asyncio
@@ -156,6 +157,12 @@ async def test_waiting_room_admission_and_denial(classroom_service):
     host_id = uuid.uuid4()
     student_id = uuid.uuid4()
 
+    fake_classroom = MagicMock()
+    fake_classroom.instructor_id = host_id
+    fake_session = MagicMock()
+    fake_session.classroom = fake_classroom
+    classroom_service.repo.get_session_by_id = AsyncMock(return_value=fake_session)
+
     classroom_service.repo.update_participant_admission = AsyncMock(return_value=1)
 
     with patch("app.services.classroom_service.ws_manager.publish_event", new_callable=AsyncMock) as mock_pub:
@@ -181,6 +188,69 @@ async def test_waiting_room_admission_and_denial(classroom_service):
         )
         mock_pub.assert_called_once()
         assert mock_pub.call_args[0][1]["action"] == "DENY"
+
+
+@pytest.mark.asyncio
+async def test_non_owner_cannot_update_classroom(classroom_service):
+    classroom_id = uuid.uuid4()
+    owner_id = uuid.uuid4()
+    attacker_id = uuid.uuid4()
+    classroom = MagicMock()
+    classroom.instructor_id = owner_id
+    classroom_service.repo.get_classroom_by_id = AsyncMock(return_value=classroom)
+    classroom_service.repo.update_classroom = AsyncMock()
+
+    from app.schemas.classroom import ClassroomUpdateRequest
+
+    with pytest.raises(PermissionError):
+        await classroom_service.update_classroom(
+            classroom_id,
+            ClassroomUpdateRequest(title="Hijacked"),
+            instructor_id=attacker_id,
+        )
+
+    classroom_service.repo.update_classroom.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_non_owner_cannot_start_or_end_session(classroom_service):
+    classroom_id = uuid.uuid4()
+    owner_id = uuid.uuid4()
+    attacker_id = uuid.uuid4()
+    classroom = MagicMock()
+    classroom.instructor_id = owner_id
+    classroom_service.repo.get_classroom_by_id = AsyncMock(return_value=classroom)
+
+    with pytest.raises(PermissionError):
+        await classroom_service.start_session(classroom_id, host_id=attacker_id)
+
+    session = MagicMock()
+    session.classroom_id = classroom_id
+    session.classroom = classroom
+    classroom_service.repo.get_session_by_id = AsyncMock(return_value=session)
+    with pytest.raises(PermissionError):
+        await classroom_service.end_session(uuid.uuid4(), host_id=attacker_id)
+
+
+@pytest.mark.asyncio
+async def test_private_session_data_requires_admitted_participant(classroom_service):
+    session_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    classroom = MagicMock()
+    classroom.instructor_id = uuid.uuid4()
+    session = MagicMock()
+    session.classroom = classroom
+    classroom_service.repo.get_session_by_id = AsyncMock(return_value=session)
+    classroom_service.repo.get_participant = AsyncMock(return_value=None)
+
+    with pytest.raises(PermissionError):
+        await classroom_service.require_session_access(session_id, user_id)
+
+    participant = MagicMock()
+    participant.admission_status = AdmissionStatus.ADMITTED
+    participant.left_at = None
+    classroom_service.repo.get_participant = AsyncMock(return_value=participant)
+    assert await classroom_service.require_session_access(session_id, user_id) is session
 
 
 @pytest.mark.asyncio
@@ -289,4 +359,84 @@ async def test_join_ticket_guest_denied_for_course_classroom(classroom_service):
         )
 
     assert "Active course enrollment is required" in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_waiting_user_withholds_media_token_and_guest_defaults_false(classroom_service):
+    """WAITING users must not receive media_token, and guest_allowed defaults to False."""
+    instructor_id = uuid.uuid4()
+    student_id = uuid.uuid4()
+    classroom_id = uuid.uuid4()
+    session_id = uuid.uuid4()
+
+    fake_classroom = MagicMock()
+    fake_classroom.id = classroom_id
+    fake_classroom.course_id = None
+    fake_classroom.instructor_id = instructor_id
+    fake_classroom.settings = {"waiting_room_enabled": True}
+
+    fake_session = MagicMock()
+    fake_session.id = session_id
+    fake_session.session_code = "lnx-wait-room"
+
+    classroom_service.repo.get_classroom_by_id = AsyncMock(return_value=fake_classroom)
+    classroom_service.repo.get_active_session_for_classroom = AsyncMock(return_value=fake_session)
+    classroom_service.repo.get_participant = AsyncMock(return_value=None)
+    classroom_service.repo.upsert_participant = AsyncMock()
+
+    # 1. Guest rejected when guest_allowed is omitted
+    with pytest.raises(PermissionError, match="Guest learners are not allowed"):
+        await classroom_service.create_join_ticket(
+            classroom_id=classroom_id,
+            user_id=None,
+            user_email=None,
+            display_name="Guest",
+            avatar_url=None,
+        )
+
+    # 2. WAITING student gets no media_token
+    res = await classroom_service.create_join_ticket(
+        classroom_id=classroom_id,
+        user_id=student_id,
+        user_email="student@learniox.com",
+        display_name="Waiting Student",
+        avatar_url=None,
+    )
+    assert res["admission_status"] == "WAITING"
+    assert res["media_token"] is None
+    classroom_service.media_provider.generate_token.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_create_classroom_requires_institution_membership(classroom_service):
+    from app.schemas.classroom import ClassroomCreateRequest
+
+    classroom_service.repo.is_institution_member = AsyncMock(return_value=False)
+    req = ClassroomCreateRequest(
+        institution_id=uuid.uuid4(),
+        title="Unauthorized Room",
+    )
+    with pytest.raises(PermissionError, match="active member of the institution"):
+        await classroom_service.create_classroom(req, instructor_id=uuid.uuid4())
+
+
+@pytest.mark.asyncio
+async def test_save_whiteboard_page_requires_session_authorization():
+    from fastapi import HTTPException
+    from app.api.v1.endpoints.classroom import save_whiteboard_page
+
+    mock_service = MagicMock()
+    mock_service.require_session_access = AsyncMock(
+        side_effect=PermissionError("Not authorized for this session")
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        await save_whiteboard_page(
+            session_id=uuid.uuid4(),
+            page_number=1,
+            data={"strokes": []},
+            user_id=uuid.uuid4(),
+            service=mock_service,
+        )
+    assert exc_info.value.status_code == 403
+
 

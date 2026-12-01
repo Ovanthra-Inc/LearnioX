@@ -15,6 +15,7 @@ from app.middleware.request_id import GatewayRequestIDMiddleware
 from app.middleware.auth_claims import GatewayAuthClaimsMiddleware
 from app.core.metrics import GatewayMetricsMiddleware, metrics_endpoint
 from app.registry.routes import SERVICE_REGISTRY
+from app.plugins.catalog import get_plugin_catalog, get_service_plugins
 from app.router.proxy import router as proxy_router, close_proxy_client
 
 logger = setup_logging("api-gateway", log_level="DEBUG" if settings.DEBUG else "INFO")
@@ -88,7 +89,7 @@ app.add_middleware(
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Accept"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Institution-ID", "Accept"],
 )
 app.add_middleware(GatewayMetricsMiddleware, service_name="api-gateway")
 
@@ -115,25 +116,38 @@ async def gateway_readiness():
     from redis.asyncio import Redis
 
     redis_ok = False
+    r = None
     try:
         r = Redis.from_url(settings.REDIS_URL, decode_responses=True)
-        redis_ok = await asyncio.wait_for(r.ping(), timeout=2.0)
-        await r.aclose()
+        redis_ok = bool(await asyncio.wait_for(r.ping(), timeout=2.0))
     except Exception:
         pass
+    finally:
+        if r is not None:
+            try:
+                await r.aclose()
+            except Exception:
+                pass
 
-    return {
-        "success": True,
-        "message": f"Gateway readiness: {'healthy' if redis_ok else 'degraded (in-memory rate limiting)'}",
-        "data": {
-            "status": "healthy",
-            "service": "api-gateway",
-            "dependencies": {
-                "redis": "ok" if redis_ok else "degraded",
+    is_prod = settings.ENVIRONMENT.lower() == "production"
+    is_ready = redis_ok or (not is_prod)
+    status_code = 200 if is_ready else 503
+
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "success": is_ready,
+            "message": f"Gateway readiness: {'healthy' if redis_ok else ('unhealthy' if is_prod else 'degraded (in-memory rate limiting)')}",
+            "data": {
+                "status": "healthy" if is_ready else "unhealthy",
+                "service": "api-gateway",
+                "dependencies": {
+                    "redis": "ok" if redis_ok else ("error" if is_prod else "degraded"),
+                },
             },
+            "error": None if is_ready else {"code": "SERVICE_NOT_READY", "details": ["Redis unavailable"]},
         },
-        "error": None,
-    }
+    )
 
 
 @app.get("/metrics", tags=["Metrics"])
@@ -175,63 +189,9 @@ async def list_gateway_routes(request: Request):
 @app.get("/api/v1/tools", tags=["Tools Hub"])
 async def list_tools_hub():
     """
-    Public Tools Hub Registry.
-    Lists all modular, standalone-usable LearnioX service plugins,
-    their capabilities, supported auth methods, and endpoint definitions.
+    Backwards-compatible service-level catalog used by the API Tools Hub.
     """
-    tools = [
-        {
-            "id": "learniox-ai-intelligence",
-            "name": "AI Intelligence & Assessment Engine",
-            "category": "AI_ASSESSMENT_AND_RAG",
-            "version": "1.0.0",
-            "route_prefix": "/api/v1/ai",
-            "capabilities": [
-                "assessments.generate_14_types",
-                "assessments.automated_rubric_grading",
-                "transcription.whisper_stt",
-                "curriculum.syllabus_ai_generator",
-                "tutor.rag_doubt_resolver",
-                "setup_agent.autonomous_academy_provisioning",
-            ],
-            "standalone_usable": True,
-            "auth_methods": ["Bearer JWT", "X-API-Key"],
-        },
-        {
-            "id": "learniox-live-classroom",
-            "name": "Live Classroom & WebSockets Hub",
-            "category": "REAL_TIME_MEDIA",
-            "version": "1.0.0",
-            "route_prefix": "/api/v1/live",
-            "capabilities": [
-                "classroom.webrtc_signaling",
-                "classroom.livekit_sfu_grants",
-                "classroom.reaction_storm_batching",
-                "whiteboard.vector_sync",
-                "attendance.automated_reconciliation",
-                "community.realtime_websocket_fanout",
-            ],
-            "standalone_usable": True,
-            "auth_methods": ["Bearer JWT", "X-API-Key", "Join Ticket"],
-        },
-        {
-            "id": "learniox-core-os",
-            "name": "Core Ed-Tech OS & Community Hub",
-            "category": "LMS_CORE_COMMUNITY_PAYMENTS",
-            "version": "1.0.0",
-            "route_prefix": "/api/v1",
-            "capabilities": [
-                "courses.full_lifecycle_authoring",
-                "community.discord_telegram_channels",
-                "rbac.custom_institution_roles",
-                "search.fts_trigram_engine",
-                "payments.atomic_redis_locks",
-                "certificates.automated_generation",
-            ],
-            "standalone_usable": True,
-            "auth_methods": ["Bearer JWT", "X-API-Key"],
-        },
-    ]
+    tools = get_service_plugins()
     return {
         "success": True,
         "message": "LearnioX Tools Hub Plugin Registry",
@@ -239,6 +199,17 @@ async def list_tools_hub():
             "total_tools": len(tools),
             "tools": tools,
         },
+        "error": None,
+    }
+
+
+@app.get("/api/v1/plugins", tags=["Product Modules"])
+async def list_product_plugins():
+    """Describe built-in product modules and integration adapters, without secrets."""
+    return {
+        "success": True,
+        "message": "LearnioX product module and integration catalog",
+        "data": get_plugin_catalog(),
         "error": None,
     }
 

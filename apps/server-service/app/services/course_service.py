@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, List, Optional
 from uuid import UUID
 from redis.asyncio import Redis
@@ -24,6 +25,7 @@ from app.models.course import (
 from app.repositories.course_repository import CourseRepository
 from app.repositories.institution_repository import InstitutionRepository
 from app.repositories.member_repository import MemberRepository
+from app.repositories.role_repository import RoleRepository
 from app.models.member import MemberStatus
 from app.utils.text import slugify
 from app.schemas.course import (
@@ -48,6 +50,7 @@ class CourseService:
         self.repo = CourseRepository(db)
         self.inst_repo = InstitutionRepository(db)
         self.member_repo = MemberRepository(db)
+        self.role_repo = RoleRepository(db)
         self.redis = redis
         self.sub_service = subscription_service
 
@@ -55,7 +58,12 @@ class CourseService:
         if self.redis:
             await cache_delete_pattern(self.redis, "search:course_list:*")
 
-    async def _check_institution_access(self, institution_id: UUID, user_id: UUID) -> None:
+    async def _check_institution_access(
+        self,
+        institution_id: UUID,
+        user_id: UUID,
+        permission_code: str = "course.update",
+    ) -> None:
         inst = await self.inst_repo.get_by_id(institution_id)
         if not inst:
             raise NotFoundException(message="Institution not found", error_code="INSTITUTION_NOT_FOUND")
@@ -64,6 +72,28 @@ class CourseService:
         member = await self.member_repo.get_member_by_user_and_inst(user_id, institution_id)
         if not member or member.status != MemberStatus.ACTIVE:
             raise ForbiddenException(message="Access denied to institution resources", error_code="FORBIDDEN")
+        permissions = await self.role_repo.get_member_effective_permissions(
+            member.id, user_id, institution_id
+        )
+        if permission_code not in permissions:
+            raise ForbiddenException(
+                message="You do not have permission to manage courses in this institution",
+                error_code="FORBIDDEN",
+            )
+
+    async def _can_manage_course(self, course: Course, user_id: UUID) -> bool:
+        inst = await self.inst_repo.get_by_id(course.institution_id)
+        if inst and inst.owner_id == user_id:
+            return True
+        member = await self.member_repo.get_member_by_user_and_inst(
+            user_id, course.institution_id
+        )
+        if not member or member.status != MemberStatus.ACTIVE:
+            return False
+        permissions = await self.role_repo.get_member_effective_permissions(
+            member.id, user_id, course.institution_id
+        )
+        return bool(permissions.intersection({"course.create", "course.update", "course.publish"}))
 
     def _resolve_file_url(self, file_id: Optional[UUID]) -> Optional[str]:
         if not file_id:
@@ -120,7 +150,9 @@ class CourseService:
     async def create_course(
         self, user_id: UUID, payload: CreateCourseRequest
     ) -> CourseResponse:
-        await self._check_institution_access(payload.institution_id, user_id)
+        await self._check_institution_access(
+            payload.institution_id, user_id, permission_code="course.create"
+        )
 
         base_slug = slugify(payload.title)
         slug = base_slug
@@ -151,17 +183,47 @@ class CourseService:
         await self._invalidate_course_cache()
         return await self._to_course_response(course)
 
-    async def get_course(self, course_id: UUID) -> CourseDetailResponse:
+    async def get_course(
+        self, course_id: UUID, user_id: Optional[UUID] = None
+    ) -> CourseDetailResponse:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._ensure_course_visible(course, user_id)
         return await self._to_course_detail_response(course)
 
-    async def get_course_by_slug(self, slug: str) -> CourseDetailResponse:
+    async def get_course_by_slug(
+        self, slug: str, user_id: Optional[UUID] = None
+    ) -> CourseDetailResponse:
         course = await self.repo.get_course_by_slug(slug)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._ensure_course_visible(course, user_id)
         return await self._to_course_detail_response(course)
+
+    async def _ensure_course_visible(
+        self, course: Course, user_id: Optional[UUID]
+    ) -> None:
+        status = course.status.value if hasattr(course.status, "value") else str(course.status)
+        visibility = course.visibility.value if hasattr(course.visibility, "value") else str(course.visibility)
+        if status == CourseStatus.PUBLISHED.value and visibility in {
+            CourseVisibility.PUBLIC.value,
+            CourseVisibility.UNLISTED.value,
+        }:
+            return
+        if user_id and await self._can_manage_course(course, user_id):
+            return
+        if user_id and status == CourseStatus.PUBLISHED.value:
+            from app.services.access_service import AccessService
+
+            access = await AccessService(self.db).can_access_course(course.id, user_id)
+            if access.allowed and visibility != CourseVisibility.PRIVATE.value:
+                return
+            if access.allowed and visibility == CourseVisibility.PRIVATE.value:
+                # Private free courses still require an explicit enrollment or team access.
+                if access.reason != "Free Course":
+                    return
+        raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
 
     async def list_courses(
         self,
@@ -175,7 +237,18 @@ class CourseService:
         access_type: Optional[str] = None,
         search: Optional[str] = None,
         sort: str = "desc",
+        user_id: Optional[UUID] = None,
     ) -> CourseListResponse:
+        # Non-public discovery must be explicitly scoped to an institution and
+        # to a course manager. Unscoped results are always public published courses.
+        requests_hidden_courses = status not in (None, "PUBLISHED") or visibility not in (None, "PUBLIC")
+        if requests_hidden_courses and institution_id and user_id:
+            await self._check_institution_access(
+                institution_id, user_id, permission_code="course.update"
+            )
+        else:
+            status = "PUBLISHED"
+            visibility = "PUBLIC"
         cache_k = search_key(
             "course_list",
             page=page,
@@ -188,6 +261,7 @@ class CourseService:
             access_type=access_type,
             search=search,
             sort=sort,
+            user_id=str(user_id) if institution_id and user_id else None,
         )
         cached = await cache_get(self.redis, cache_k)
         if cached:
@@ -216,7 +290,9 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
-        await self._check_institution_access(course.institution_id, user_id)
+        await self._check_institution_access(
+            course.institution_id, user_id, permission_code="course.update"
+        )
 
         update_dict = payload.model_dump(exclude_unset=True)
         if "title" in update_dict and update_dict["title"]:
@@ -236,6 +312,12 @@ class CourseService:
         return await self._to_course_detail_response(updated)
 
     async def soft_delete_course(self, course_id: UUID, user_id: UUID) -> None:
+        course = await self.repo.get_course_by_id(course_id)
+        if not course:
+            raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(
+            course.institution_id, user_id, permission_code="course.delete"
+        )
         success = await self.repo.soft_delete_course(course_id)
         if not success:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
@@ -245,6 +327,9 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(
+            course.institution_id, user_id, permission_code="course.publish"
+        )
         if not course.description or len(course.description) < 10:
             raise ValidationException(
                 message="Course description is too short to publish",
@@ -265,6 +350,7 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(course.institution_id, user_id)
         updated = await self.repo.update_course(course, {"status": CourseStatus.DRAFT})
         await self._invalidate_course_cache()
         return await self._to_course_detail_response(updated)
@@ -273,6 +359,9 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(
+            course.institution_id, user_id, permission_code="course.archive"
+        )
 
         updated = await self.repo.update_course(course, {"status": CourseStatus.ARCHIVED})
         await self._invalidate_course_cache()
@@ -282,6 +371,9 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id, include_deleted=True)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(
+            course.institution_id, user_id, permission_code="course.delete"
+        )
 
         updated = await self.repo.update_course(
             course, {"is_deleted": False, "deleted_at": None, "status": CourseStatus.DRAFT}
@@ -293,6 +385,7 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(course.institution_id, user_id)
 
         new_title = f"Copy of {course.title}"
         base_slug = slugify(new_title)
@@ -331,6 +424,7 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(course.institution_id, user_id)
 
         updated = await self.repo.update_course(course, {"thumbnail_file_id": file_id})
         return await self._to_course_detail_response(updated)
@@ -341,6 +435,7 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(course.institution_id, user_id)
 
         updated = await self.repo.update_course(course, {"intro_video_file_id": file_id})
         return await self._to_course_detail_response(updated)
@@ -351,6 +446,9 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(
+            course.institution_id, user_id, permission_code="payment.manage"
+        )
 
         updated = await self.repo.update_course(
             course,
@@ -369,6 +467,7 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(course.institution_id, user_id)
 
         updated = await self.repo.update_course(
             course, {"visibility": CourseVisibility(visibility)}
@@ -516,6 +615,7 @@ class CourseService:
         course = await self.repo.get_course_by_id(course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(course.institution_id, user_id)
 
         updated = await self.repo.assign_course_tags(course, tag_ids)
         return await self._to_course_detail_response(updated)
@@ -523,6 +623,10 @@ class CourseService:
     async def remove_course_tag(
         self, course_id: UUID, tag_id: UUID, user_id: UUID
     ) -> None:
+        course = await self.repo.get_course_by_id(course_id)
+        if not course:
+            raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        await self._check_institution_access(course.institution_id, user_id)
         await self.repo.remove_course_tag(course_id, tag_id)
 
     # Discovery Feeds

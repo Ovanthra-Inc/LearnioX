@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import List, Optional, Tuple
 import uuid
 from uuid import UUID
-from sqlalchemy import func, select, and_, delete, update, insert
+from sqlalchemy import func, select, and_, or_, delete, update, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.course import Course, CourseAccessType
@@ -199,10 +199,18 @@ class PaymentRepository:
         await self.db.flush()
         return await self.get_payment_by_id(payment_id)
 
-    async def fail_payment(self, payment_id: UUID) -> Optional["Payment"]:
+    async def fail_payment(
+        self,
+        payment_id: UUID,
+        provider_payment_id: Optional[str] = None,
+        failure_reason: Optional[str] = None,
+    ) -> Optional["Payment"]:
         """Mark a payment as FAILED."""
+        values: dict = {"status": PaymentStatus.FAILED}
+        if provider_payment_id:
+            values["provider_payment_id"] = provider_payment_id
         await self.db.execute(
-            update(Payment).where(Payment.id == payment_id).values(status=PaymentStatus.FAILED)
+            update(Payment).where(Payment.id == payment_id).values(**values)
         )
         await self.db.flush()
         return await self.get_payment_by_id(payment_id)
@@ -290,12 +298,36 @@ class PaymentRepository:
         )
         return list(res.scalars().all())
 
-    async def list_all_payments(self, page: int = 1, limit: int = 20) -> Tuple[List[Payment], int]:
-        count_res = await self.db.execute(select(func.count(Payment.id)))
+    def _institution_payment_filter(self, institution_id: UUID):
+        """Scope Payment rows to an institution via CoursePurchase->Course or metadata_json."""
+        course_payment_ids = (
+            select(CoursePurchase.payment_id)
+            .join(Course, Course.id == CoursePurchase.course_id)
+            .where(
+                Course.institution_id == institution_id,
+                CoursePurchase.payment_id.isnot(None),
+            )
+        )
+        return or_(
+            Payment.id.in_(course_payment_ids),
+            Payment.metadata_json.contains(str(institution_id)),
+        )
+
+    async def list_all_payments(
+        self, page: int = 1, limit: int = 20, institution_id: Optional[UUID] = None
+    ) -> Tuple[List[Payment], int]:
+        count_query = select(func.count(Payment.id))
+        query = select(Payment)
+        if institution_id is not None:
+            inst_filter = self._institution_payment_filter(institution_id)
+            count_query = count_query.where(inst_filter)
+            query = query.where(inst_filter)
+
+        count_res = await self.db.execute(count_query)
         total = count_res.scalar_one()
 
         query = (
-            select(Payment)
+            query
             .order_by(Payment.created_at.desc())
             .offset((page - 1) * limit)
             .limit(limit)
@@ -465,25 +497,32 @@ class PaymentRepository:
             "yearly_revenue": yearly_rev,
         }
 
-    async def get_payment_statistics(self) -> dict:
+    async def get_payment_statistics(self, institution_id: Optional[UUID] = None) -> dict:
+        inst_filter = self._institution_payment_filter(institution_id) if institution_id is not None else None
+
+        def _scoped(stmt):
+            return stmt.where(inst_filter) if inst_filter is not None else stmt
+
         succ_res = await self.db.execute(
-            select(func.count(Payment.id)).where(Payment.status == PaymentStatus.SUCCESS)
+            _scoped(select(func.count(Payment.id)).where(Payment.status == PaymentStatus.SUCCESS))
         )
         successful = succ_res.scalar_one()
 
         fail_res = await self.db.execute(
-            select(func.count(Payment.id)).where(Payment.status == PaymentStatus.FAILED)
+            _scoped(select(func.count(Payment.id)).where(Payment.status == PaymentStatus.FAILED))
         )
         failed = fail_res.scalar_one()
 
         ref_res = await self.db.execute(
-            select(func.count(Payment.id)).where(Payment.status == PaymentStatus.REFUNDED)
+            _scoped(select(func.count(Payment.id)).where(Payment.status == PaymentStatus.REFUNDED))
         )
         refunded = ref_res.scalar_one()
 
         rev_res = await self.db.execute(
-            select(func.coalesce(func.sum(Payment.amount), 0.0)).where(
-                Payment.status == PaymentStatus.SUCCESS
+            _scoped(
+                select(func.coalesce(func.sum(Payment.amount), 0.0)).where(
+                    Payment.status == PaymentStatus.SUCCESS
+                )
             )
         )
         revenue = rev_res.scalar_one()

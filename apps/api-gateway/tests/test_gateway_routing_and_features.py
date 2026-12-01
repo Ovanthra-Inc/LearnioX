@@ -121,6 +121,52 @@ async def test_tools_hub_endpoint():
 
 
 @pytest.mark.asyncio
+async def test_product_plugin_catalog_separates_modules_and_integrations():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/api/v1/plugins")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["success"] is True
+    catalog = payload["data"]
+    assert catalog["activation"]["mode"] == "institution_module_installations"
+    assert "ai_learning_is_configurable" in catalog["activation"]["tenant_module_switches"]
+
+    modules = {module["id"]: module for module in catalog["modules"]}
+    assert modules["academy.foundation"]["required"] is True
+    assert "learning.delivery" in modules["creator.studio"]["dependencies"]
+    assert "ai.learning" in modules
+    assert modules["ai.learning"]["tenant_configurable"] is True
+
+    integrations = {integration["id"]: integration for integration in catalog["integrations"]}
+    assert integrations["ai.llm.gemini"]["availability"] == "implemented"
+    assert integrations["ai.llm.google_vertex_ai"]["availability"] == "planned"
+    assert integrations["storage.google_cloud_storage"]["availability"] == "planned"
+    assert integrations["ai.retrieval.vertex_rag"]["availability"] == "planned"
+    assert all(
+        not {"api_key_value", "secret_value", "credentials", "credential_value"}.intersection(item)
+        for item in catalog["integrations"]
+    )
+    assert all("marketing" not in module["id"] for module in catalog["modules"])
+
+
+@pytest.mark.asyncio
+async def test_gateway_blocks_internal_routes():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get(
+            "/api/v1/internal/institutions/00000000-0000-0000-0000-000000000001/ai-access",
+            headers={"X-Internal-Key": "spoofed-key", "X-User-ID": "spoofed-user"},
+        )
+
+    assert response.status_code == 403
+    payload = response.json()
+    assert payload["success"] is False
+    assert payload["error"]["code"] == "FORBIDDEN"
+
+
+@pytest.mark.asyncio
 async def test_gateway_routes_internal_endpoint_security():
     """Verify that /gateway/routes requires a valid X-Internal-Key header."""
     transport = ASGITransport(app=app)
@@ -253,4 +299,38 @@ async def test_gateway_cookie_auth_claims_extraction():
     assert response.status_code == 200
     assert received_headers.get("x-user-id") == "usr_cookie_123"
     assert received_headers.get("x-user-email") == "cookie@learniox.com"
+
+
+@pytest.mark.asyncio
+async def test_gateway_ready_returns_503_in_production_when_redis_down(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    mock_redis = MagicMock()
+    mock_redis.ping = AsyncMock(side_effect=ConnectionError("Redis down"))
+    mock_redis.aclose = AsyncMock()
+
+    with patch("redis.asyncio.Redis.from_url", return_value=mock_redis):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.get("/ready")
+
+    assert resp.status_code == 503
+    assert resp.json()["data"]["status"] == "unhealthy"
+    mock_redis.aclose.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_gateway_metrics_bounds_unmatched_paths_and_labels_target_service():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        await client.get("/api/v1/nonexistent-cardinal-probe-12345")
+        metrics_resp = await client.get("/metrics")
+
+    assert metrics_resp.status_code == 200
+    body = metrics_resp.text
+    assert "/api/v1/nonexistent-cardinal-probe-12345" not in body
+    assert 'target_service="' in body
+
+
 

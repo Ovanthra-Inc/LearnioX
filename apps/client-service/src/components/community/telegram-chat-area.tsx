@@ -134,18 +134,22 @@ export function TelegramChatArea({
         // Stop all media tracks
         stream.getTracks().forEach((track) => track.stop())
 
-        // Upload to backend storage or fallback to object URL
+        // Upload to shared storage so other channel members can access the note.
         let audioUrl = ""
         try {
           const formData = new FormData()
           formData.append("file", audioBlob, `voice-note-${Date.now()}.webm`)
-          const res = await apiClient.post<any, any>("/storage/upload/file", formData, {
-            headers: { "Content-Type": "multipart/form-data" },
-          })
+          const res = await apiClient.post<any, any>("/storage/upload", formData)
           audioUrl = res?.data?.url || ""
-        } catch {}
+        } catch {
+          toast.error("Voice note upload failed. Please try again.")
+          setRecordingSeconds(0)
+          return
+        }
         if (!audioUrl) {
-          audioUrl = URL.createObjectURL(audioBlob)
+          toast.error("Voice note upload returned no shareable file URL.")
+          setRecordingSeconds(0)
+          return
         }
 
         onSendMessage(`🎙️ Voice Note (${durationLabel})`, {
@@ -227,15 +231,16 @@ export function TelegramChatArea({
     try {
       const formData = new FormData()
       formData.append("file", file)
-      const res = await apiClient.post<any, any>("/storage/upload/file", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      })
+      const res = await apiClient.post<any, any>("/storage/upload", formData)
       fileUrl = res?.data?.url || ""
     } catch (err) {
-      console.warn("Storage upload failed, using local URL:", err)
+      console.warn("Storage upload failed:", err)
     }
     if (!fileUrl) {
-      fileUrl = URL.createObjectURL(file)
+      toast.error("Could not upload this attachment. Please try again.", { id: toastId })
+      setIsUploadingAttachment(false)
+      if (fileInputRef.current) fileInputRef.current.value = ""
+      return
     }
 
     const isCode = [".py", ".ts", ".tsx", ".js", ".jsx", ".json", ".html", ".css", ".sql", ".sh", ".yaml", ".yml"].some((ext) =>

@@ -1,9 +1,10 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.deps import get_assessment_service
+from app.api.deps import get_assessment_service, get_current_active_user
 from app.core.exceptions import NotFoundException
 from app.core.response import APIResponse
+from app.models.user import User
 from app.schemas.assessment import AssessmentTaskStatusResponse
 from app.services.assessment_service import AssessmentService
 
@@ -18,6 +19,7 @@ router = APIRouter(prefix="/assessments", tags=["Assessment Async Tasks"])
 )
 async def get_assessment_task_status(
     task_id: str,
+    current_user: User = Depends(get_current_active_user),
     service: AssessmentService = Depends(get_assessment_service),
 ):
     """

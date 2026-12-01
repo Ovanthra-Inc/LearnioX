@@ -215,7 +215,19 @@ class PaymentService:
         )
         return CouponResponse.model_validate(coupon)
 
-    async def list_coupons(self, institution_id: Optional[UUID] = None) -> List[CouponResponse]:
+    async def list_coupons(
+        self,
+        institution_id: Optional[UUID] = None,
+        user_id: Optional[UUID] = None,
+        is_superuser: bool = False,
+    ) -> List[CouponResponse]:
+        if institution_id is not None and user_id is not None:
+            await self._verify_institution_admin(institution_id, user_id, "payment.manage")
+        elif institution_id is None and not is_superuser:
+            raise ForbiddenException(
+                message="Institution ID is required or platform admin privileges needed",
+                error_code="FORBIDDEN",
+            )
         coupons = await self.repo.list_coupons(institution_id)
         return [CouponResponse.model_validate(c) for c in coupons]
 
@@ -475,7 +487,7 @@ class PaymentService:
 
         # 2. Acquire Redis distributed lock to prevent concurrent double purchase
         lock_key = f"purchase:{user_id}:{course_id}"
-        lock_res = await acquire_lock(self.redis, lock_key, ttl=15)
+        lock_res = await acquire_lock(self.redis, lock_key, ttl=15, fail_open=False)
         if not lock_res:
             raise ConflictException(
                 message="A purchase for this course is already in progress. Please wait a moment.",
@@ -619,6 +631,16 @@ class PaymentService:
         if not payment:
             raise NotFoundException(message="Payment record not found", error_code="PAYMENT_NOT_FOUND")
 
+        try:
+            meta = json.loads(payment.metadata_json or "{}")
+        except (TypeError, json.JSONDecodeError):
+            meta = {}
+        if meta.get("user_id") != str(user_id):
+            raise ForbiddenException(
+                message="This payment does not belong to the authenticated user",
+                error_code="PAYMENT_OWNER_MISMATCH",
+            )
+
         # Idempotent: already confirmed
         if payment.status == PaymentStatus.SUCCESS:
             return PaymentVerifyResponse(
@@ -628,7 +650,12 @@ class PaymentService:
                 message="Payment already verified and enrollment active",
             )
 
-        meta = json.loads(payment.metadata_json or "{}")
+        if payment.status != PaymentStatus.PENDING:
+            raise ValidationException(
+                message="Only pending payments can be verified",
+                error_code="PAYMENT_NOT_PENDING",
+            )
+
         course_id_str = meta.get("course_id")
         if not course_id_str:
             raise ValidationException(
@@ -644,7 +671,14 @@ class PaymentService:
         # Verify signature/status with active payment provider
         provider_instance = get_payment_provider(payment.provider)
         if payment.provider == "RAZORPAY":
-            order_id = payload.provider_order_id or payment.provider_order_id or ""
+            order_id = payment.provider_order_id or ""
+            if not order_id or (
+                payload.provider_order_id and payload.provider_order_id != order_id
+            ):
+                raise ValidationException(
+                    message="Payment order does not match the stored order",
+                    error_code="PAYMENT_ORDER_MISMATCH",
+                )
             is_valid = provider_instance.verify_payment_signature(
                 provider_order_id=order_id,
                 provider_payment_id=payload.provider_payment_id,
@@ -654,19 +688,44 @@ class PaymentService:
                 raise ValidationException(
                     message="Invalid payment signature", error_code="INVALID_PAYMENT_SIGNATURE"
                 )
-        elif payment.provider == "STRIPE":
             status_data = await provider_instance.retrieve_payment(payload.provider_payment_id)
-            if status_data.get("status") not in ("succeeded", "captured"):
+            if (
+                status_data.get("status") not in ("captured", "succeeded")
+                or status_data.get("order_id") != order_id
+                or Decimal(str(status_data.get("amount", "-1"))) != Decimal(str(payment.amount))
+                or str(status_data.get("currency", "")).upper() != str(payment.currency).upper()
+            ):
                 raise ValidationException(
-                    message=f"Stripe payment not completed (status={status_data.get('status')})",
-                    error_code="PAYMENT_NOT_SUCCEEDED",
+                    message="Provider payment does not match the stored order amount and currency",
+                    error_code="PAYMENT_DETAILS_MISMATCH",
                 )
+        elif payment.provider == "STRIPE":
+            if not payment.provider_order_id or payload.provider_payment_id != payment.provider_order_id:
+                raise ValidationException(
+                    message="Stripe payment intent does not match the stored order",
+                    error_code="PAYMENT_ORDER_MISMATCH",
+                )
+            status_data = await provider_instance.retrieve_payment(payload.provider_payment_id)
+            if (
+                status_data.get("status") not in ("succeeded", "captured")
+                or Decimal(str(status_data.get("amount", "-1"))) != Decimal(str(payment.amount))
+                or str(status_data.get("currency", "")).upper() != str(payment.currency).upper()
+            ):
+                raise ValidationException(
+                    message="Stripe payment is incomplete or does not match the stored amount and currency",
+                    error_code="PAYMENT_DETAILS_MISMATCH",
+                )
+        elif payment.provider not in ("MOCK", "FREE"):
+            raise ValidationException(
+                message="Unsupported payment provider for verification",
+                error_code="UNSUPPORTED_PAYMENT_PROVIDER",
+            )
 
         # Acquire distributed lock during reconciliation
         lock_key = f"purchase:{user_id}:{course_id}" if user_id and course_id else None
         lock_token = None
         if lock_key and self.redis:
-            lock_res = await acquire_lock(self.redis, lock_key, ttl=15)
+            lock_res = await acquire_lock(self.redis, lock_key, ttl=15, fail_open=False)
             if not lock_res:
                 raise ConflictException(
                     message="Payment verification is already in progress. Please wait a moment.",
@@ -712,211 +771,6 @@ class PaymentService:
             status=PaymentStatus.SUCCESS.value,
             message="Payment successfully verified and enrollment activated",
         )
-
-    async def process_webhook(self, provider: str, payload_bytes: bytes, signature: str) -> dict:
-        """Handle incoming webhooks from Razorpay or Stripe asynchronously."""
-        provider_name = provider.lower()
-        provider_instance = get_payment_provider(provider_name)
-
-        if provider_name == "razorpay":
-            if not settings.RAZORPAY_WEBHOOK_SECRET:
-                raise ValidationException(
-                    message="RAZORPAY_WEBHOOK_SECRET not configured",
-                    error_code="WEBHOOK_NOT_CONFIGURED",
-                )
-            is_valid = await provider_instance.verify_signature(payload_bytes, signature, settings.RAZORPAY_WEBHOOK_SECRET)
-            if not is_valid:
-                raise ForbiddenException(
-                    message="Invalid Razorpay webhook signature",
-                    error_code="INVALID_WEBHOOK_SIGNATURE",
-                )
-
-            data = json.loads(payload_bytes.decode("utf-8"))
-            event = data.get("event")
-
-            if event in ("order.paid", "payment.captured"):
-                payment_entity = data.get("payload", {}).get("payment", {}).get("entity", {})
-                order_id = payment_entity.get("order_id")
-                pay_id = payment_entity.get("id")
-                if order_id:
-                    payment = await self.repo.get_payment_by_provider_order_id(order_id)
-                    if payment and payment.status != PaymentStatus.SUCCESS:
-                        await self.repo.confirm_payment(payment.id, provider_payment_id=pay_id)
-                        meta = json.loads(payment.metadata_json or "{}")
-                        user_id_str = meta.get("user_id")
-                        course_id_str = meta.get("course_id")
-                        plan_id_str = meta.get("plan_id")
-                        if user_id_str and course_id_str:
-                            u_id = UUID(user_id_str)
-                            c_id = UUID(course_id_str)
-                            c = await self.course_repo.get_course_by_id(c_id)
-                            if c:
-                                await self.repo.create_course_purchase(
-                                    user_id=u_id,
-                                    course_id=c_id,
-                                    payment_id=payment.id,
-                                    amount=payment.amount,
-                                    currency=payment.currency,
-                                    status=PaymentStatus.SUCCESS,
-                                )
-                                enr = await self.enrollment_repo.find_enrollment(u_id, c_id)
-                                if not enr:
-                                    await self.enrollment_repo.create_enrollment(
-                                        user_id=u_id,
-                                        course_id=c_id,
-                                        institution_id=c.institution_id,
-                                        access_type=EnrollmentAccessType.PURCHASED,
-                                    )
-                                elif enr.status != EnrollmentStatus.ACTIVE:
-                                    enr.status = EnrollmentStatus.ACTIVE
-                                    await self.db.flush()
-                        elif user_id_str and plan_id_str:
-                            u_id = UUID(user_id_str)
-                            p_id = UUID(plan_id_str)
-                            course_ids = await self.repo.get_plan_course_ids(p_id)
-                            for c_id in course_ids:
-                                c = await self.course_repo.get_course_by_id(c_id)
-                                if c:
-                                    enr = await self.enrollment_repo.find_enrollment(u_id, c_id)
-                                    if not enr:
-                                        await self.enrollment_repo.create_enrollment(
-                                            user_id=u_id,
-                                            course_id=c_id,
-                                            institution_id=c.institution_id,
-                                            access_type=EnrollmentAccessType.MEMBERSHIP,
-                                        )
-                                    elif enr.status != EnrollmentStatus.ACTIVE:
-                                        enr.status = EnrollmentStatus.ACTIVE
-                                        await self.db.flush()
-            elif event == "payment.failed":
-                payment_entity = data.get("payload", {}).get("payment", {}).get("entity", {})
-                order_id = payment_entity.get("order_id")
-                pay_id = payment_entity.get("id")
-                reason = payment_entity.get("error_description", "Payment failed")
-                if order_id:
-                    payment = await self.repo.get_payment_by_provider_order_id(order_id)
-                    if payment and payment.status == PaymentStatus.PENDING:
-                        await self.repo.fail_payment(payment.id, provider_payment_id=pay_id, failure_reason=reason)
-            elif event == "refund.processed":
-                refund_entity = data.get("payload", {}).get("refund", {}).get("entity", {})
-                payment_id_str = refund_entity.get("payment_id")
-                if payment_id_str:
-                    payment = await self.repo.get_payment_by_provider_payment_id(payment_id_str)
-                    if payment:
-                        await self.repo.refund_payment(payment.id)
-                        meta = json.loads(payment.metadata_json or "{}")
-                        u_id_str = meta.get("user_id")
-                        c_id_str = meta.get("course_id")
-                        p_id_str = meta.get("plan_id")
-                        if u_id_str and c_id_str:
-                            await self.repo.update_purchase_status_by_payment(payment.id, PaymentStatus.REFUNDED)
-                            await self.enrollment_repo.cancel_enrollment(UUID(u_id_str), UUID(c_id_str))
-                        elif u_id_str and p_id_str:
-                            u_id = UUID(u_id_str)
-                            p_id = UUID(p_id_str)
-                            course_ids = await self.repo.get_plan_course_ids(p_id)
-                            for cid in course_ids:
-                                await self.enrollment_repo.cancel_enrollment(u_id, cid)
-            return {"status": "ok"}
-
-        elif provider_name == "stripe":
-            if not settings.STRIPE_WEBHOOK_SECRET:
-                raise ValidationException(
-                    message="STRIPE_WEBHOOK_SECRET not configured",
-                    error_code="WEBHOOK_NOT_CONFIGURED",
-                )
-            is_valid = await provider_instance.verify_signature(payload_bytes, signature, settings.STRIPE_WEBHOOK_SECRET)
-            if not is_valid:
-                raise ForbiddenException(
-                    message="Invalid Stripe webhook signature",
-                    error_code="INVALID_WEBHOOK_SIGNATURE",
-                )
-
-            data = json.loads(payload_bytes.decode("utf-8"))
-            event_type = data.get("type")
-            if event_type == "payment_intent.succeeded":
-                intent = data.get("data", {}).get("object", {})
-                intent_id = intent.get("id")
-                payment = await self.repo.get_payment_by_provider_order_id(intent_id)
-                if payment and payment.status != PaymentStatus.SUCCESS:
-                    await self.repo.confirm_payment(payment.id, provider_payment_id=intent_id)
-                    meta = json.loads(payment.metadata_json or "{}")
-                    user_id_str = meta.get("user_id")
-                    course_id_str = meta.get("course_id")
-                    plan_id_str = meta.get("plan_id")
-                    if user_id_str and course_id_str:
-                        u_id = UUID(user_id_str)
-                        c_id = UUID(course_id_str)
-                        c = await self.course_repo.get_course_by_id(c_id)
-                        if c:
-                            await self.repo.create_course_purchase(
-                                user_id=u_id,
-                                course_id=c_id,
-                                payment_id=payment.id,
-                                amount=payment.amount,
-                                currency=payment.currency,
-                                status=PaymentStatus.SUCCESS,
-                            )
-                            enr = await self.enrollment_repo.find_enrollment(u_id, c_id)
-                            if not enr:
-                                await self.enrollment_repo.create_enrollment(
-                                    user_id=u_id,
-                                    course_id=c_id,
-                                    institution_id=c.institution_id,
-                                    access_type=EnrollmentAccessType.PURCHASED,
-                                )
-                            elif enr.status != EnrollmentStatus.ACTIVE:
-                                enr.status = EnrollmentStatus.ACTIVE
-                                await self.db.flush()
-                    elif user_id_str and plan_id_str:
-                        u_id = UUID(user_id_str)
-                        p_id = UUID(plan_id_str)
-                        course_ids = await self.repo.get_plan_course_ids(p_id)
-                        for c_id in course_ids:
-                            c = await self.course_repo.get_course_by_id(c_id)
-                            if c:
-                                enr = await self.enrollment_repo.find_enrollment(u_id, c_id)
-                                if not enr:
-                                    await self.enrollment_repo.create_enrollment(
-                                        user_id=u_id,
-                                        course_id=c_id,
-                                        institution_id=c.institution_id,
-                                        access_type=EnrollmentAccessType.MEMBERSHIP,
-                                    )
-                                elif enr.status != EnrollmentStatus.ACTIVE:
-                                    enr.status = EnrollmentStatus.ACTIVE
-                                    await self.db.flush()
-            elif event_type == "payment_intent.payment_failed":
-                intent = data.get("data", {}).get("object", {})
-                intent_id = intent.get("id")
-                last_err = intent.get("last_payment_error", {}).get("message", "Payment failed")
-                payment = await self.repo.get_payment_by_provider_order_id(intent_id)
-                if payment and payment.status == PaymentStatus.PENDING:
-                    await self.repo.fail_payment(payment.id, provider_payment_id=intent_id, failure_reason=last_err)
-            elif event_type == "charge.refunded":
-                charge = data.get("data", {}).get("object", {})
-                intent_id = charge.get("payment_intent")
-                payment = await self.repo.get_payment_by_provider_order_id(intent_id) if intent_id else None
-                if not payment and charge.get("id"):
-                    payment = await self.repo.get_payment_by_provider_payment_id(charge.get("id"))
-                if payment:
-                    await self.repo.refund_payment(payment.id)
-                    meta = json.loads(payment.metadata_json or "{}")
-                    u_id_str = meta.get("user_id")
-                    c_id_str = meta.get("course_id")
-                    p_id_str = meta.get("plan_id")
-                    if u_id_str and c_id_str:
-                        await self.repo.update_purchase_status_by_payment(payment.id, PaymentStatus.REFUNDED)
-                        await self.enrollment_repo.cancel_enrollment(UUID(u_id_str), UUID(c_id_str))
-                    elif u_id_str and p_id_str:
-                        u_id = UUID(u_id_str)
-                        p_id = UUID(p_id_str)
-                        course_ids = await self.repo.get_plan_course_ids(p_id)
-                        for cid in course_ids:
-                            await self.enrollment_repo.cancel_enrollment(u_id, cid)
-            return {"status": "ok"}
-
-        return {"status": "ignored"}
 
     async def refund_course_purchase(
         self, purchase_id: UUID, user_id: UUID, reason: Optional[str] = None
@@ -1018,12 +872,16 @@ class PaymentService:
         ]
 
     # Payment & Statistics
-    async def create_payment_session(self, payload: PaymentRequest) -> PaymentResponse:
+    async def create_payment_session(
+        self, payload: PaymentRequest, user_id: Optional[UUID] = None
+    ) -> PaymentResponse:
+        metadata_json = json.dumps({"user_id": str(user_id)}) if user_id else None
         payment = await self.repo.create_payment(
             amount=payload.amount,
             currency=payload.currency,
             provider=payload.provider,
             payment_method=payload.payment_method,
+            metadata_json=metadata_json,
         )
         return PaymentResponse.model_validate(payment)
 
@@ -1031,8 +889,10 @@ class PaymentService:
         stats = await self.repo.get_membership_statistics()
         return MembershipStatisticsResponse(**stats)
 
-    async def get_payment_statistics(self) -> PaymentStatisticsResponse:
-        stats = await self.repo.get_payment_statistics()
+    async def get_payment_statistics(
+        self, institution_id: Optional[UUID] = None
+    ) -> PaymentStatisticsResponse:
+        stats = await self.repo.get_payment_statistics(institution_id=institution_id)
         return PaymentStatisticsResponse(**stats)
 
     # ─── Webhook Reconciliation (HMAC Verification, Idempotency & Atomic DB) ────
@@ -1055,6 +915,11 @@ class PaymentService:
             if provider_name == "razorpay"
             else getattr(settings, "STRIPE_WEBHOOK_SECRET", "")
         )
+        if not webhook_secret and provider_name in ("razorpay", "stripe"):
+            raise ValidationException(
+                message=f"{provider_name.upper()}_WEBHOOK_SECRET not configured",
+                error_code="WEBHOOK_NOT_CONFIGURED",
+            )
 
         # 1. Enforce signature verification via active provider
         is_valid = await provider_instance.verify_signature(
@@ -1109,17 +974,38 @@ class PaymentService:
 
         meta = json.loads(payment.metadata_json or "{}")
         course_id_str = meta.get("course_id")
+        plan_id_str = meta.get("plan_id")
         user_id_str = meta.get("user_id")
         user_id = UUID(user_id_str) if user_id_str else getattr(payment, "user_id", None)
         course_id = UUID(course_id_str) if course_id_str else None
+        plan_id = UUID(plan_id_str) if plan_id_str else None
 
-        # Handle Refund Events
+        # Handle Failed Events
+        if event_name in ("payment.failed", "payment_intent.payment_failed"):
+            if payment.status == PaymentStatus.PENDING:
+                await self.repo.fail_payment(payment.id, provider_payment_id=provider_payment_id)
+            return {"status": "ok", "received": True, "action": "failed", "payment_id": str(payment.id)}
+
+        # Handle Refund Events (idempotent)
         if "refund" in event_name or event_name == "charge.refunded":
-            await self.repo.refund_payment(payment.id)
-            await self.repo.update_purchase_status_by_payment(payment.id, PaymentStatus.REFUNDED)
-            if course_id and user_id:
-                await self.enrollment_repo.cancel_enrollment(user_id, course_id)
-            await self.db.commit()
+            if payment.status == PaymentStatus.REFUNDED:
+                logger.info(f"Idempotent webhook: payment {payment.id} already refunded")
+                return {
+                    "status": "ok",
+                    "received": True,
+                    "idempotent": True,
+                    "action": "refunded",
+                    "payment_id": str(payment.id),
+                }
+            async with _atomic_transaction(self.db):
+                await self.repo.refund_payment(payment.id)
+                await self.repo.update_purchase_status_by_payment(payment.id, PaymentStatus.REFUNDED)
+                if course_id and user_id:
+                    await self.enrollment_repo.cancel_enrollment(user_id, course_id)
+                elif user_id and plan_id:
+                    course_ids = await self.repo.get_plan_course_ids(plan_id)
+                    for cid in course_ids:
+                        await self.enrollment_repo.cancel_enrollment(user_id, cid)
             return {"status": "ok", "action": "refunded", "payment_id": str(payment.id)}
 
         # Idempotency check: Already processed
@@ -1137,7 +1023,7 @@ class PaymentService:
         lock_key = f"purchase:{user_id}:{course_id}" if user_id and course_id else None
         lock_token = None
         if lock_key and self.redis:
-            lock_res = await acquire_lock(self.redis, lock_key, ttl=15)
+            lock_res = await acquire_lock(self.redis, lock_key, ttl=15, fail_open=False)
             if not lock_res:
                 logger.warning(
                     f"Concurrent webhook processing in flight for {lock_key} - returning accepted for idempotency"
@@ -1190,6 +1076,22 @@ class PaymentService:
                         elif enr.status != EnrollmentStatus.ACTIVE:
                             enr.status = EnrollmentStatus.ACTIVE
                             await self.db.flush()
+                elif user_id and plan_id:
+                    course_ids = await self.repo.get_plan_course_ids(plan_id)
+                    for p_course_id in course_ids:
+                        p_course = await self.course_repo.get_course_by_id(p_course_id)
+                        if p_course:
+                            enr = await self.enrollment_repo.find_enrollment(user_id, p_course_id)
+                            if not enr:
+                                await self.enrollment_repo.create_enrollment(
+                                    user_id=user_id,
+                                    course_id=p_course_id,
+                                    institution_id=p_course.institution_id,
+                                    access_type=EnrollmentAccessType.MEMBERSHIP,
+                                )
+                            elif enr.status != EnrollmentStatus.ACTIVE:
+                                enr.status = EnrollmentStatus.ACTIVE
+                                await self.db.flush()
         finally:
             if lock_key and self.redis and lock_token:
                 await release_lock(self.redis, lock_key, lock_token)

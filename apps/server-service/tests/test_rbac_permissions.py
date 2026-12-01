@@ -34,6 +34,7 @@ async def test_owner_super_access_receives_all_permissions(role_service):
         "course.create", "course.update", "course.delete", "course.publish",
         "member.invite", "member.remove", "payment.manage", "analytics.view"
     ]
+    role_service.member_repo.get_member_by_id = AsyncMock(return_value=None)
     role_service.repo.get_member_effective_permissions = AsyncMock(
         return_value=set(all_perm_codes)
     )
@@ -55,6 +56,7 @@ async def test_custom_role_permission_enforcement(role_service):
     member_id = uuid.uuid4()
 
     instructor_perms = ["course.create", "course.update", "lecture.upload"]
+    role_service.member_repo.get_member_by_id = AsyncMock(return_value=None)
     role_service.repo.get_member_effective_permissions = AsyncMock(
         return_value=set(instructor_perms)
     )
@@ -102,8 +104,10 @@ async def test_replace_role_permissions(role_service):
     p1 = uuid.uuid4()
     p2 = uuid.uuid4()
 
+    inst_id = uuid.uuid4()
     mock_role = MagicMock()
     mock_role.id = role_id
+    mock_role.institution_id = inst_id
     mock_role.name = "Content Editor"
     mock_role.description = "Manages course lectures"
     mock_role.is_system = False
@@ -132,6 +136,10 @@ async def test_replace_role_permissions(role_service):
     updated_role.permissions = [perm1, perm2]
     updated_role.created_at = None
 
+    fake_inst = MagicMock()
+    fake_inst.id = inst_id
+    fake_inst.owner_id = user_id
+    role_service.inst_repo.get_by_id = AsyncMock(return_value=fake_inst)
     role_service.repo.get_role_by_id = AsyncMock(return_value=mock_role)
     role_service.repo.replace_role_permissions = AsyncMock(return_value=updated_role)
     role_service._to_role_detail_response = AsyncMock()
@@ -192,3 +200,55 @@ async def test_ordinary_user_cannot_override_is_superuser():
     )
     normal_user.is_superuser = True
     assert normal_user.is_superuser is False
+
+
+@pytest.mark.asyncio
+async def test_cross_tenant_role_assignment_blocked(role_service):
+    """Verify assigning a role from Tenant A to a member of Tenant B is forbidden."""
+    from app.core.exceptions import ForbiddenException
+
+    role_a = MagicMock()
+    role_a.id = uuid.uuid4()
+    role_a.institution_id = uuid.uuid4()
+
+    member_b = MagicMock()
+    member_b.id = uuid.uuid4()
+    member_b.institution_id = uuid.uuid4()
+
+    role_service.repo.get_role_by_id = AsyncMock(return_value=role_a)
+    role_service.member_repo.get_member_by_id = AsyncMock(return_value=member_b)
+
+    with pytest.raises(ForbiddenException) as exc_info:
+        await role_service.assign_role_to_member(
+            member_id=member_b.id, role_id=role_a.id, user_id=uuid.uuid4()
+        )
+    assert exc_info.value.error_code == "CROSS_TENANT_FORBIDDEN"
+
+
+@pytest.mark.asyncio
+async def test_non_owner_cannot_replace_role_permissions(role_service):
+    """Verify non-admin user cannot replace permissions on a role."""
+    from app.core.exceptions import ForbiddenException
+
+    inst_id = uuid.uuid4()
+    role_id = uuid.uuid4()
+    attacker_id = uuid.uuid4()
+
+    mock_role = MagicMock()
+    mock_role.id = role_id
+    mock_role.institution_id = inst_id
+
+    fake_inst = MagicMock()
+    fake_inst.id = inst_id
+    fake_inst.owner_id = uuid.uuid4()
+
+    role_service.repo.get_role_by_id = AsyncMock(return_value=mock_role)
+    role_service.inst_repo.get_by_id = AsyncMock(return_value=fake_inst)
+    role_service.member_repo.get_member_by_user_and_inst = AsyncMock(return_value=None)
+
+    with pytest.raises(ForbiddenException):
+        await role_service.replace_role_permissions(
+            role_id=role_id,
+            user_id=attacker_id,
+            payload=UpdateRolePermissionsRequest(permission_ids=[uuid.uuid4()]),
+        )

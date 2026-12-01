@@ -18,3 +18,9 @@ README.md
 .DS_Store
 Thumbs.db
 *.swp
+
+# TLS / Private Keys & Certificates
+*.pem
+*.key
+*.cert
+*.crt

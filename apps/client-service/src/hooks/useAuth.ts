@@ -37,8 +37,7 @@ export function useAuth() {
       dispatch(setUser({ user: profileData }));
     } else if (isError) {
       const status = (error as any)?.response?.status || (error as any)?.status;
-      const hasToken = typeof window !== 'undefined' && Boolean(localStorage.getItem('access_token'));
-      if (status === 401 || !hasToken) {
+      if (status === 401) {
         dispatch(logoutAction());
       }
     }
@@ -56,9 +55,12 @@ export function useAuth() {
 
   // Google Callback code exchange mutation
   const loginWithCodeMutation = useMutation({
-    mutationFn: async (code: string) => {
+    mutationFn: async (input: string | { code: string; state?: string }) => {
+      const code = typeof input === 'string' ? input : input.code;
+      const state = typeof input === 'string' ? undefined : input.state;
+      const stateParam = state ? `&state=${encodeURIComponent(state)}` : '';
       const res: any = await apiClient.get(
-        `${API_ENDPOINTS.AUTH.GOOGLE_CALLBACK}?code=${encodeURIComponent(code)}`
+        `${API_ENDPOINTS.AUTH.GOOGLE_CALLBACK}?code=${encodeURIComponent(code)}${stateParam}`
       );
       const payload = res?.data || res;
       if (!payload?.access_token) {
@@ -67,14 +69,8 @@ export function useAuth() {
       return payload;
     },
     onSuccess: (data) => {
-      if (data.access_token) {
-        localStorage.setItem('access_token', data.access_token);
-      }
-      if (data.refresh_token) {
-        localStorage.setItem('refresh_token', data.refresh_token);
-      }
       if (data.user) {
-        dispatch(setUser({ user: data.user, accessToken: data.access_token }));
+        dispatch(setUser({ user: data.user }));
       }
       queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     },
@@ -87,14 +83,8 @@ export function useAuth() {
       return res?.data || res;
     },
     onSuccess: (data) => {
-      if (data?.access_token) {
-        localStorage.setItem('access_token', data.access_token);
-      }
-      if (data?.refresh_token) {
-        localStorage.setItem('refresh_token', data.refresh_token);
-      }
       if (data?.user) {
-        dispatch(setUser({ user: data.user, accessToken: data.access_token }));
+        dispatch(setUser({ user: data.user }));
       }
       queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     },
@@ -105,20 +95,14 @@ export function useAuth() {
     mutationFn: async (data: LoginPayload) => {
       const res: any = await apiClient.post(API_ENDPOINTS.AUTH.LOGIN, data);
       const payload = res?.data || res;
-      if (!payload?.access_token) {
+      if (!payload?.user && !payload?.access_token) {
         throw new Error(res?.message || 'Login failed');
       }
       return payload;
     },
     onSuccess: (data) => {
-      if (data.access_token) {
-        localStorage.setItem('access_token', data.access_token);
-      }
-      if (data.refresh_token) {
-        localStorage.setItem('refresh_token', data.refresh_token);
-      }
       if (data.user) {
-        dispatch(setUser({ user: data.user, accessToken: data.access_token }));
+        dispatch(setUser({ user: data.user }));
       }
       queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     },
@@ -166,11 +150,7 @@ export function useAuth() {
   // Logout mutation
   const logoutMutation = useMutation({
     mutationFn: async () => {
-      const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('refresh_token') : null;
-      await apiClient.post(
-        API_ENDPOINTS.AUTH.LOGOUT,
-        refreshToken ? { refresh_token: refreshToken } : {}
-      ).catch(() => {});
+      await apiClient.post(API_ENDPOINTS.AUTH.LOGOUT, {}).catch(() => {});
     },
     onSettled: () => {
       dispatch(logoutAction());

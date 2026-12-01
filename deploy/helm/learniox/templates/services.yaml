@@ -77,6 +77,24 @@ spec:
       name: http
   selector:
     app.kubernetes.io/name: {{ include "learniox.name" . }}-client
+{{- if .Values.pgbouncer.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "learniox.fullname" . }}-pgbouncer
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.pgbouncer.port }}
+      targetPort: pgbouncer
+      protocol: TCP
+      name: pgbouncer
+  selector:
+    app.kubernetes.io/name: {{ include "learniox.name" . }}-pgbouncer
+{{- end }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

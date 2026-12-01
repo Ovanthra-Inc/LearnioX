@@ -188,6 +188,23 @@ class RoleService:
         )
         return [await self._to_role_response(r) for r in roles]
 
+    async def _verify_institution_access(
+        self, institution_id: UUID, user_id: UUID, permission_code: str = "role.manage"
+    ) -> None:
+        inst = await self.inst_repo.get_by_id(institution_id)
+        if not inst:
+            raise NotFoundException(message="Institution not found", error_code="INSTITUTION_NOT_FOUND")
+        if inst.owner_id == user_id:
+            return
+        member = await self.member_repo.get_member_by_user_and_inst(user_id, institution_id)
+        if member and str(getattr(member.status, "value", member.status)).upper() == "ACTIVE":
+            perms = await self.repo.get_member_effective_permissions(
+                member_id=member.id, user_id=user_id, institution_id=institution_id
+            )
+            if permission_code in perms or "role.manage" in perms:
+                return
+        raise ForbiddenException(message="Permission denied", error_code="FORBIDDEN")
+
     async def replace_role_permissions(
         self, role_id: UUID, user_id: UUID, payload: UpdateRolePermissionsRequest
     ) -> RoleDetailResponse:
@@ -195,7 +212,10 @@ class RoleService:
         if not role:
             raise NotFoundException(message="Role not found", error_code="ROLE_NOT_FOUND")
 
+        await self._verify_institution_access(role.institution_id, user_id, "role.manage")
         updated = await self.repo.replace_role_permissions(role, payload.permission_ids)
+        from app.cache.redis_client import invalidate_member_perms
+        await invalidate_member_perms(role.institution_id)
         return await self._to_role_detail_response(updated)
 
     async def list_permissions(self) -> List[PermissionResponse]:
@@ -225,25 +245,69 @@ class RoleService:
         if not member:
             raise NotFoundException(message="Member not found", error_code="MEMBER_NOT_FOUND")
 
+        if role.institution_id != member.institution_id:
+            raise ForbiddenException(
+                message="Role and member belong to different institutions",
+                error_code="CROSS_TENANT_FORBIDDEN",
+            )
+
+        await self._verify_institution_access(role.institution_id, user_id, "member.update")
         await self.repo.assign_member_role(member_id=member_id, role_id=role_id)
+        from app.cache.redis_client import invalidate_member_perms
+        await invalidate_member_perms(role.institution_id, member.user_id)
 
     async def remove_role_from_member(
         self, member_id: UUID, role_id: UUID, user_id: UUID
     ) -> None:
-        await self.repo.remove_member_role(member_id=member_id, role_id=role_id)
+        role = await self.repo.get_role_by_id(role_id)
+        if not role:
+            raise NotFoundException(message="Role not found", error_code="ROLE_NOT_FOUND")
 
-    async def get_member_roles(self, member_id: UUID) -> List[RoleResponse]:
+        member = await self.member_repo.get_member_by_id(member_id)
+        if not member:
+            raise NotFoundException(message="Member not found", error_code="MEMBER_NOT_FOUND")
+
+        if role.institution_id != member.institution_id:
+            raise ForbiddenException(
+                message="Role and member belong to different institutions",
+                error_code="CROSS_TENANT_FORBIDDEN",
+            )
+
+        await self._verify_institution_access(role.institution_id, user_id, "member.update")
+        await self.repo.remove_member_role(member_id=member_id, role_id=role_id)
+        from app.cache.redis_client import invalidate_member_perms
+        await invalidate_member_perms(role.institution_id, member.user_id)
+
+    async def get_member_roles(self, member_id: UUID, user_id: Optional[UUID] = None) -> List[RoleResponse]:
+        if user_id is not None:
+            member = await self.member_repo.get_member_by_id(member_id)
+            if not member:
+                raise NotFoundException(message="Member not found", error_code="MEMBER_NOT_FOUND")
+            if member.user_id != user_id:
+                await self._verify_institution_access(member.institution_id, user_id, "member.view")
         roles = await self.repo.get_member_roles(member_id)
         return [await self._to_role_response(r) for r in roles]
 
     async def get_member_effective_permissions(
         self, member_id: UUID, user_id: UUID, institution_id: UUID
     ) -> List[str]:
+        member = await self.member_repo.get_member_by_id(member_id)
+        if member and member.institution_id != institution_id:
+            raise ForbiddenException(
+                message="Member does not belong to this institution",
+                error_code="CROSS_TENANT_FORBIDDEN",
+            )
+        if member and member.user_id != user_id:
+            await self._verify_institution_access(institution_id, user_id, "member.view")
         effective_set = await self.repo.get_member_effective_permissions(
             member_id=member_id, user_id=user_id, institution_id=institution_id
         )
         return sorted(list(effective_set))
 
-    async def get_role_statistics(self, institution_id: UUID) -> RoleStatisticsResponse:
+    async def get_role_statistics(
+        self, institution_id: UUID, user_id: Optional[UUID] = None
+    ) -> RoleStatisticsResponse:
+        if user_id is not None:
+            await self._verify_institution_access(institution_id, user_id, "role.view")
         stats = await self.repo.get_role_statistics(institution_id)
         return RoleStatisticsResponse(**stats)

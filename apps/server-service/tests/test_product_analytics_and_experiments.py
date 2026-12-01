@@ -95,7 +95,7 @@ async def test_analytics_event_batch_ingestion_and_deduplication(mock_db):
     assert accepted == 2
     assert deduplicated == 1
     assert errors == 0
-    assert mock_db.commit.called
+    assert mock_db.flush.called
 
 
 @pytest.mark.asyncio

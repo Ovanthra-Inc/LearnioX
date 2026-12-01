@@ -45,8 +45,8 @@ class TokenRepository:
             .values(revoked_at=datetime.now(timezone.utc))
         )
 
-    async def revoke_all_user_tokens(self, user_id: UUID) -> None:
-        await self.db.execute(
+    async def revoke_all_user_tokens(self, user_id: UUID) -> int:
+        result = await self.db.execute(
             update(RefreshToken)
             .where(
                 and_(
@@ -55,6 +55,52 @@ class TokenRepository:
                 )
             )
             .values(revoked_at=datetime.now(timezone.utc))
+        )
+        return int(result.rowcount or 0)
+
+    async def revoke_refresh_token(self, token_hash: str) -> None:
+        """Revoke an active refresh token by its SHA-256 hash."""
+        await self.db.execute(
+            update(RefreshToken)
+            .where(
+                and_(
+                    RefreshToken.token_hash == token_hash,
+                    RefreshToken.revoked_at.is_(None),
+                )
+            )
+            .values(revoked_at=datetime.now(timezone.utc))
+        )
+
+    async def rotate_refresh_token(
+        self,
+        old_token_hash: str,
+        new_user_id: UUID,
+        new_token_hash: str,
+        new_expires_at: datetime,
+        device_name: Optional[str] = None,
+        device_ip: Optional[str] = None,
+        user_agent: Optional[str] = None,
+    ) -> Optional[RefreshToken]:
+        """Atomically revoke old refresh token and issue a new one; returns None if already revoked."""
+        result = await self.db.execute(
+            update(RefreshToken)
+            .where(
+                and_(
+                    RefreshToken.token_hash == old_token_hash,
+                    RefreshToken.revoked_at.is_(None),
+                )
+            )
+            .values(revoked_at=datetime.now(timezone.utc))
+        )
+        if not result.rowcount:
+            return None
+        return await self.create_refresh_token(
+            user_id=new_user_id,
+            token_hash=new_token_hash,
+            expires_at=new_expires_at,
+            device_name=device_name,
+            device_ip=device_ip,
+            user_agent=user_agent,
         )
 
     async def get_active_sessions_for_user(self, user_id: UUID) -> List[RefreshToken]:
@@ -70,7 +116,19 @@ class TokenRepository:
         )
         return list(result.scalars().all())
 
+    async def get_active_sessions_by_user_id(self, user_id: UUID) -> List[RefreshToken]:
+        return await self.get_active_sessions_for_user(user_id)
+
     async def delete_session(self, session_id: UUID, user_id: UUID) -> bool:
+        session = await self.execute_session_lookup(session_id, user_id)
+        if not session:
+            return False
+
+        session.revoked_at = datetime.now(timezone.utc)
+        await self.db.flush()
+        return True
+
+    async def execute_session_lookup(self, session_id: UUID, user_id: UUID) -> Optional[RefreshToken]:
         session = await self.db.execute(
             select(RefreshToken).where(
                 and_(
@@ -79,10 +137,7 @@ class TokenRepository:
                 )
             )
         )
-        record = session.scalars().first()
-        if not record:
-            return False
+        return session.scalars().first()
 
-        record.revoked_at = datetime.now(timezone.utc)
-        await self.db.flush()
-        return True
+    async def revoke_session_by_id(self, user_id: UUID, session_id: UUID) -> bool:
+        return await self.delete_session(session_id, user_id)

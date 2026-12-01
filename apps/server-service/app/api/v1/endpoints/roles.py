@@ -2,7 +2,7 @@ from typing import List, Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import get_current_active_user, get_role_service
+from app.api.deps import get_current_active_user, get_role_service, require_permission
 from app.core.response import APIResponse
 from app.models.user import User
 from app.schemas.role import (
@@ -49,7 +49,7 @@ async def list_roles(
     limit: int = Query(20, ge=1, le=100),
     search: Optional[str] = Query(None),
     sort: str = Query("desc", pattern="^(asc|desc)$"),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("role.view")),
     service: RoleService = Depends(get_role_service),
 ):
     result = await service.list_roles(
@@ -68,7 +68,7 @@ async def search_roles(
     keyword: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("role.view")),
     service: RoleService = Depends(get_role_service),
 ):
     result = await service.list_roles(
@@ -84,10 +84,10 @@ async def search_roles(
 )
 async def get_role_statistics(
     institution_id: UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("role.view")),
     service: RoleService = Depends(get_role_service),
 ):
-    result = await service.get_role_statistics(institution_id=institution_id)
+    result = await service.get_role_statistics(institution_id=institution_id, user_id=current_user.id)
     return APIResponse.ok(data=result, message="Role statistics retrieved")
 
 
@@ -113,7 +113,7 @@ async def reset_roles(
 async def get_role_details(
     institution_id: UUID,
     role_id: UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("role.view")),
     service: RoleService = Depends(get_role_service),
 ):
     result = await service.get_role_details(role_id=role_id, institution_id=institution_id)
@@ -180,7 +180,7 @@ async def clone_role(
 async def get_role_permissions(
     institution_id: UUID,  # FIX #16: scoped under institution to prevent cross-institution leakage
     role_id: UUID,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("role.view")),
     service: RoleService = Depends(get_role_service),
 ):
     role_detail = await service.get_role_details(role_id=role_id, institution_id=institution_id)

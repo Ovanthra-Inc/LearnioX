@@ -305,29 +305,52 @@ class EnrollmentRepository:
         enrollments, _ = await self.list_user_enrollments(
             user_id=user_id, status=None, limit=50
         )
+        if not enrollments:
+            return []
+
+        course_ids = [enr.course_id for enr in enrollments]
+        course_res = await self.db.execute(select(Course).where(Course.id.in_(course_ids)))
+        courses_by_id = {c.id: c for c in course_res.scalars().all()}
+
+        cp_res = await self.db.execute(
+            select(CourseProgress).where(
+                CourseProgress.user_id == user_id,
+                CourseProgress.course_id.in_(course_ids),
+            )
+        )
+        cp_by_course = {cp.course_id: cp for cp in cp_res.scalars().all()}
+
+        last_lesson_ids = [
+            cp.last_lesson_id for cp in cp_by_course.values() if cp.last_lesson_id
+        ]
+        lessons_by_id = {}
+        lp_by_lesson = {}
+        if last_lesson_ids:
+            les_res = await self.db.execute(
+                select(Lesson).where(Lesson.id.in_(last_lesson_ids))
+            )
+            lessons_by_id = {les.id: les for les in les_res.scalars().all()}
+
+            lp_res = await self.db.execute(
+                select(LessonProgress).where(
+                    LessonProgress.user_id == user_id,
+                    LessonProgress.lesson_id.in_(last_lesson_ids),
+                )
+            )
+            lp_by_lesson = {lp.lesson_id: lp for lp in lp_res.scalars().all()}
+
         items = []
         for enr in enrollments:
-            course_res = await self.db.execute(
-                select(Course).where(Course.id == enr.course_id)
-            )
-            course = course_res.scalars().first()
+            course = courses_by_id.get(enr.course_id)
             if not course:
                 continue
 
-            c_prog = await self.get_course_progress(user_id, enr.course_id)
+            c_prog = cp_by_course.get(enr.course_id)
             last_lesson_id = c_prog.last_lesson_id if c_prog else None
-            last_lesson_title = None
-            last_pos = 0
-
-            if last_lesson_id:
-                les_res = await self.db.execute(
-                    select(Lesson).where(Lesson.id == last_lesson_id)
-                )
-                les = les_res.scalars().first()
-                if les:
-                    last_lesson_title = les.title
-                    l_prog = await self.get_or_create_lesson_progress(user_id, les.id)
-                    last_pos = l_prog.last_position
+            les = lessons_by_id.get(last_lesson_id) if last_lesson_id else None
+            last_lesson_title = les.title if les else None
+            l_prog = lp_by_lesson.get(les.id) if les else None
+            last_pos = l_prog.last_position if l_prog else 0
 
             items.append(
                 {

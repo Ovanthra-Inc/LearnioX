@@ -53,6 +53,7 @@ class GeminiLLMProvider(BaseLLMProvider):
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
         timeout_seconds: float = 30.0,
+        system_prompt: Optional[str] = None,
     ) -> str:
         if not self.is_configured or not self._client:
             raise AIProviderException(
@@ -63,11 +64,15 @@ class GeminiLLMProvider(BaseLLMProvider):
         effective_temp = temperature if temperature is not None else settings.AI_TEMPERATURE
         effective_tokens = max_tokens if max_tokens is not None else settings.AI_MAX_OUTPUT_TOKENS
 
+        config_kwargs: dict = {
+            "temperature": effective_temp,
+            "max_output_tokens": effective_tokens,
+        }
+        if system_prompt:
+            config_kwargs["system_instruction"] = system_prompt
+
         content_config = (
-            types.GenerateContentConfig(
-                temperature=effective_temp,
-                max_output_tokens=effective_tokens,
-            )
+            types.GenerateContentConfig(**config_kwargs)
             if types
             else None
         )

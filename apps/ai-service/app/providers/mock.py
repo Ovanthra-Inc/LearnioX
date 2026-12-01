@@ -25,6 +25,7 @@ class MockLLMProvider(BaseLLMProvider):
         prompt: str,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        system_prompt: Optional[str] = None,
     ) -> str:
         logger.info("MockLLMProvider: generating simulated text response.")
         return (

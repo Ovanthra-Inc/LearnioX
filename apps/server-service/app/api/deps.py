@@ -11,6 +11,7 @@ from app.cache.redis_client import (
     get_redis,
     cache_get,
     cache_set,
+    cache_delete,
     user_key,
     tenant_key,
 )
@@ -61,30 +62,15 @@ async def get_current_user(
     cache_key = user_key(user_id_str, "profile")
     cached = await cache_get(redis, cache_key)
     if cached:
-        # Reconstruct minimal User ORM object from cached dict
-        # We only cache safe non-sensitive fields; sensitive fields still come from DB on first load
-        created_at_dt = None
-        if cached.get("created_at"):
-            try:
-                created_at_dt = datetime.fromisoformat(cached["created_at"])
-            except Exception:
-                created_at_dt = None
-
-        user = User(
-            id=UUID(cached["id"]),
-            name=cached["name"],
-            email=cached["email"],
-            is_active=cached.get("is_active", True),
-            is_verified=cached.get("is_verified", True),
-            picture=cached.get("picture") or cached.get("avatar_url"),
-            avatar_file_id=UUID(cached["avatar_file_id"]) if cached.get("avatar_file_id") else None,
-            provider=cached.get("provider") or "email",
-            signup_method=cached.get("signup_method") or "email_password",
-            last_login_method=cached.get("last_login_method"),
-            language=cached.get("language") or "en",
-            theme=cached.get("theme") or "light",
-            created_at=created_at_dt or datetime.utcnow(),
-        )
+        # The cache is only a profile optimization; account revocation and
+        # privilege changes must always be read from the database.
+        user = await UserRepository(db).get_by_id(UUID(user_id_str))
+        if not user or not user.is_active:
+            await cache_delete(redis, cache_key)
+            raise UnauthorizedException(
+                message="User account is deactivated" if user else "User account not found",
+                error_code="USER_DEACTIVATED" if user else "USER_NOT_FOUND",
+            )
         return user
 
     # ── Cache miss: load from DB and populate cache ───────────────────────────
@@ -230,6 +216,228 @@ def require_permission(permission_code: str) -> Callable:
     return permission_checker
 
 
+def require_module_enabled(module_id: str) -> Callable:
+    """Gate a tenant feature using the tenant that owns the requested resource."""
+    async def module_checker(
+        request: Request,
+        db: AsyncSession = Depends(get_db),
+    ) -> bool:
+        institution_id = await _resolve_request_institution_id(request, db)
+        if institution_id is not None:
+            from app.services.module_installation_service import ensure_module_enabled
+
+            await ensure_module_enabled(db, institution_id, module_id)
+        return True
+
+    return module_checker
+
+
+async def _resolve_request_institution_id(request: Request, db: AsyncSession) -> Optional[UUID]:
+    """Resolve tenant context from route resources before considering client context headers."""
+    from app.models.assessment import (
+        Assignment,
+        AssignmentSubmission,
+        Quiz,
+        QuizAttempt,
+        QuizOption,
+        QuizQuestion,
+    )
+    from app.models.certificate import Certificate
+    from app.models.community import CommunityChannel, CommunityMessage
+    from app.models.course import Course
+    from app.models.curriculum import CourseModule, Lesson, LessonContent, LessonResource
+    from app.models.discussion import Discussion
+    from app.models.enrollment import Enrollment, LessonBookmark
+    from app.models.payment import Coupon, CoursePurchase, MembershipPlan, Payment, Subscription
+
+    body: dict = {}
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        try:
+            parsed_body = await request.json()
+            if isinstance(parsed_body, dict):
+                body = parsed_body
+        except Exception:
+            body = {}
+
+    # These lookups deliberately follow the stored foreign-key path back to the
+    # owning institution before considering caller-provided tenant context, so a
+    # caller cannot select a different enabled tenant to bypass a module gate.
+    resource_values = {
+        **body,
+        **request.query_params,
+        **request.path_params,
+    }
+    for key in (
+        "course_id", "course", "module_id", "lesson_id", "enrollment_id",
+        "quiz_id", "question_id", "option_id", "attempt_id", "assignment_id",
+        "submission_id", "bookmark_id", "certificate_id", "certificate_number",
+        "channel_id", "message_id", "discussion_id", "purchase_id", "payment_id",
+        "plan_id", "subscription_id", "coupon_id", "resource_id", "content_id",
+    ):
+        value = resource_values.get(key)
+        try:
+            resource_id = UUID(str(value)) if value else None
+        except (TypeError, ValueError):
+            resource_id = None
+        if resource_id is None:
+            if key == "certificate_number" and value:
+                resolved = await db.scalar(
+                    select(Certificate.institution_id).where(
+                        Certificate.certificate_number == str(value)
+                    )
+                )
+                if resolved is not None:
+                    return resolved
+            continue
+
+        if key in {"course_id", "course"}:
+            statement = select(Course.institution_id).where(Course.id == resource_id)
+        elif key == "module_id":
+            statement = select(Course.institution_id).join(
+                CourseModule, CourseModule.course_id == Course.id
+            ).where(CourseModule.id == resource_id)
+        elif key in {"lesson_id", "resource_id", "content_id"}:
+            lesson_filter = (
+                Lesson.id == resource_id if key == "lesson_id"
+                else LessonResource.id == resource_id if key == "resource_id"
+                else LessonContent.id == resource_id
+            )
+            statement = (
+                select(Course.institution_id)
+                .join(CourseModule, CourseModule.course_id == Course.id)
+                .join(Lesson, Lesson.module_id == CourseModule.id)
+            )
+            if key == "resource_id":
+                statement = statement.join(LessonResource, LessonResource.lesson_id == Lesson.id)
+            elif key == "content_id":
+                statement = statement.join(LessonContent, LessonContent.lesson_id == Lesson.id)
+            statement = statement.where(lesson_filter)
+        elif key == "enrollment_id":
+            statement = select(Enrollment.institution_id).where(Enrollment.id == resource_id)
+        elif key in {"quiz_id", "question_id", "option_id", "attempt_id"}:
+            statement = (
+                select(Course.institution_id)
+                .join(CourseModule, CourseModule.course_id == Course.id)
+                .join(Lesson, Lesson.module_id == CourseModule.id)
+                .join(Quiz, Quiz.lesson_id == Lesson.id)
+            )
+            if key == "question_id":
+                statement = statement.join(QuizQuestion, QuizQuestion.quiz_id == Quiz.id)
+                statement = statement.where(QuizQuestion.id == resource_id)
+            elif key == "option_id":
+                statement = statement.join(QuizQuestion, QuizQuestion.quiz_id == Quiz.id)
+                statement = statement.join(QuizOption, QuizOption.question_id == QuizQuestion.id)
+                statement = statement.where(QuizOption.id == resource_id)
+            elif key == "attempt_id":
+                statement = statement.join(QuizAttempt, QuizAttempt.quiz_id == Quiz.id)
+                statement = statement.where(QuizAttempt.id == resource_id)
+            else:
+                statement = statement.where(Quiz.id == resource_id)
+        elif key in {"assignment_id", "submission_id"}:
+            statement = (
+                select(Course.institution_id)
+                .join(CourseModule, CourseModule.course_id == Course.id)
+                .join(Lesson, Lesson.module_id == CourseModule.id)
+                .join(Assignment, Assignment.lesson_id == Lesson.id)
+            )
+            if key == "submission_id":
+                statement = statement.join(
+                    AssignmentSubmission,
+                    AssignmentSubmission.assignment_id == Assignment.id,
+                ).where(AssignmentSubmission.id == resource_id)
+            else:
+                statement = statement.where(Assignment.id == resource_id)
+        elif key == "bookmark_id":
+            statement = (
+                select(Course.institution_id)
+                .join(CourseModule, CourseModule.course_id == Course.id)
+                .join(Lesson, Lesson.module_id == CourseModule.id)
+                .join(LessonBookmark, LessonBookmark.lesson_id == Lesson.id)
+                .where(LessonBookmark.id == resource_id)
+            )
+        elif key == "certificate_id":
+            statement = select(Certificate.institution_id).where(Certificate.id == resource_id)
+        elif key == "channel_id":
+            from sqlalchemy import func
+
+            statement = (
+                select(func.coalesce(CommunityChannel.institution_id, Course.institution_id))
+                .select_from(CommunityChannel)
+                .outerjoin(Course, Course.id == CommunityChannel.course_id)
+                .where(CommunityChannel.id == resource_id)
+            )
+        elif key == "message_id":
+            from sqlalchemy import func
+
+            statement = (
+                select(func.coalesce(CommunityChannel.institution_id, Course.institution_id))
+                .select_from(CommunityMessage)
+                .join(CommunityChannel, CommunityChannel.id == CommunityMessage.channel_id)
+                .outerjoin(Course, Course.id == CommunityChannel.course_id)
+                .where(CommunityMessage.id == resource_id)
+            )
+        elif key == "discussion_id":
+            statement = (
+                select(Course.institution_id)
+                .join(Discussion, Discussion.course_id == Course.id)
+                .where(Discussion.id == resource_id)
+            )
+        elif key == "purchase_id":
+            statement = (
+                select(Course.institution_id)
+                .join(CoursePurchase, CoursePurchase.course_id == Course.id)
+                .where(CoursePurchase.id == resource_id)
+            )
+        elif key == "payment_id":
+            metadata = await db.scalar(
+                select(Payment.metadata_json).where(Payment.id == resource_id)
+            )
+            try:
+                import json
+
+                tenant_id = (json.loads(metadata or "{}") or {}).get("institution_id")
+                if tenant_id:
+                    return UUID(str(tenant_id))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            continue
+        elif key in {"plan_id", "subscription_id"}:
+            statement = select(MembershipPlan.institution_id)
+            if key == "subscription_id":
+                statement = statement.join(Subscription, Subscription.plan_id == MembershipPlan.id)
+                statement = statement.where(Subscription.id == resource_id)
+            else:
+                statement = statement.where(MembershipPlan.id == resource_id)
+        elif key == "coupon_id":
+            statement = select(Coupon.institution_id).where(Coupon.id == resource_id)
+        else:
+            continue
+
+        resolved = await db.scalar(statement)
+        if resolved is not None:
+            return resolved
+
+    # Resource ownership wins over caller-supplied tenant context. For create
+    # operations there may be no resource yet, so use explicit request context.
+    direct_values = [
+        request.path_params.get("institution_id"),
+        request.query_params.get("institution_id"),
+        request.query_params.get("institution"),
+        body.get("institution_id"),
+    ]
+    for value in direct_values:
+        try:
+            if value:
+                return UUID(str(value))
+        except (TypeError, ValueError):
+            continue
+
+    try:
+        return UUID(request.headers.get("x-institution-id", ""))
+    except (TypeError, ValueError):
+        return None
+
+
 def require_course_admin(permission_code: str) -> Callable:
     """
     CRIT-04: Dependency factory that checks whether the current user has admin
@@ -314,9 +522,12 @@ def get_auth_service(db: AsyncSession = Depends(get_db)):
     return AuthService(db)
 
 
-def get_user_service(db: AsyncSession = Depends(get_db)):
+def get_user_service(
+    db: AsyncSession = Depends(get_db),
+    redis: Optional[Redis] = Depends(get_redis),
+):
     from app.services.user_service import UserService
-    return UserService(db)
+    return UserService(db, redis=redis)
 
 
 def get_course_service(

@@ -24,25 +24,34 @@ logger = logging.getLogger("ai-service.setup_agent")
 class InterServiceCircuitBreaker:
     """
     Guards downstream microservices from cascading failures during multi-step Saga execution.
-    Trips per target microservice after repeated consecutive failures to isolate blast radius.
+    Trips per target microservice after repeated consecutive failures and recovers via HALF_OPEN probe.
     """
-    def __init__(self, failure_threshold: int = 5):
+    def __init__(self, failure_threshold: int = 5, recovery_timeout: float = 30.0):
         self.failure_threshold = failure_threshold
+        self.recovery_timeout = recovery_timeout
         self.failures_by_service: Dict[str, int] = {}
-        self.tripped_services: Dict[str, bool] = {}
+        self.tripped_at: Dict[str, float] = {}
 
     def is_tripped(self, service: str) -> bool:
-        return self.tripped_services.get(service, False)
+        opened_at = self.tripped_at.get(service)
+        if opened_at is None:
+            return False
+        if (time.monotonic() - opened_at) >= self.recovery_timeout:
+            # Allow one HALF_OPEN probe; subsequent failure re-opens immediately
+            del self.tripped_at[service]
+            self.failures_by_service[service] = max(0, self.failure_threshold - 1)
+            return False
+        return True
 
     def record_success(self, service: str):
         self.failures_by_service[service] = 0
-        self.tripped_services[service] = False
+        self.tripped_at.pop(service, None)
 
     def record_failure(self, service: str):
         count = self.failures_by_service.get(service, 0) + 1
         self.failures_by_service[service] = count
         if count >= self.failure_threshold:
-            self.tripped_services[service] = True
+            self.tripped_at[service] = time.monotonic()
 
 
 class SetupAgentOrchestrator:

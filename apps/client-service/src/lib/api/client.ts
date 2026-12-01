@@ -25,14 +25,27 @@ export const apiClient: AxiosInstance = axios.create({
   withCredentials: true, // Enables automatic HttpOnly dual-cookie credentials
 });
 
-// Interceptor 1: Inject Bearer token from localStorage as fallback
+const getCookieValue = (name: string): string | null => {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+};
+
+// Interceptor 1: Attach X-Institution-ID and CSRF token (auth uses HttpOnly cookies)
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     config.baseURL = getApiBaseUrl();
     if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('access_token');
-      if (token && config.headers) {
-        config.headers.Authorization = `Bearer ${token}`;
+      const institutionId = localStorage.getItem('learniox_active_institution_id');
+      if (institutionId && config.headers) {
+        config.headers['X-Institution-ID'] = institutionId;
+      }
+      const method = (config.method || 'get').toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && config.headers) {
+        const csrf = getCookieValue('csrf_token');
+        if (csrf) {
+          config.headers['X-CSRF-Token'] = csrf;
+        }
       }
     }
     return config;
@@ -42,14 +55,14 @@ apiClient.interceptors.request.use(
 
 // Interceptor 2: Automatic 401 Token Refresh & Mutex Queue
 let isRefreshing = false;
-let failedQueue: Array<{ resolve: (token: string) => void; reject: (err: any) => void }> = [];
+let failedQueue: Array<{ resolve: () => void; reject: (err: any) => void }> = [];
 
-const processQueue = (error: any, token: string | null = null) => {
+const processQueue = (error: any) => {
   failedQueue.forEach((prom) => {
     if (error) {
       prom.reject(error);
-    } else if (token) {
-      prom.resolve(token);
+    } else {
+      prom.resolve();
     }
   });
   failedQueue = [];
@@ -67,48 +80,29 @@ apiClient.interceptors.response.use(
 
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint && typeof window !== 'undefined') {
       if (isRefreshing) {
-        return new Promise((resolve, reject) => {
+        return new Promise<void>((resolve, reject) => {
           failedQueue.push({ resolve, reject });
-        }).then((token) => {
-          if (originalRequest.headers) {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
-          }
-          return apiClient(originalRequest);
-        });
+        }).then(() => apiClient(originalRequest));
       }
 
       originalRequest._retry = true;
       isRefreshing = true;
 
-      const refreshToken = localStorage.getItem('refresh_token');
-
       try {
-        const refreshResponse = await axios.post<ApiResponse<{ access_token: string; refresh_token?: string }>>(
+        const csrf = getCookieValue('csrf_token');
+        await axios.post<ApiResponse<{ access_token?: string; refresh_token?: string }>>(
           `${getApiBaseUrl()}${API_ENDPOINTS.AUTH.REFRESH}`,
-          refreshToken ? { refresh_token: refreshToken } : {},
-          { withCredentials: true }
+          {},
+          {
+            withCredentials: true,
+            headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
+          }
         );
 
-        const newAccessToken = refreshResponse.data.data.access_token;
-        const newRefreshToken = refreshResponse.data.data.refresh_token;
-
-        if (newAccessToken) {
-          localStorage.setItem('access_token', newAccessToken);
-        }
-        if (newRefreshToken) {
-          localStorage.setItem('refresh_token', newRefreshToken);
-        }
-
-        processQueue(null, newAccessToken);
-
-        if (originalRequest.headers) {
-          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-        }
+        processQueue(null);
         return apiClient(originalRequest);
       } catch (refreshErr) {
-        processQueue(refreshErr, null);
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
+        processQueue(refreshErr);
         return Promise.reject(refreshErr);
       } finally {
         isRefreshing = false;

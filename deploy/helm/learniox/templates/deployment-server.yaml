@@ -7,6 +7,11 @@ metadata:
     app.kubernetes.io/component: server-service
 spec:
   replicas: {{ .Values.serverService.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ include "learniox.name" . }}-server
@@ -16,10 +21,20 @@ spec:
         app.kubernetes.io/name: {{ include "learniox.name" . }}-server
         app.kubernetes.io/component: server-service
     spec:
+      terminationGracePeriodSeconds: 60
+      serviceAccountName: {{ include "learniox.fullname" . }}-sa
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: server-service
           image: "{{ .Values.serverService.image.repository }}:{{ .Values.serverService.image.tag }}"
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: {{ .Values.serverService.port }}
               name: http
@@ -27,7 +42,7 @@ spec:
             - configMapRef:
                 name: {{ include "learniox.fullname" . }}-config
             - secretRef:
-                name: {{ include "learniox.fullname" . }}-secrets
+                name: {{ include "learniox.secretName" . }}
           resources:
             {{- toYaml .Values.serverService.resources | nindent 12 }}
           livenessProbe:

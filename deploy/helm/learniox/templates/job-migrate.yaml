@@ -1,0 +1,52 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "learniox.fullname" . }}-db-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "learniox.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        {{- include "learniox.labels" . | nindent 8 }}
+        app.kubernetes.io/component: db-migrate
+    spec:
+      serviceAccountName: {{ include "learniox.fullname" . }}-sa
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: migrate-server-service
+          image: "{{ .Values.serverService.image.repository }}:{{ .Values.serverService.image.tag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command: ["sh", "-c", "alembic upgrade head"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "learniox.fullname" . }}-config
+            - secretRef:
+                name: {{ include "learniox.secretName" . }}
+      containers:
+        - name: migrate-live-service
+          image: "{{ .Values.liveService.image.repository }}:{{ .Values.liveService.image.tag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command: ["sh", "-c", "alembic upgrade head"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "learniox.fullname" . }}-config
+            - secretRef:
+                name: {{ include "learniox.secretName" . }}

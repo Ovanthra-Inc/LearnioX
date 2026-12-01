@@ -103,6 +103,19 @@ def get_timeout_for_route(service_name: str, path: str) -> httpx.Timeout:
 @router.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
 async def proxy_handler(request: Request, path: str):
     full_path = f"/{path}"
+
+    # Block internal-only service endpoints from external gateway access
+    if full_path == "/api/v1/internal" or full_path.startswith("/api/v1/internal/"):
+        return JSONResponse(
+            status_code=403,
+            content={
+                "success": False,
+                "message": "Access denied: internal endpoints are not exposed through the API Gateway",
+                "data": None,
+                "error": {"code": "FORBIDDEN", "details": []},
+            },
+        )
+
     target_route, resolved_path = resolve_target_service(full_path)
 
     if not target_route:
@@ -115,6 +128,8 @@ async def proxy_handler(request: Request, path: str):
                 "error": {"code": "GATEWAY_ROUTE_NOT_FOUND", "details": []},
             },
         )
+
+    request.state.target_service = target_route.name
 
     # ── Circuit Breaker check ────────────────────────────────────────────────
     breaker = get_breaker(target_route.name)
@@ -137,10 +152,10 @@ async def proxy_handler(request: Request, path: str):
     headers = dict(request.headers)
     headers.pop("host", None)
 
-    # Strip untrusted client-supplied identity claims and internal keys to prevent identity spoofing / forgery
+    # Strip untrusted client-supplied identity claims, internal keys, and proxy host headers
     untrusted_headers = [
         k for k in headers.keys()
-        if k.lower() in {"x-user-id", "x-user-email", "x-user-role", "x-internal-key"}
+        if k.lower() in {"x-user-id", "x-user-email", "x-user-role", "x-internal-key", "x-forwarded-host"}
         or k.lower().startswith("x-user-")
     ]
     for k in untrusted_headers:

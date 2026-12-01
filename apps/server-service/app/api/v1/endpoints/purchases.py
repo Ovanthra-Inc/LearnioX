@@ -2,8 +2,8 @@ from typing import List, Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, Header, status
 
-from app.api.deps import get_current_active_user, get_payment_service
-from app.core.exceptions import NotFoundException
+from app.api.deps import get_current_active_user, get_payment_service, require_module_enabled
+from app.core.exceptions import ForbiddenException, NotFoundException
 from app.core.response import APIResponse
 from app.models.user import User
 from app.schemas.payment import (
@@ -28,6 +28,7 @@ router = APIRouter(tags=["Course Purchases"])
 async def checkout_course(
     course_id: UUID,
     body: PurchaseCourseRequest = PurchaseCourseRequest(),
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
@@ -68,6 +69,7 @@ async def verify_payment(
 async def purchase_course(
     course_id: UUID,
     body: PurchaseCourseRequest = PurchaseCourseRequest(),
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):
@@ -103,6 +105,11 @@ async def get_purchase_by_id(
     purchase = await service.repo.get_course_purchase_by_id(purchase_id)
     if not purchase:
         raise NotFoundException(message="Purchase not found", error_code="PURCHASE_NOT_FOUND")
+    if purchase.user_id != current_user.id:
+        raise ForbiddenException(
+            message="Purchase does not belong to the authenticated user",
+            error_code="PURCHASE_OWNER_MISMATCH",
+        )
 
     resp = CoursePurchaseResponse(
         purchase_id=purchase.id,

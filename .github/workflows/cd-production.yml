@@ -1,0 +1,43 @@
+name: CD Production
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Immutable image tag (e.g., v1.2.3 or sha-abcdef1)'
+        required: true
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Deploy Helm chart to production (atomic)
+        env:
+          KUBECONFIG_B64: ${{ secrets.PROD_KUBECONFIG_B64 }}
+        run: |
+          if [ -z "$KUBECONFIG_B64" ]; then
+            echo "PROD_KUBECONFIG_B64 not configured; skipping cluster apply."
+            exit 0
+          fi
+          echo "$KUBECONFIG_B64" | base64 -d > kubeconfig.yaml
+          export KUBECONFIG="$PWD/kubeconfig.yaml"
+          TAG="${{ inputs.image_tag || github.ref_name }}"
+          helm upgrade --install learniox deploy/helm/learniox \
+            --namespace learniox-prod --create-namespace \
+            --atomic --timeout 5m \
+            --set global.environment=production \
+            --set apiGateway.image.tag="${TAG}" \
+            --set serverService.image.tag="${TAG}" \
+            --set taskWorker.image.tag="${TAG}" \
+            --set aiService.image.tag="${TAG}" \
+            --set liveService.image.tag="${TAG}" \
+            --set clientService.image.tag="${TAG}"

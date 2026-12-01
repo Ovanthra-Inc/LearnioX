@@ -1,8 +1,13 @@
+import os
 import time
 import logging
+import hmac
 from typing import Dict, Tuple
+from urllib.parse import quote
+import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from redis.asyncio import Redis as AsyncRedis
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.schemas.response import APIResponse
 
@@ -13,6 +18,49 @@ logger = logging.getLogger("learniox.ai-service.auth")
 # In-memory sliding window rate limiter: user_id -> (timestamp, count)
 _user_rate_limits: Dict[str, Tuple[float, int]] = {}
 WINDOW_SECONDS = 60.0
+_AI_ACCESS_CACHE_TTL = 30
+_tenant_check_client: httpx.AsyncClient | None = None
+_auth_redis_client: AsyncRedis | None = None
+
+
+def _get_auth_redis() -> AsyncRedis | None:
+    global _auth_redis_client
+    if settings.ENVIRONMENT == "test" or os.getenv("PYTEST_CURRENT_TEST"):
+        return None
+    if _auth_redis_client is None and settings.REDIS_URL:
+        try:
+            _auth_redis_client = AsyncRedis.from_url(
+                settings.REDIS_URL,
+                decode_responses=True,
+                socket_connect_timeout=0.5,
+                socket_timeout=0.5,
+            )
+        except Exception:
+            _auth_redis_client = None
+    return _auth_redis_client
+
+
+def get_tenant_check_client() -> httpx.AsyncClient:
+    global _tenant_check_client
+    if _tenant_check_client is None or _tenant_check_client.is_closed:
+        _tenant_check_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(5.0, connect=2.0),
+            limits=httpx.Limits(max_keepalive_connections=20, max_connections=100),
+        )
+    return _tenant_check_client
+
+
+async def close_tenant_check_client() -> None:
+    global _tenant_check_client, _auth_redis_client
+    if _tenant_check_client is not None and not _tenant_check_client.is_closed:
+        await _tenant_check_client.aclose()
+    _tenant_check_client = None
+    if _auth_redis_client is not None:
+        try:
+            await _auth_redis_client.aclose()
+        except Exception:
+            pass
+    _auth_redis_client = None
 
 EXEMPT_PATHS = {
     "/health",
@@ -39,18 +87,18 @@ class AIAuthRateLimitMiddleware(BaseHTTPMiddleware):
         if path in EXEMPT_PATHS or not path.startswith("/api/"):
             return await call_next(request)
 
-        # Verify trusted internal key or gateway provenance
-        if settings.INTERNAL_API_KEY:
-            incoming_key = request.headers.get("x-internal-key")
-            if not incoming_key or incoming_key != settings.INTERNAL_API_KEY:
-                logger.warning(f"Unauthorized AI request blocked on {path} — invalid or missing X-Internal-Key")
-                return JSONResponse(
-                    status_code=401,
-                    content=APIResponse.fail(
-                        message="Unauthorized internal request. Valid X-Internal-Key header required.",
-                        code="UNAUTHORIZED_INTERNAL_CALL",
-                    ).model_dump(),
-                )
+        # Verify trusted internal key or gateway provenance (supports dual-key rotation)
+        incoming_key = request.headers.get("x-internal-key", "")
+        valid_keys = [k for k in (settings.INTERNAL_API_KEY, settings.INTERNAL_API_KEY_PREVIOUS) if k]
+        if not valid_keys or not any(hmac.compare_digest(incoming_key, k) for k in valid_keys):
+            logger.warning(f"Unauthorized AI request blocked on {path} — invalid or missing X-Internal-Key")
+            return JSONResponse(
+                status_code=401,
+                content=APIResponse.fail(
+                    message="Unauthorized internal request. Valid X-Internal-Key header required.",
+                    code="UNAUTHORIZED_INTERNAL_CALL",
+                ).model_dump(),
+            )
 
         user_id = request.headers.get("x-user-id")
         if not user_id:
@@ -63,23 +111,125 @@ class AIAuthRateLimitMiddleware(BaseHTTPMiddleware):
                 ).model_dump(),
             )
 
-        # Per-user rate limiting
+        # Apply distributed Redis rate limit (with in-memory fallback when Redis is unavailable)
+        redis_client = _get_auth_redis()
+        rate_limited = False
         now = time.time()
-        window_start, count = _user_rate_limits.get(user_id, (now, 0))
+        if redis_client is not None:
+            try:
+                rl_key = f"ai:ratelimit:{user_id}"
+                current = await redis_client.incr(rl_key)
+                if current == 1:
+                    await redis_client.expire(rl_key, int(WINDOW_SECONDS))
+                if current > settings.AI_RATE_LIMIT_PER_MINUTE:
+                    rate_limited = True
+            except Exception:
+                redis_client = None
 
-        if now - window_start > WINDOW_SECONDS:
-            _user_rate_limits[user_id] = (now, 1)
-        else:
-            if count >= settings.AI_RATE_LIMIT_PER_MINUTE:
-                logger.warning(f"Rate limit exceeded for user {user_id} on {path}")
-                return JSONResponse(
-                    status_code=429,
-                    content=APIResponse.fail(
-                        message="AI generation rate limit exceeded. Please wait a minute before submitting further requests.",
-                        code="RATE_LIMIT_EXCEEDED",
-                    ).model_dump(),
-                )
-            _user_rate_limits[user_id] = (window_start, count + 1)
+        if redis_client is None:
+            window_start, count = _user_rate_limits.get(user_id, (now, 0))
+            if now - window_start > WINDOW_SECONDS:
+                _user_rate_limits[user_id] = (now, 1)
+            else:
+                if count >= settings.AI_RATE_LIMIT_PER_MINUTE:
+                    rate_limited = True
+                else:
+                    _user_rate_limits[user_id] = (window_start, count + 1)
+
+        if rate_limited:
+            logger.warning(f"Rate limit exceeded for user {user_id} on {path}")
+            return JSONResponse(
+                status_code=429,
+                content=APIResponse.fail(
+                    message="AI generation rate limit exceeded. Please wait a minute before submitting further requests.",
+                    code="RATE_LIMIT_EXCEEDED",
+                ).model_dump(),
+            )
+
+        # Every AI request names a tenant so activation and membership checks
+        # cannot be bypassed by omitting institution context.
+        institution_id = request.headers.get("x-institution-id")
+        if not institution_id:
+            return JSONResponse(
+                status_code=400,
+                content=APIResponse.fail(
+                    message="X-Institution-ID is required for AI requests.",
+                    code="AI_INSTITUTION_REQUIRED",
+                ).model_dump(),
+            )
+
+        access_cache_key = f"ai:access:{institution_id}:{user_id}"
+        cached_allowed = None
+        if redis_client is not None:
+            try:
+                cached_allowed = await redis_client.get(access_cache_key)
+            except Exception:
+                cached_allowed = None
+
+        if cached_allowed == "1":
+            return await call_next(request)
+        if cached_allowed == "0":
+            return JSONResponse(
+                status_code=403,
+                content=APIResponse.fail(
+                    message="AI is disabled or unavailable for this institution.",
+                    code="AI_MODULE_NOT_AVAILABLE",
+                ).model_dump(),
+            )
+
+        try:
+            access_response = await get_tenant_check_client().get(
+                f"{settings.SERVER_SERVICE_URL.rstrip('/')}/api/v1/internal/institutions/"
+                f"{quote(institution_id, safe='')}/ai-access",
+                params={"user_id": user_id},
+                headers={
+                    "X-Internal-Key": settings.INTERNAL_API_KEY,
+                    "X-User-ID": user_id,
+                    **(
+                        {"X-Request-ID": request.headers["x-request-id"]}
+                        if "x-request-id" in request.headers
+                        else {}
+                    ),
+                },
+            )
+        except httpx.HTTPError:
+            logger.exception("Institution AI entitlement check could not reach server-service")
+            return JSONResponse(
+                status_code=503,
+                content=APIResponse.fail(
+                    message="Institution AI access could not be verified. Please retry shortly.",
+                    code="AI_ACCESS_CHECK_UNAVAILABLE",
+                ).model_dump(),
+            )
+
+        if access_response.status_code == 401:
+            logger.error("AI entitlement check rejected the configured internal service key")
+            return JSONResponse(
+                status_code=503,
+                content=APIResponse.fail(
+                    message="Institution AI access could not be verified. Please retry shortly.",
+                    code="AI_ACCESS_CHECK_UNAVAILABLE",
+                ).model_dump(),
+            )
+        if access_response.status_code != 200:
+            if redis_client is not None:
+                try:
+                    await redis_client.set(access_cache_key, "0", ex=_AI_ACCESS_CACHE_TTL)
+                except Exception:
+                    pass
+            return JSONResponse(
+                status_code=403,
+                content=APIResponse.fail(
+                    message="AI is disabled or unavailable for this institution.",
+                    code="AI_MODULE_NOT_AVAILABLE",
+                ).model_dump(),
+            )
+
+        if redis_client is not None:
+            try:
+                await redis_client.set(access_cache_key, "1", ex=_AI_ACCESS_CACHE_TTL)
+            except Exception:
+                pass
 
         # Clean up stale rate limit entries periodically
         if len(_user_rate_limits) > 5000:

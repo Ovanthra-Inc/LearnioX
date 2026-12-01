@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import List, Optional
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 central_env = ".env"
@@ -87,7 +88,15 @@ class Settings(BaseSettings):
     # Microservice mesh URLs
     SERVER_SERVICE_URL: str = "http://server-service:8000"
     LIVE_SERVICE_URL: str = "http://live-service:8003"
-    INTERNAL_API_KEY: str = "learniox_internal_diagnostic_key_2026"
+    INTERNAL_API_KEY: Optional[str] = None
+    INTERNAL_API_KEY_PREVIOUS: Optional[str] = None
+
+    @field_validator("INTERNAL_API_KEY")
+    @classmethod
+    def validate_internal_api_key(cls, value: Optional[str]) -> Optional[str]:
+        if value and (len(value) < 32 or "diagnostic_key_2026" in value):
+            raise ValueError("INTERNAL_API_KEY must be a unique random value of at least 32 characters")
+        return value or None
 
     # Cross-Origin Resource Sharing (CORS)
     CORS_ORIGINS: List[str] = [
@@ -103,6 +112,17 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "Settings":
+        if self.ENVIRONMENT.lower() == "production":
+            if "*" in self.CORS_ORIGINS:
+                raise ValueError("Wildcard CORS origin '*' is not allowed in production environment.")
+            if self.DEBUG:
+                raise ValueError("DEBUG must be False in production environment.")
+            if not self.INTERNAL_API_KEY:
+                raise ValueError("INTERNAL_API_KEY must be set in production environment.")
+        return self
 
 
 settings = Settings()

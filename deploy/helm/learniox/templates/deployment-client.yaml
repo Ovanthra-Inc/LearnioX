@@ -16,10 +16,19 @@ spec:
         app.kubernetes.io/name: {{ include "learniox.name" . }}-client
         app.kubernetes.io/component: client-service
     spec:
+      serviceAccountName: {{ include "learniox.fullname" . }}-sa
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: client-service
           image: "{{ .Values.clientService.image.repository }}:{{ .Values.clientService.image.tag }}"
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: {{ .Values.clientService.port }}
               name: http

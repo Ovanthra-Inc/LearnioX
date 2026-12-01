@@ -1,0 +1,63 @@
+groups:
+  - name: learniox.slo.recording
+    rules:
+      - record: learniox:gateway_5xx_ratio:rate5m
+        expr: |
+          sum(rate(learniox_gateway_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(learniox_gateway_requests_total[5m])), 1e-9)
+      - record: learniox:gateway_5xx_ratio:rate1h
+        expr: |
+          sum(rate(learniox_gateway_requests_total{status=~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(learniox_gateway_requests_total[1h])), 1e-9)
+      - record: learniox:server_5xx_ratio:rate5m
+        expr: |
+          sum(rate(learniox_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(learniox_http_requests_total[5m])), 1e-9)
+      - record: learniox:server_5xx_ratio:rate1h
+        expr: |
+          sum(rate(learniox_http_requests_total{status=~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(learniox_http_requests_total[1h])), 1e-9)
+
+  - name: learniox.slo.alerts
+    rules:
+      # 99.95% Gateway SLO -> 28d error budget = 0.0005 -> 14.4x = 0.0072
+      - alert: LearnioXGatewayHighBurnRateP0
+        expr: |
+          learniox:gateway_5xx_ratio:rate5m > 0.0072
+          and
+          learniox:gateway_5xx_ratio:rate1h > 0.0072
+        for: 2m
+        labels:
+          severity: critical
+          tier: page
+        annotations:
+          summary: "API Gateway 14.4x error budget burn rate"
+          runbook_url: "docs/runbooks/README.md#sev-1-helm-rollback"
+
+      # 99.9% Server SLO -> 28d error budget = 0.001 -> 14.4x = 0.0144
+      - alert: LearnioXServerHighBurnRateP0
+        expr: |
+          learniox:server_5xx_ratio:rate5m > 0.0144
+          and
+          learniox:server_5xx_ratio:rate1h > 0.0144
+        for: 2m
+        labels:
+          severity: critical
+          tier: page
+        annotations:
+          summary: "Server Service 14.4x error budget burn rate"
+          runbook_url: "docs/runbooks/README.md#sev-1-helm-rollback"
+
+      - alert: LearnioXWorkerDLQNonEmpty
+        expr: learniox_worker_queue_depth{queue="learniox:tasks:dead_letter"} > 0
+        for: 5m
+        labels:
+          severity: warning
+          tier: ticket
+        annotations:
+          summary: "Task-worker Dead-Letter Queue has failed jobs"
+          runbook_url: "docs/runbooks/README.md#redis-noeviction-and-dlq-replay"

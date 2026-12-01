@@ -43,7 +43,7 @@ class StorageProvider(ABC):
         """Deletes a file from the storage target."""
 
     @abstractmethod
-    def get_public_url(self, relative_path: str) -> str:
+    def get_public_url(self, relative_path: str) -> Optional[str]:
         """Returns the public access URL for the given stored file."""
 
     @abstractmethod
@@ -62,7 +62,7 @@ class StorageProvider(ABC):
 
 
 class LocalStorageProvider(StorageProvider):
-    """Local disk storage provider with Nginx direct offloading."""
+    """Local disk provider; file reads go through authorized API routes."""
 
     def __init__(self, base_dir: Optional[Path] = None):
         self.base_dir = (base_dir or Path(settings.UPLOAD_DIR)).resolve()
@@ -105,9 +105,9 @@ class LocalStorageProvider(StorageProvider):
             return True
         return False
 
-    def get_public_url(self, relative_path: str) -> str:
-        norm = relative_path.replace("\\", "/").lstrip("/")
-        return f"/uploads/{norm}"
+    def get_public_url(self, relative_path: str) -> Optional[str]:
+        """Local objects have no unauthenticated static URL."""
+        return None
 
     def get_local_path(self, relative_path: str) -> Optional[Path]:
         p = (self.base_dir / relative_path).resolve()
@@ -122,9 +122,8 @@ class LocalStorageProvider(StorageProvider):
         expires_in: int = 3600,
         disposition: str = "inline",
     ) -> Optional[str]:
-        """Returns Nginx static alias URL to offload media streaming from Python RAM/IO."""
-        norm = relative_path.replace("\\", "/").lstrip("/")
-        return f"/uploads/{norm}"
+        """No public URL exists for local files; the API streams them after auth."""
+        return None
 
 
 class R2StorageProvider(StorageProvider):
@@ -348,8 +347,6 @@ class R2StorageProvider(StorageProvider):
                 return url
         except Exception as e:
             logger.warning(f"Failed to generate presigned URL for {relative_path}: {e}")
-            if self.public_url:
-                return f"{self.public_url}/{clean_key}"
             return None
 
 

@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import mimetypes
 import os
 from pathlib import Path
@@ -16,6 +17,16 @@ from app.modules.transcription.audio_utils import audio_utils
 from app.modules.transcription.service import transcription_module_service
 
 router = APIRouter(prefix="/transcription", tags=["Lecture Transcription AI"])
+_logger = logging.getLogger("learniox.ai.modules.transcription.router")
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def _on_transcription_task_done(task: asyncio.Task) -> None:
+    _BACKGROUND_TASKS.discard(task)
+    if not task.cancelled():
+        exc = task.exception()
+        if exc is not None:
+            _logger.error(f"Background transcription task failed: {exc}", exc_info=exc)
 
 
 @router.post(
@@ -52,15 +63,17 @@ async def upload_lecture_for_transcription(file: UploadFile = File(...)):
             detail=f"Unable to save uploaded media file: {exc}",
         )
 
-    # 3. Register and dispatch background worker
+    # 3. Register and dispatch tracked background worker
     transcription_module_service.register_job(job_id)
-    asyncio.create_task(
+    task = asyncio.create_task(
         transcription_module_service.process_transcription_async(
             job_id=job_id,
             media_path=str(target_media_path),
             original_filename=filename,
         )
     )
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_on_transcription_task_done)
 
     resp = TranscriptionUploadResponse(
         job_id=job_id,

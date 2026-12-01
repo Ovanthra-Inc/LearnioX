@@ -202,8 +202,9 @@ export function CourseCreateStepper({
         assessment_type: "MULTIPLE_CHOICE",
         topic: lesTitle || title || "Course Concepts",
         count: 3,
+        institution_id: institutionId,
         difficulty: level.toLowerCase() === "beginner" ? "EASY" : level.toLowerCase() === "advanced" ? "HARD" : "MEDIUM",
-      })
+      }, { headers: { "X-Institution-ID": institutionId } })
 
       const items = res?.data?.items || []
       const questions = items.map((it: any) => ({

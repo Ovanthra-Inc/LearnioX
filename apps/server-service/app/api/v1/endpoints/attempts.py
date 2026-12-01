@@ -57,7 +57,7 @@ async def get_attempt_by_id(
     current_user: User = Depends(get_current_active_user),
     service: AssessmentService = Depends(get_assessment_service),
 ):
-    result = await service.get_attempt(attempt_id=attempt_id)
+    result = await service.get_attempt(attempt_id=attempt_id, user_id=current_user.id)
     return APIResponse.ok(data=result, message="Attempt details retrieved")
 
 

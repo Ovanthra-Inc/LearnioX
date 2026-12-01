@@ -3,13 +3,18 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 import pytest
+from sqlalchemy import select
+from sqlalchemy.dialects import postgresql
 
+from app.models.course import Course
+from app.repositories.search_repository import _learning_module_enabled_condition
 from app.services.search_service import SearchService
 
 
 @pytest.fixture
 def mock_db():
     session = AsyncMock()
+    session.scalar = AsyncMock(return_value=None)
     return session
 
 
@@ -18,6 +23,17 @@ def search_service(mock_db):
     service = SearchService(db=mock_db)
     service.repo = MagicMock()
     return service
+
+
+def test_public_course_search_excludes_only_explicitly_disabled_learning_modules():
+    statement = select(Course.id).where(_learning_module_enabled_condition())
+    compiled = statement.compile(dialect=postgresql.dialect())
+    sql = str(compiled)
+
+    assert "NOT (EXISTS" in sql
+    assert "institution_module_installations.institution_id = courses.institution_id" in sql
+    assert "institution_module_installations.is_enabled IS false" in sql
+    assert "learning.delivery" in compiled.params.values()
 
 
 @pytest.mark.asyncio

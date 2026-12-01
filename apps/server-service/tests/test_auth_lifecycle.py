@@ -4,7 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.core.exceptions import ConflictException, UnauthorizedException, ValidationException
-from app.core.security import get_password_hash, create_refresh_token
+from app.core.security import get_password_hash, create_refresh_token, hash_token
+from app.repositories.token_repository import TokenRepository
 from app.schemas.auth import LoginRequest, SignupRequest
 from app.services.auth_service import AuthService
 
@@ -171,7 +172,79 @@ async def test_refresh_token_rotation_and_revocation(auth_service):
     assert res.refresh_token != raw_refresh
     auth_service.token_repo.rotate_refresh_token.assert_called_once()
 
-    # Test already revoked token fails
+    # Test already revoked token fails and triggers family revocation
+    fake_token.user_id = user_id
     fake_token.revoked_at = datetime.now(timezone.utc)
+    auth_service.token_repo.revoke_all_user_tokens = AsyncMock()
     with pytest.raises(UnauthorizedException):
         await auth_service.refresh_access_token(raw_refresh)
+    auth_service.token_repo.revoke_all_user_tokens.assert_called_once_with(user_id)
+
+
+@pytest.mark.asyncio
+async def test_verification_and_reset_tokens_are_hashed_in_db(auth_service):
+    """Test signup, resend verification, and password reset store SHA-256 token hashes."""
+    user_id = uuid.uuid4()
+    fake_user = _create_fake_user(user_id, "hash@example.com", "Hash User")
+    fake_user.is_verified = False
+
+    auth_service.user_repo.get_by_email = AsyncMock(return_value=None)
+    auth_service.user_repo.create_email_user = AsyncMock(return_value=fake_user)
+    auth_service.user_repo.log_auth_audit = AsyncMock()
+    auth_service.token_repo.create_refresh_token = AsyncMock()
+
+    with patch("app.services.email_service.EmailService.send_verification_email", new_callable=AsyncMock) as send_verif:
+        await auth_service.register_email_user(
+            SignupRequest(name="Hash User", email="hash@example.com", password="Password123!")
+        )
+        raw_verif = send_verif.call_args.kwargs["token"]
+        stored_verif = auth_service.user_repo.create_email_user.call_args.kwargs["verification_token"]
+        assert stored_verif == hash_token(raw_verif)
+        assert stored_verif != raw_verif
+
+    auth_service.user_repo.get_by_verification_token = AsyncMock(return_value=fake_user)
+    auth_service.user_repo.set_email_verified = AsyncMock()
+    fake_user.verification_token_expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+    await auth_service.verify_email("raw_verify_token")
+    auth_service.user_repo.get_by_verification_token.assert_called_once_with(hash_token("raw_verify_token"))
+
+    auth_service.user_repo.get_by_email = AsyncMock(return_value=fake_user)
+    auth_service.user_repo.set_reset_password_token = AsyncMock()
+    with patch("app.services.email_service.EmailService.send_password_reset_email", new_callable=AsyncMock) as send_reset:
+        await auth_service.request_password_reset("hash@example.com")
+        raw_reset = send_reset.call_args.kwargs["token"]
+        stored_reset = auth_service.user_repo.set_reset_password_token.call_args[0][1]
+        assert stored_reset == hash_token(raw_reset)
+        assert stored_reset != raw_reset
+
+
+@pytest.mark.asyncio
+async def test_google_oauth_blocks_disabled_user(auth_service):
+    """Test Google OAuth login rejects deactivated accounts."""
+    disabled_user = _create_fake_user(uuid.uuid4(), "disabled@example.com", "Disabled")
+    disabled_user.is_active = False
+
+    fake_provider = MagicMock()
+    fake_provider.authenticate_code = AsyncMock(
+        return_value=MagicMock(email="disabled@example.com", name="Disabled", picture=None, provider_id="g-123")
+    )
+    auth_service.user_repo.get_by_email = AsyncMock(return_value=disabled_user)
+    auth_service.user_repo.log_auth_audit = AsyncMock()
+
+    with patch("app.oauth.manager.oauth_manager.get_provider", return_value=fake_provider):
+        with pytest.raises(UnauthorizedException):
+            await auth_service.authenticate_with_google_code("oauth_code")
+
+
+@pytest.mark.asyncio
+async def test_token_repository_exposes_auth_service_methods():
+    """Verify TokenRepository implements all methods called by AuthService."""
+    repo = TokenRepository(AsyncMock())
+    for method_name in (
+        "rotate_refresh_token",
+        "revoke_refresh_token",
+        "get_active_sessions_by_user_id",
+        "revoke_session_by_id",
+        "revoke_all_user_tokens",
+    ):
+        assert callable(getattr(repo, method_name))

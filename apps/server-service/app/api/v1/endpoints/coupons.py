@@ -6,6 +6,7 @@ from app.api.deps import (
     get_current_active_user,
     get_payment_service,
     require_permission,
+    require_module_enabled,
 )
 from app.core.response import APIResponse
 from app.models.user import User
@@ -30,6 +31,7 @@ async def create_coupon(
     body: CouponRequest,
     institution_id: UUID = Query(...),
     _: bool = Depends(require_permission("payment.manage")),
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):
@@ -51,7 +53,11 @@ async def list_coupons(
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):
-    result = await service.list_coupons(institution_id=institution_id)
+    result = await service.list_coupons(
+        institution_id=institution_id,
+        user_id=current_user.id,
+        is_superuser=current_user.is_superuser,
+    )
     return APIResponse.ok(data=result, message="Coupons listed successfully")
 
 
@@ -63,6 +69,7 @@ async def list_coupons(
 async def update_coupon(
     coupon_id: UUID,
     body: CouponRequest,
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):
@@ -79,6 +86,7 @@ async def update_coupon(
 )
 async def delete_coupon(
     coupon_id: UUID,
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):

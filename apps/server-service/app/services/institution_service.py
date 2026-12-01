@@ -1,5 +1,6 @@
 from typing import List, Optional
 from uuid import UUID
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
@@ -9,6 +10,7 @@ from app.core.exceptions import (
     ValidationException,
 )
 from app.models.institution import Institution, InstitutionStatus, InstitutionVisibility
+from app.models.module_installation import InstitutionModuleInstallation
 from app.repositories.institution_repository import InstitutionRepository
 from app.repositories.storage_repository import StorageRepository
 from app.utils.text import slugify
@@ -143,6 +145,8 @@ class InstitutionService:
             update_dict["website"] = str(update_dict["website"])
 
         updated = await self.repo.update_institution(inst, update_dict)
+        from app.cache.redis_client import invalidate_institution_profile
+        await invalidate_institution_profile(institution_id)
         return await self._to_response(updated)
 
     async def soft_delete(self, institution_id: UUID, user_id: UUID) -> None:
@@ -153,6 +157,8 @@ class InstitutionService:
             raise ForbiddenException(message="Permission denied", error_code="FORBIDDEN")
 
         await self.repo.soft_delete(institution_id)
+        from app.cache.redis_client import invalidate_institution_profile
+        await invalidate_institution_profile(institution_id)
 
     async def restore(self, institution_id: UUID, user_id: UUID) -> InstitutionResponse:
         inst = await self.repo.get_by_id(institution_id, include_deleted=True)
@@ -164,24 +170,41 @@ class InstitutionService:
         await self.repo.restore(institution_id)
         return await self._to_response(inst)
 
+    async def _is_platform_superadmin(self, user_id: UUID) -> bool:
+        from sqlalchemy import select
+        from app.models.user import User
+        from app.core.config import settings
+
+        res = await self.repo.db.execute(
+            select(User.is_superadmin, User.email).where(User.id == user_id)
+        )
+        row = res.first()
+        if not row:
+            return False
+        return bool(row[0] or (row[1] in settings.SUPERADMIN_EMAILS))
+
     async def publish(self, institution_id: UUID, user_id: UUID) -> InstitutionResponse:
         inst = await self.repo.get_by_id(institution_id)
         if not inst:
             raise NotFoundException(message="Institution not found", error_code="INSTITUTION_NOT_FOUND")
-        if inst.owner_id != user_id:
+        if inst.owner_id != user_id and not await self._is_platform_superadmin(user_id):
             raise ForbiddenException(message="Permission denied", error_code="FORBIDDEN")
 
         updated = await self.repo.set_status(institution_id, InstitutionStatus.ACTIVE)
+        from app.cache.redis_client import invalidate_institution_profile
+        await invalidate_institution_profile(institution_id)
         return await self._to_response(updated)
 
     async def archive(self, institution_id: UUID, user_id: UUID) -> InstitutionResponse:
         inst = await self.repo.get_by_id(institution_id)
         if not inst:
             raise NotFoundException(message="Institution not found", error_code="INSTITUTION_NOT_FOUND")
-        if inst.owner_id != user_id:
+        if inst.owner_id != user_id and not await self._is_platform_superadmin(user_id):
             raise ForbiddenException(message="Permission denied", error_code="FORBIDDEN")
 
         updated = await self.repo.set_status(institution_id, InstitutionStatus.ARCHIVED)
+        from app.cache.redis_client import invalidate_institution_profile
+        await invalidate_institution_profile(institution_id)
         return await self._to_response(updated)
 
     # Branding attachments
@@ -227,9 +250,34 @@ class InstitutionService:
         if not inst or inst.owner_id != user_id:
             raise ForbiddenException(message="Permission denied", error_code="FORBIDDEN")
 
-        updated = await self.repo.update_settings(
-            institution_id, payload.model_dump(exclude_unset=True)
-        )
+        changes = payload.model_dump(exclude_unset=True)
+        updated = await self.repo.update_settings(institution_id, changes)
+        if "enable_ai" in changes:
+            from app.services.module_installation_service import MODULES_BY_ID
+
+            ai_installation = await self.db.scalar(
+                select(InstitutionModuleInstallation).where(
+                    InstitutionModuleInstallation.institution_id == institution_id,
+                    InstitutionModuleInstallation.module_id == "ai.learning",
+                )
+            )
+            if ai_installation is None:
+                self.db.add(
+                    InstitutionModuleInstallation(
+                        institution_id=institution_id,
+                        module_id="ai.learning",
+                        version=MODULES_BY_ID["ai.learning"]["version"],
+                        is_enabled=bool(changes["enable_ai"]),
+                        enabled_at=(updated.updated_at if changes["enable_ai"] else None),
+                        settings_json={},
+                        updated_by=user_id,
+                        installed_by=user_id,
+                    )
+                )
+            else:
+                ai_installation.is_enabled = bool(changes["enable_ai"])
+                ai_installation.enabled_at = updated.updated_at if changes["enable_ai"] else None
+                ai_installation.updated_by = user_id
         return InstitutionSettingsResponse.model_validate(updated)
 
     # Social Links

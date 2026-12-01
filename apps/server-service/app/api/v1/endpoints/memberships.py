@@ -6,6 +6,8 @@ from app.api.deps import (
     get_current_active_user,
     get_payment_service,
     require_permission,
+    require_module_enabled,
+    require_platform_admin,
 )
 from app.core.response import APIResponse
 from app.models.user import User
@@ -33,6 +35,7 @@ async def create_membership_plan(
     institution_id: UUID,
     body: CreateMembershipPlanRequest,
     _: bool = Depends(require_permission("membership.manage")),
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):
@@ -76,6 +79,7 @@ async def get_membership_plan_by_id(
 async def update_membership_plan(
     plan_id: UUID,
     body: UpdateMembershipPlanRequest,
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):
@@ -92,6 +96,7 @@ async def update_membership_plan(
 )
 async def delete_membership_plan(
     plan_id: UUID,
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):
@@ -107,6 +112,7 @@ async def delete_membership_plan(
 async def assign_courses_to_plan(
     plan_id: UUID,
     body: AssignCoursesRequest,
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):
@@ -124,6 +130,7 @@ async def assign_courses_to_plan(
 async def remove_course_from_plan(
     plan_id: UUID,
     course_id: UUID,
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):
@@ -143,6 +150,7 @@ async def remove_course_from_plan(
 async def subscribe_plan(
     plan_id: UUID,
     body: SubscribeRequest = SubscribeRequest(),
+    _module_enabled: bool = Depends(require_module_enabled("commerce.education")),
     current_user: User = Depends(get_current_active_user),
     service: PaymentService = Depends(get_payment_service),
 ):
@@ -185,6 +193,7 @@ async def get_my_subscriptions(
     response_model=APIResponse[MembershipStatisticsResponse],
 )
 async def get_membership_statistics(
+    current_user: User = Depends(require_platform_admin),
     service: PaymentService = Depends(get_payment_service),
 ):
     result = await service.get_membership_statistics()

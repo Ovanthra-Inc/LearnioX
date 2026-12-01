@@ -16,10 +16,19 @@ spec:
         app.kubernetes.io/name: {{ include "learniox.name" . }}-gateway
         app.kubernetes.io/component: api-gateway
     spec:
+      serviceAccountName: {{ include "learniox.fullname" . }}-sa
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: api-gateway
           image: "{{ .Values.apiGateway.image.repository }}:{{ .Values.apiGateway.image.tag }}"
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: {{ .Values.apiGateway.port }}
               name: http
@@ -27,7 +36,7 @@ spec:
             - configMapRef:
                 name: {{ include "learniox.fullname" . }}-config
             - secretRef:
-                name: {{ include "learniox.fullname" . }}-secrets
+                name: {{ include "learniox.secretName" . }}
           resources:
             {{- toYaml .Values.apiGateway.resources | nindent 12 }}
           livenessProbe:

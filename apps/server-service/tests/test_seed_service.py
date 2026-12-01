@@ -76,3 +76,13 @@ async def test_auto_seed_executes_when_db_empty():
 
         assert result is True
         mock_seed_all.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_seed_all_requires_seed_admin_password(monkeypatch):
+    """SeedService.seed_all must fail fast instead of using a hardcoded password."""
+    monkeypatch.delenv("SEED_ADMIN_PASSWORD", raising=False)
+    with patch("app.services.seed_service.settings.SEED_ADMIN_PASSWORD", None):
+        with pytest.raises(RuntimeError, match="SEED_ADMIN_PASSWORD"):
+            await SeedService.seed_all(AsyncMock(), verbose=False)
+

@@ -93,9 +93,9 @@ export function SetupAgentModal({
           prompt,
           institution_id: institutionId,
           execute_immediately: true,
-        })
+        }, institutionId ? { headers: { "X-Institution-ID": institutionId } } : undefined)
 
-        const data = response.data?.data
+        const data = response?.data
         if (data?.plan) {
           setPlan(data.plan)
           setCreatedEntities(data.created_entities || {})
@@ -110,9 +110,9 @@ export function SetupAgentModal({
           prompt,
           institution_id: institutionId,
           execute_immediately: false,
-        })
+        }, institutionId ? { headers: { "X-Institution-ID": institutionId } } : undefined)
 
-        const planData = response.data?.data
+        const planData = response?.data
         if (planData?.steps) {
           setPlan(planData)
           toast.success("Dry-run preview generated. Review steps before execution.")
@@ -134,8 +134,8 @@ export function SetupAgentModal({
       const response = await apiClient.post(API_ENDPOINTS.SETUP_AGENT.EXECUTE, {
         plan,
         institution_id: institutionId,
-      })
-      const data = response.data?.data
+      }, institutionId ? { headers: { "X-Institution-ID": institutionId } } : undefined)
+      const data = response?.data
       if (data?.plan) {
         setPlan(data.plan)
         setCreatedEntities(data.created_entities || {})

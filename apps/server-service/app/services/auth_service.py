@@ -15,9 +15,9 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
     generate_secure_token,
-    get_password_hash,
+    get_password_hash_async,
     hash_token,
-    verify_password,
+    verify_password_async,
 )
 from app.repositories.token_repository import TokenRepository
 from app.repositories.user_repository import UserRepository
@@ -97,7 +97,7 @@ class AuthService:
                 error_code="EMAIL_ALREADY_EXISTS",
             )
 
-        hashed_password = get_password_hash(payload.password)
+        hashed_password = await get_password_hash_async(payload.password)
         verification_token = generate_secure_token(32)
         verification_expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
 
@@ -105,7 +105,7 @@ class AuthService:
             email=clean_email,
             name=payload.name.strip(),
             hashed_password=hashed_password,
-            verification_token=verification_token,
+            verification_token=hash_token(verification_token),
             verification_expires_at=verification_expires_at,
         )
 
@@ -165,7 +165,7 @@ class AuthService:
         clean_email = payload.email.strip().lower()
         user = await self.user_repo.get_by_email(clean_email)
 
-        if not user or not user.hashed_password or not verify_password(payload.password, user.hashed_password):
+        if not user or not user.hashed_password or not await verify_password_async(payload.password, user.hashed_password):
             if user:
                 await self.user_repo.log_auth_audit(
                     user_id=user.id,
@@ -246,7 +246,7 @@ class AuthService:
                 error_code="MISSING_TOKEN",
             )
 
-        user = await self.user_repo.get_by_verification_token(token.strip())
+        user = await self.user_repo.get_by_verification_token(hash_token(token.strip()))
         if not user:
             raise ValidationException(
                 message="Invalid or expired verification token.",
@@ -286,7 +286,7 @@ class AuthService:
 
         verification_token = generate_secure_token(32)
         verification_expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
-        await self.user_repo.set_verification_token(user.id, verification_token, verification_expires_at)
+        await self.user_repo.set_verification_token(user.id, hash_token(verification_token), verification_expires_at)
 
         await self._dispatch_email(
             EmailService.send_verification_email,
@@ -314,7 +314,7 @@ class AuthService:
 
         reset_token = generate_secure_token(32)
         reset_expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
-        await self.user_repo.set_reset_password_token(user.id, reset_token, reset_expires_at)
+        await self.user_repo.set_reset_password_token(user.id, hash_token(reset_token), reset_expires_at)
 
         await self.user_repo.log_auth_audit(
             user_id=user.id,
@@ -351,7 +351,7 @@ class AuthService:
                 error_code="MISSING_TOKEN",
             )
 
-        user = await self.user_repo.get_by_reset_token(token.strip())
+        user = await self.user_repo.get_by_reset_token(hash_token(token.strip()))
         if not user:
             raise ValidationException(
                 message="Password reset link is invalid or has already been used.",
@@ -364,7 +364,7 @@ class AuthService:
                 error_code="EXPIRED_RESET_TOKEN",
             )
 
-        hashed_password = get_password_hash(new_password)
+        hashed_password = await get_password_hash_async(new_password)
         await self.user_repo.update_password(user.id, hashed_password)
 
         # Invalidate all active sessions on password change for security
@@ -415,6 +415,20 @@ class AuthService:
                 provider_id=user_payload.provider_id,
             )
         else:
+            if not user.is_active:
+                await self.user_repo.log_auth_audit(
+                    user_id=user.id,
+                    event_type="LOGIN_FAILED",
+                    method="google_oauth",
+                    ip_address=device_ip,
+                    user_agent=user_agent,
+                    status="BLOCKED",
+                    details={"reason": "account_disabled"},
+                )
+                raise UnauthorizedException(
+                    message="Your account has been disabled. Please contact support.",
+                    error_code="ACCOUNT_DISABLED",
+                )
             await self.user_repo.update_last_login(user.id, method="google_oauth")
 
         # Audit trail: Record Google OAuth event
@@ -469,7 +483,15 @@ class AuthService:
         token_hash = hash_token(raw_refresh_token)
 
         token_record = await self.token_repo.get_by_hash(token_hash)
-        if not token_record or token_record.revoked_at is not None:
+        if not token_record:
+            raise UnauthorizedException(
+                message="Refresh token is invalid or has been revoked",
+                error_code="INVALID_REFRESH_TOKEN",
+            )
+
+        if token_record.revoked_at is not None:
+            # Refresh token reuse detected — revoke all active sessions for this user
+            await self.token_repo.revoke_all_user_tokens(token_record.user_id)
             raise UnauthorizedException(
                 message="Refresh token is invalid or has been revoked",
                 error_code="INVALID_REFRESH_TOKEN",
@@ -492,7 +514,7 @@ class AuthService:
         new_raw_refresh, new_token_hash, new_expires_at = create_refresh_token(str(user.id))
 
         safe_user_agent = (user_agent or "")[:512] if user_agent else None
-        await self.token_repo.rotate_refresh_token(
+        rotated = await self.token_repo.rotate_refresh_token(
             old_token_hash=token_hash,
             new_user_id=user.id,
             new_token_hash=new_token_hash,
@@ -501,6 +523,12 @@ class AuthService:
             device_ip=device_ip,
             user_agent=safe_user_agent,
         )
+        if rotated is None:
+            await self.token_repo.revoke_all_user_tokens(user.id)
+            raise UnauthorizedException(
+                message="Refresh token is invalid or has been revoked",
+                error_code="INVALID_REFRESH_TOKEN",
+            )
 
         return RefreshResponse(
             access_token=new_access_token,

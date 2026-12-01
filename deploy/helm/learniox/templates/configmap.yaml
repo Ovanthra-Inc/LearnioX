@@ -6,6 +6,8 @@ metadata:
     {{- include "learniox.labels" . | nindent 4 }}
 data:
   ENVIRONMENT: {{ .Values.global.environment | quote }}
+  AUTO_SEED: "false"
+  STORAGE_PROVIDER: "s3"
   GATEWAY_HOST: "0.0.0.0"
   GATEWAY_PORT: "8080"
   SERVER_SERVICE_URL: "http://{{ include "learniox.fullname" . }}-server:8000"
@@ -15,4 +17,11 @@ data:
   FRONTEND_URL: "https://{{ .Values.global.domain }}"
   LOG_LEVEL: "INFO"
   LEARNIOX_LOG_DIR: "/var/log/learniox"
-  PGBOUNCER_PORT: "6432"
+  POSTGRES_SERVER: {{ .Values.externalDependencies.postgres.host | quote }}
+  POSTGRES_PORT: {{ .Values.externalDependencies.postgres.port | quote }}
+  PGBOUNCER_HOST: {{ if .Values.pgbouncer.enabled }}{{ printf "%s-pgbouncer" (include "learniox.fullname" .) | quote }}{{ else }}{{ .Values.externalDependencies.pgbouncer.host | quote }}{{ end }}
+  PGBOUNCER_PORT: {{ .Values.pgbouncer.port | quote }}
+  DB_POOL_SIZE: "10"
+  DB_MAX_OVERFLOW: "5"
+  REDIS_HOST: {{ .Values.externalDependencies.redis.host | quote }}
+  REDIS_PORT: {{ .Values.externalDependencies.redis.port | quote }}

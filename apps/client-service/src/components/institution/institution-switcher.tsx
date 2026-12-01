@@ -114,6 +114,7 @@ export function InstitutionSwitcher({ currentInstitution }: InstitutionSwitcherP
 
   const handleSelectOrg = (org: InstitutionSummary) => {
     dispatch(setActiveInstitution(org))
+    localStorage.setItem("learniox_active_institution_id", org.id)
     router.push(`/institution/${org.id}`)
   }
 

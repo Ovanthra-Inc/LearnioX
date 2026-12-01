@@ -115,8 +115,8 @@ class TranscriptionModuleService:
             )
 
             # Step 1: Probe duration and extract audio via FFmpeg
-            duration = audio_utils.probe_media_duration(media_path)
-            audio_path = audio_utils.extract_audio_if_needed(media_path, job_id)
+            duration = await audio_utils.probe_media_duration(media_path)
+            audio_path = await audio_utils.extract_audio_if_needed(media_path, job_id)
 
             self._update_job_status(
                 job_id,

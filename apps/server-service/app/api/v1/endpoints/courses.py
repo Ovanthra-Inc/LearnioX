@@ -2,7 +2,7 @@ from typing import List, Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import get_current_active_user, get_optional_user, get_course_service
+from app.api.deps import get_current_active_user, get_optional_user, get_course_service, require_course_admin
 from app.core.response import APIResponse
 from app.models.user import User
 from app.schemas.course import (
@@ -157,25 +157,17 @@ async def list_courses(
     current_user: Optional[User] = Depends(get_optional_user),
     service: CourseService = Depends(get_course_service),
 ):
-    # Enforce safe defaults for unauthenticated requests so drafts and private
-    # courses are never exposed. Authenticated users (instructors/admins) may
-    # override to view all statuses/visibilities within their own courses.
-    if current_user is None:
-        status_filter = "PUBLISHED"
-        visibility_filter = "PUBLIC"
-    else:
-        status_filter = status
-        visibility_filter = visibility
     result = await service.list_courses(
         page=page,
         limit=limit,
         institution_id=institution,
         category_id=category,
         level=level,
-        status=status_filter,
-        visibility=visibility_filter,
+        status=status,
+        visibility=visibility,
         search=search,
         sort=sort,
+        user_id=current_user.id if current_user else None,
     )
     return APIResponse.ok(data=result, message="Courses listed successfully")
 
@@ -187,9 +179,12 @@ async def list_courses(
 )
 async def get_course_by_id(
     course_id: UUID,
+    current_user: Optional[User] = Depends(get_optional_user),
     service: CourseService = Depends(get_course_service),
 ):
-    result = await service.get_course(course_id=course_id)
+    result = await service.get_course(
+        course_id=course_id, user_id=current_user.id if current_user else None
+    )
     return APIResponse.ok(data=result, message="Course details retrieved")
 
 
@@ -417,7 +412,7 @@ async def remove_course_tag(
 )
 async def get_course_statistics(
     course_id: UUID,
-    current_user: User = Depends(get_current_active_user),  # FIX #5: auth guard added
+    current_user: User = Depends(require_course_admin("course.analytics")),
     service: CourseService = Depends(get_course_service),
 ):
     result = await service.get_course_statistics(course_id=course_id)

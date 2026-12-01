@@ -116,6 +116,33 @@ function InstitutionAdminContent() {
     enabled: Boolean(institutionId),
   });
 
+  const institutionModulesQuery = useQuery({
+    queryKey: ['institution-modules', institutionId],
+    queryFn: async () => {
+      const response = await apiClient.get<any, ApiResponse<any[]>>(`/institutions/${institutionId}/modules`);
+      return Array.isArray(response.data) ? response.data : [];
+    },
+    enabled: Boolean(institutionId),
+  });
+
+  const updateModuleActivationMutation = useMutation({
+    mutationFn: async ({ moduleId, enabled }: { moduleId: string; enabled: boolean }) => {
+      const response = await apiClient.put<any, ApiResponse<any>>(
+        `/institutions/${institutionId}/modules/${moduleId}`,
+        { enabled },
+      );
+      return response.data;
+    },
+    onSuccess: (modules) => {
+      queryClient.setQueryData(['institution-modules', institutionId], modules);
+      const aiModule = modules?.find((module: any) => module.id === 'ai.learning');
+      toast.success(aiModule?.is_enabled ? 'AI features enabled for this institution.' : 'AI features disabled for this institution.');
+    },
+    onError: (error: any) => {
+      toast.error(error?.message || 'Could not update AI settings.');
+    },
+  });
+
   // 2. Fetch Statistics
   const { data: statsData } = useQuery({
     queryKey: ['institution-stats', institutionId],
@@ -209,6 +236,7 @@ function InstitutionAdminContent() {
   // Set active institution in Redux store
   useEffect(() => {
     if (instData) {
+      localStorage.setItem('learniox_active_institution_id', instData.id);
       dispatch(
         setActiveInstitution({
           id: instData.id,
@@ -557,6 +585,40 @@ function InstitutionAdminContent() {
             {/* ========================================================================= */}
             {activeTab === 'settings' && (
               <div className="space-y-6">
+                <div className="rounded-2xl border border-border/80 bg-card p-6 space-y-4">
+                  <div>
+                    <h3 className="text-base font-bold text-foreground font-sans">Product Modules</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">Review this institution’s module lineup. Activation changes are enforced across services as each module becomes configurable.</p>
+                  </div>
+                  {institutionModulesQuery.data?.map((module: any) => (
+                    <div key={module.id} className="flex items-center justify-between gap-4 rounded-xl border border-border/70 p-4">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <div className="text-sm font-semibold text-foreground">{module.name}</div>
+                          {!module.tenant_configurable && <Lock className="size-3.5 text-muted-foreground" aria-label="Activation control unavailable" />}
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">{module.description}</div>
+                        <div className="mt-2 text-[11px] text-muted-foreground">
+                          {module.is_enabled ? 'Enabled' : 'Disabled'} · {module.version}
+                          {module.dependencies?.length ? ` · Requires ${module.dependencies.join(', ')}` : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-label={`${module.is_enabled ? 'Disable' : 'Enable'} ${module.name}`}
+                        aria-checked={Boolean(module.is_enabled)}
+                        disabled={!institutionModulesQuery.isSuccess || updateModuleActivationMutation.isPending || !isAdminOrOwner || !module.tenant_configurable}
+                        onClick={() => updateModuleActivationMutation.mutate({ moduleId: module.id, enabled: !module.is_enabled })}
+                        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${module.is_enabled ? 'bg-primary' : 'bg-muted'}`}
+                      >
+                        <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-transform ${module.is_enabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                      </button>
+                    </div>
+                  ))}
+                  {!isAdminOrOwner && <p className="text-xs text-muted-foreground">Institution administrators with settings permission can change configurable modules.</p>}
+                  {institutionModulesQuery.isError && <p className="text-xs text-destructive">Could not load institution modules.</p>}
+                </div>
                 <div className="rounded-2xl border border-border/80 bg-card p-6 space-y-4">
                   <h3 className="text-base font-bold text-foreground font-sans">Institution Profile & Branding</h3>
                   

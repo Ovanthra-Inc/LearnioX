@@ -3,10 +3,12 @@ from decimal import Decimal
 from typing import List, Optional
 from uuid import UUID
 from redis.asyncio import Redis
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cache.redis_client import cache_get, cache_set, search_key
 from app.core.config import settings
+from app.models.module_installation import InstitutionModuleInstallation
 from app.repositories.search_repository import SearchRepository
 from app.schemas.search import (
     GlobalSearchResponse,
@@ -24,8 +26,19 @@ class SearchService:
         self.repo = SearchRepository(db)
         self.redis = redis
 
+    async def _learning_module_cache_revision(self) -> str:
+        """Change search cache keys whenever an institution changes Learning state."""
+        revision = await self.db.scalar(
+            select(func.max(InstitutionModuleInstallation.updated_at)).where(
+                InstitutionModuleInstallation.module_id == "learning.delivery"
+            )
+        )
+        return revision.isoformat() if hasattr(revision, "isoformat") else str(revision or "legacy")
+
     async def global_search(self, q: str) -> GlobalSearchResponse:
-        cache_k = search_key("global", q=q)
+        cache_k = search_key(
+            "global", q=q, learning_revision=await self._learning_module_cache_revision()
+        )
         cached = await cache_get(self.redis, cache_k)
         if cached:
             return GlobalSearchResponse.model_validate(cached)
@@ -72,6 +85,7 @@ class SearchService:
             sort_by=sort_by,
             page=page,
             limit=limit,
+            learning_revision=await self._learning_module_cache_revision(),
         )
         cached = await cache_get(self.redis, cache_k)
         if cached:
@@ -134,7 +148,11 @@ class SearchService:
         )
 
     async def get_suggestions(self, q: str) -> SearchSuggestionsResponse:
-        cache_k = search_key("suggestions", q=q)
+        cache_k = search_key(
+            "suggestions",
+            q=q,
+            learning_revision=await self._learning_module_cache_revision(),
+        )
         cached = await cache_get(self.redis, cache_k)
         if cached:
             return SearchSuggestionsResponse.model_validate(cached)

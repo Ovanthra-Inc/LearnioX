@@ -26,6 +26,7 @@ from sqlalchemy import select, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import AsyncSessionLocal, engine
+from app.core.config import settings
 from app.core.security import get_password_hash
 from app.models.user import User
 from app.models.institution import (
@@ -122,34 +123,42 @@ class SeedService:
         # -------------------------------------------------------------
         # 1. USERS & FACULTY INSTRUCTORS
         # -------------------------------------------------------------
+        import os
+        seed_password = os.getenv("SEED_ADMIN_PASSWORD") or getattr(settings, "SEED_ADMIN_PASSWORD", None)
+        if not seed_password:
+            raise RuntimeError(
+                "SEED_ADMIN_PASSWORD environment variable must be set to run SeedService.seed_all()"
+            )
+
         if verbose:
             print("\n[1/8] Seeding Users & Faculty...")
+        hashed_seed_password = get_password_hash(seed_password)
         users_data = [
             {
                 "email": "ashutoshsidhya69@gmail.com",
                 "name": "Asutosh Sidhya",
-                "password": get_password_hash("LearnioX@2026"),
+                "password": hashed_seed_password,
                 "is_active": True,
                 "is_verified": True,
             },
             {
                 "email": "david.k@learniox.com",
                 "name": "David K.",
-                "password": get_password_hash("LearnioX@2026"),
+                "password": hashed_seed_password,
                 "is_active": True,
                 "is_verified": True,
             },
             {
                 "email": "elena.rostova@learniox.com",
                 "name": "Elena Rostova",
-                "password": get_password_hash("LearnioX@2026"),
+                "password": hashed_seed_password,
                 "is_active": True,
                 "is_verified": True,
             },
             {
                 "email": "alex.chen@learniox.com",
                 "name": "Alex Chen",
-                "password": get_password_hash("LearnioX@2026"),
+                "password": hashed_seed_password,
                 "is_active": True,
                 "is_verified": True,
             },

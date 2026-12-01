@@ -32,6 +32,7 @@ interface AITutorDrawerProps {
   isOpen: boolean
   onClose: () => void
   courseId: string
+  institutionId?: string
   courseTitle: string
   lessonId: string
   lessonTitle: string
@@ -86,6 +87,7 @@ export function AITutorDrawer({
   isOpen,
   onClose,
   courseId,
+  institutionId,
   courseTitle,
   lessonId,
   lessonTitle,
@@ -177,12 +179,16 @@ export function AITutorDrawer({
     const augmentedContext = `${lessonContext || `Lesson: ${lessonTitle} in course ${courseTitle}`}\n${toneInstructions[tone]}`
 
     // Attempt real-time SSE streaming from /api/v1/ai/tutor/ask/stream
+    const abortController = new AbortController()
     try {
       const response = await fetch("/api/v1/ai/tutor/ask/stream", {
         method: "POST",
+        credentials: "include",
+        signal: abortController.signal,
         headers: {
           "Content-Type": "application/json",
           Accept: "text/event-stream",
+          ...(institutionId ? { "X-Institution-ID": institutionId } : {}),
         },
         body: JSON.stringify({
           student_question: textToSend,
@@ -267,7 +273,7 @@ export function AITutorDrawer({
         lesson_id: lessonId,
         explanation_tone: tone,
         context_snippet: augmentedContext,
-      })
+      }, institutionId ? { headers: { "X-Institution-ID": institutionId } } : undefined)
 
       const tutorData = res.data
       const tutorMessage: TutorMessage = {

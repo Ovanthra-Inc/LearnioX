@@ -33,8 +33,13 @@ from app.models.assessment import (
     QuizStatus,
     SubmissionStatus,
 )
+from app.models.member import MemberStatus
 from app.repositories.assessment_repository import AssessmentRepository
+from app.repositories.course_repository import CourseRepository
 from app.repositories.curriculum_repository import CurriculumRepository
+from app.repositories.institution_repository import InstitutionRepository
+from app.repositories.member_repository import MemberRepository
+from app.repositories.role_repository import RoleRepository
 from app.schemas.assessment import (
     AIGradeSubmissionResponse,
     AssessmentTaskStatusResponse,
@@ -68,12 +73,71 @@ logger = logging.getLogger("learniox.assessment_service")
 _TASK_MEMORY_CACHE: Dict[str, dict] = {}
 
 
+_logger = logging.getLogger("learniox.server.assessment_service")
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def _on_assessment_task_done(task: asyncio.Task) -> None:
+    _BACKGROUND_TASKS.discard(task)
+    if not task.cancelled():
+        exc = task.exception()
+        if exc is not None:
+            _logger.error(f"Background assessment task failed: {exc}", exc_info=exc)
+
+
 class AssessmentService:
     def __init__(self, db: AsyncSession, redis=None):
         self.db = db
         self.redis = redis
         self.repo = AssessmentRepository(db)
         self.curriculum_repo = CurriculumRepository(db)
+        self.course_repo = CourseRepository(db)
+        self.inst_repo = InstitutionRepository(db)
+        self.member_repo = MemberRepository(db)
+        self.role_repo = RoleRepository(db)
+
+    async def _verify_lesson_admin(
+        self, lesson_id: UUID, user_id: UUID, permission_code: str = "lesson.update"
+    ) -> None:
+        lesson = await self.curriculum_repo.get_lesson_by_id(lesson_id)
+        if not lesson:
+            raise NotFoundException(message="Lesson not found", error_code="LESSON_NOT_FOUND")
+        module = await self.curriculum_repo.get_module_by_id(lesson.module_id)
+        if not module:
+            raise NotFoundException(message="Module not found", error_code="MODULE_NOT_FOUND")
+        course = await self.course_repo.get_by_id(module.course_id)
+        if not course:
+            raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+        inst = await self.inst_repo.get_by_id(course.institution_id)
+        if not inst:
+            raise NotFoundException(message="Institution not found", error_code="INSTITUTION_NOT_FOUND")
+        if inst.owner_id == user_id or course.created_by == user_id:
+            return
+        member = await self.member_repo.get_member_by_user_and_inst(user_id, course.institution_id)
+        if member and str(getattr(member.status, "value", member.status)).upper() == "ACTIVE":
+            perms = await self.role_repo.get_member_effective_permissions(
+                member.id, user_id, course.institution_id
+            )
+            if permission_code in perms or "course.update" in perms:
+                return
+        raise ForbiddenException(
+            message="You do not have permission to manage assessments in this course",
+            error_code="FORBIDDEN",
+        )
+
+    async def _verify_quiz_admin(self, quiz_id: UUID, user_id: UUID, permission_code: str = "lesson.update") -> Quiz:
+        quiz = await self.repo.get_quiz_by_id(quiz_id)
+        if not quiz:
+            raise NotFoundException(message="Quiz not found", error_code="QUIZ_NOT_FOUND")
+        await self._verify_lesson_admin(quiz.lesson_id, user_id, permission_code)
+        return quiz
+
+    async def _verify_assignment_admin(self, assignment_id: UUID, user_id: UUID, permission_code: str = "lesson.update") -> Assignment:
+        assignment = await self.repo.get_assignment_by_id(assignment_id)
+        if not assignment:
+            raise NotFoundException(message="Assignment not found", error_code="ASSIGNMENT_NOT_FOUND")
+        await self._verify_lesson_admin(assignment.lesson_id, user_id, permission_code)
+        return assignment
 
     def _resolve_file_url(self, file_id: Optional[UUID]) -> Optional[str]:
         if not file_id:
@@ -84,9 +148,7 @@ class AssessmentService:
     async def create_quiz(
         self, lesson_id: UUID, user_id: UUID, payload: CreateQuizRequest
     ) -> QuizResponse:
-        lesson = await self.curriculum_repo.get_lesson_by_id(lesson_id)
-        if not lesson:
-            raise NotFoundException(message="Lesson not found", error_code="LESSON_NOT_FOUND")
+        await self._verify_lesson_admin(lesson_id, user_id, "lesson.update")
 
         if payload.passing_marks > payload.total_marks:
             raise ValidationException(
@@ -121,23 +183,20 @@ class AssessmentService:
     async def update_quiz(
         self, quiz_id: UUID, user_id: UUID, payload: UpdateQuizRequest
     ) -> QuizResponse:
-        quiz = await self.repo.get_quiz_by_id(quiz_id)
-        if not quiz:
-            raise NotFoundException(message="Quiz not found", error_code="QUIZ_NOT_FOUND")
+        quiz = await self._verify_quiz_admin(quiz_id, user_id, "lesson.update")
 
         update_dict = payload.model_dump(exclude_unset=True)
         updated = await self.repo.update_quiz(quiz, update_dict)
         return QuizResponse.model_validate(updated)
 
     async def delete_quiz(self, quiz_id: UUID, user_id: UUID) -> None:
+        await self._verify_quiz_admin(quiz_id, user_id, "lesson.delete")
         success = await self.repo.delete_quiz(quiz_id)
         if not success:
             raise NotFoundException(message="Quiz not found", error_code="QUIZ_NOT_FOUND")
 
     async def publish_quiz(self, quiz_id: UUID, user_id: UUID) -> QuizResponse:
-        quiz = await self.repo.get_quiz_by_id(quiz_id)
-        if not quiz:
-            raise NotFoundException(message="Quiz not found", error_code="QUIZ_NOT_FOUND")
+        quiz = await self._verify_quiz_admin(quiz_id, user_id, "lesson.publish")
 
         questions = await self.repo.list_questions(quiz_id)
         if not questions:
@@ -150,9 +209,7 @@ class AssessmentService:
         return QuizResponse.model_validate(updated)
 
     async def draft_quiz(self, quiz_id: UUID, user_id: UUID) -> QuizResponse:
-        quiz = await self.repo.get_quiz_by_id(quiz_id)
-        if not quiz:
-            raise NotFoundException(message="Quiz not found", error_code="QUIZ_NOT_FOUND")
+        quiz = await self._verify_quiz_admin(quiz_id, user_id, "lesson.update")
 
         updated = await self.repo.update_quiz(quiz, {"status": QuizStatus.DRAFT})
         return QuizResponse.model_validate(updated)
@@ -161,9 +218,7 @@ class AssessmentService:
     async def create_question(
         self, quiz_id: UUID, user_id: UUID, payload: CreateQuestionRequest
     ) -> QuestionResponse:
-        quiz = await self.repo.get_quiz_by_id(quiz_id)
-        if not quiz:
-            raise NotFoundException(message="Quiz not found", error_code="QUIZ_NOT_FOUND")
+        await self._verify_quiz_admin(quiz_id, user_id, "lesson.update")
 
         qtype = QuestionType(payload.question_type)
         question = await self.repo.create_question(
@@ -200,6 +255,7 @@ class AssessmentService:
         question = await self.repo.get_question_by_id(question_id)
         if not question:
             raise NotFoundException(message="Question not found", error_code="QUESTION_NOT_FOUND")
+        await self._verify_quiz_admin(question.quiz_id, user_id, "lesson.update")
 
         update_dict = payload.model_dump(exclude_unset=True)
         if "question_type" in update_dict and update_dict["question_type"]:
@@ -209,6 +265,10 @@ class AssessmentService:
         return await self._to_question_response(updated)
 
     async def delete_question(self, question_id: UUID, user_id: UUID) -> None:
+        question = await self.repo.get_question_by_id(question_id)
+        if not question:
+            raise NotFoundException(message="Question not found", error_code="QUESTION_NOT_FOUND")
+        await self._verify_quiz_admin(question.quiz_id, user_id, "lesson.delete")
         success = await self.repo.delete_question(question_id)
         if not success:
             raise NotFoundException(message="Question not found", error_code="QUESTION_NOT_FOUND")
@@ -216,6 +276,7 @@ class AssessmentService:
     async def reorder_questions(
         self, quiz_id: UUID, user_id: UUID, payload: ReorderQuestionRequest
     ) -> None:
+        await self._verify_quiz_admin(quiz_id, user_id, "lesson.update")
         await self.repo.reorder_questions(quiz_id, payload.question_ids)
 
     async def add_option(
@@ -224,6 +285,7 @@ class AssessmentService:
         question = await self.repo.get_question_by_id(question_id)
         if not question:
             raise NotFoundException(message="Question not found", error_code="QUESTION_NOT_FOUND")
+        await self._verify_quiz_admin(question.quiz_id, user_id, "lesson.update")
 
         option = await self.repo.add_option(
             question_id=question_id,
@@ -238,6 +300,9 @@ class AssessmentService:
         option = await self.repo.get_option_by_id(option_id)
         if not option:
             raise NotFoundException(message="Option not found", error_code="OPTION_NOT_FOUND")
+        question = await self.repo.get_question_by_id(option.question_id)
+        if question:
+            await self._verify_quiz_admin(question.quiz_id, user_id, "lesson.update")
 
         updated = await self.repo.update_option(
             option, option_text=payload.option_text, is_correct=payload.is_correct
@@ -245,6 +310,12 @@ class AssessmentService:
         return OptionResponse.model_validate(updated)
 
     async def delete_option(self, option_id: UUID, user_id: UUID) -> None:
+        option = await self.repo.get_option_by_id(option_id)
+        if not option:
+            raise NotFoundException(message="Option not found", error_code="OPTION_NOT_FOUND")
+        question = await self.repo.get_question_by_id(option.question_id)
+        if question:
+            await self._verify_quiz_admin(question.quiz_id, user_id, "lesson.delete")
         success = await self.repo.delete_option(option_id)
         if not success:
             raise NotFoundException(message="Option not found", error_code="OPTION_NOT_FOUND")
@@ -329,6 +400,18 @@ class AssessmentService:
             submitted_at=evaluated.submitted_at,
         )
 
+    async def get_attempt(self, attempt_id: UUID, user_id: UUID) -> QuizAttemptResponse:
+        attempt = await self.repo.get_attempt_by_id(attempt_id)
+        if not attempt or attempt.user_id != user_id:
+            raise NotFoundException(message="Attempt not found", error_code="ATTEMPT_NOT_FOUND")
+        return QuizAttemptResponse(
+            attempt_id=attempt.id,
+            quiz_id=attempt.quiz_id,
+            user_id=attempt.user_id,
+            status=attempt.status.value if hasattr(attempt.status, "value") else str(attempt.status),
+            started_at=attempt.started_at,
+        )
+
     async def get_attempt_result(self, attempt_id: UUID, user_id: UUID) -> QuizResultResponse:
         attempt = await self.repo.get_attempt_by_id(attempt_id)
         if not attempt or attempt.user_id != user_id:
@@ -376,9 +459,7 @@ class AssessmentService:
     async def create_assignment(
         self, lesson_id: UUID, user_id: UUID, payload: CreateAssignmentRequest
     ) -> AssignmentResponse:
-        lesson = await self.curriculum_repo.get_lesson_by_id(lesson_id)
-        if not lesson:
-            raise NotFoundException(message="Lesson not found", error_code="LESSON_NOT_FOUND")
+        await self._verify_lesson_admin(lesson_id, user_id, "lesson.update")
 
         type_enum = AssessmentType(payload.assessment_type) if payload.assessment_type in AssessmentType._value2member_map_ else AssessmentType.CODING_QUESTION
 
@@ -424,6 +505,7 @@ class AssessmentService:
                 headers={
                     "X-User-ID": str(user_id),
                     "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                    **({"X-Request-ID": rid} if (rid := __import__("app.core.logging_config", fromlist=["get_request_id"]).get_request_id()) else {}),
                 },
             )
             if res.status_code == 200:
@@ -473,17 +555,14 @@ class AssessmentService:
     async def update_assignment(
         self, assignment_id: UUID, user_id: UUID, payload: UpdateAssignmentRequest
     ) -> AssignmentResponse:
-        assignment = await self.repo.get_assignment_by_id(assignment_id)
-        if not assignment:
-            raise NotFoundException(
-                message="Assignment not found", error_code="ASSIGNMENT_NOT_FOUND"
-            )
+        assignment = await self._verify_assignment_admin(assignment_id, user_id, "lesson.update")
 
         update_dict = payload.model_dump(exclude_unset=True)
         updated = await self.repo.update_assignment(assignment, update_dict)
         return AssignmentResponse.model_validate(updated)
 
     async def delete_assignment(self, assignment_id: UUID, user_id: UUID) -> None:
+        await self._verify_assignment_admin(assignment_id, user_id, "lesson.delete")
         success = await self.repo.delete_assignment(assignment_id)
         if not success:
             raise NotFoundException(
@@ -531,9 +610,30 @@ class AssessmentService:
             graded_at=submission.graded_at,
         )
 
+    async def get_submission(self, submission_id: UUID, user_id: UUID) -> SubmissionResponse:
+        submission = await self.repo.get_submission_by_id(submission_id)
+        if not submission:
+            raise NotFoundException(message="Submission not found", error_code="SUBMISSION_NOT_FOUND")
+        if submission.student_id != user_id:
+            await self._verify_assignment_admin(submission.assignment_id, user_id, "student.view")
+        return SubmissionResponse(
+            id=submission.id,
+            assignment_id=submission.assignment_id,
+            student_id=submission.student_id,
+            file_id=submission.file_id,
+            file_url=self._resolve_file_url(submission.file_id),
+            remarks=submission.remarks,
+            marks=submission.marks,
+            feedback=submission.feedback,
+            status=submission.status.value if hasattr(submission.status, "value") else str(submission.status),
+            submitted_at=submission.submitted_at,
+            graded_at=submission.graded_at,
+        )
+
     async def list_assignment_submissions(
         self, assignment_id: UUID, user_id: UUID
     ) -> List[SubmissionResponse]:
+        await self._verify_assignment_admin(assignment_id, user_id, "student.view")
         submissions = await self.repo.list_submissions(assignment_id)
         return [
             SubmissionResponse(
@@ -560,6 +660,7 @@ class AssessmentService:
             raise NotFoundException(
                 message="Submission not found", error_code="SUBMISSION_NOT_FOUND"
             )
+        await self._verify_assignment_admin(submission.assignment_id, user_id, "lesson.update")
 
         updated = await self.repo.grade_submission(
             submission, marks=payload.marks, feedback=payload.feedback
@@ -587,6 +688,7 @@ class AssessmentService:
             raise NotFoundException(
                 message="Submission not found", error_code="SUBMISSION_NOT_FOUND"
             )
+        await self._verify_assignment_admin(submission.assignment_id, user_id, "lesson.update")
 
         updated = await self.repo.review_submission(submission)
         return SubmissionResponse(
@@ -665,6 +767,7 @@ class AssessmentService:
                 headers={
                     "X-User-ID": str(submission.student_id),
                     "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                    **({"X-Request-ID": rid} if (rid := __import__("app.core.logging_config", fromlist=["get_request_id"]).get_request_id()) else {}),
                 },
             )
             if res.status_code == 200:
@@ -736,10 +839,11 @@ class AssessmentService:
         Creates an asynchronous assessment evaluation task with status QUEUED,
         dispatches background worker, and returns HTTP 202 Accepted payload.
         """
-        # Validate submission existence before queuing
+        # Validate submission existence & instructor authorization before queuing
         submission = await self.repo.get_submission_by_id(submission_id)
         if not submission:
             raise NotFoundException(message="Submission not found", error_code="SUBMISSION_NOT_FOUND")
+        await self._verify_assignment_admin(submission.assignment_id, user_id, "lesson.update")
 
         task_id = str(uuid.uuid4())
         task_data = {
@@ -755,9 +859,11 @@ class AssessmentService:
         await self._save_task_to_redis(task_id, task_data)
 
         # Dispatch async background worker without blocking caller
-        asyncio.create_task(
+        task = asyncio.create_task(
             self._process_submission_ai_evaluation_task(task_id, submission_id, user_id)
         )
+        _BACKGROUND_TASKS.add(task)
+        task.add_done_callback(_on_assessment_task_done)
 
         return AssessmentTaskStatusResponse(**task_data)
 
@@ -812,6 +918,7 @@ class AssessmentService:
                     headers={
                         "X-User-ID": str(sub.student_id),
                         "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                        **({"X-Request-ID": rid} if (rid := __import__("app.core.logging_config", fromlist=["get_request_id"]).get_request_id()) else {}),
                     },
                 )
                 if res.status_code == 200:
@@ -868,9 +975,7 @@ class AssessmentService:
         Creates an asynchronous AI assignment/quiz generation task,
         dispatches background worker, and returns HTTP 202 Accepted payload.
         """
-        lesson = await self.curriculum_repo.get_lesson_by_id(lesson_id)
-        if not lesson:
-            raise NotFoundException(message="Lesson not found", error_code="LESSON_NOT_FOUND")
+        await self._verify_lesson_admin(lesson_id, user_id, "ai.generate")
 
         task_id = str(uuid.uuid4())
         task_data = {
@@ -886,9 +991,11 @@ class AssessmentService:
         await self._save_task_to_redis(task_id, task_data)
 
         # Dispatch async generation worker
-        asyncio.create_task(
+        task = asyncio.create_task(
             self._process_assignment_generation_task(task_id, lesson_id, user_id, payload)
         )
+        _BACKGROUND_TASKS.add(task)
+        task.add_done_callback(_on_assessment_task_done)
 
         return AssessmentTaskStatusResponse(**task_data)
 
@@ -936,6 +1043,7 @@ class AssessmentService:
                         headers={
                             "X-User-ID": str(user_id),
                             "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
+                            **({"X-Request-ID": rid} if (rid := __import__("app.core.logging_config", fromlist=["get_request_id"]).get_request_id()) else {}),
                         },
                     )
                     if res.status_code == 200:

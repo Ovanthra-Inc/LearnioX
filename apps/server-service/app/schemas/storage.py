@@ -18,6 +18,7 @@ class FileResponse(BaseModel):
     uploaded_by: UUID
     is_public: bool
     created_at: datetime
+    url: Optional[str] = None
 
 
 class MultiUploadResponse(BaseModel):

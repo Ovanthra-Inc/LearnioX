@@ -4,6 +4,18 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.core.logging_config import reset_request_id, set_request_id
+
+EXCLUDED_METRICS_PATHS = {
+    "/metrics",
+    "/health",
+    "/ready",
+    "/favicon.ico",
+    "/api/v1/live/health",
+    "/api/v1/live/ready",
+    "/api/v1/live/metrics",
+}
+
 LIVE_HTTP_REQUESTS_TOTAL = Counter(
     "learniox_live_requests_total",
     "Total count of HTTP requests handled by LearnioX Live Classroom Service",
@@ -22,6 +34,18 @@ LIVE_ACTIVE_WEBSOCKETS = Gauge(
     "Number of currently active WebSocket connections in live classroom & community",
 )
 
+LIVE_WS_HANDSHAKES_TOTAL = Counter(
+    "learniox_live_ws_handshakes_total",
+    "Total live/community WebSocket handshake outcomes by close/accept code",
+    ["hub", "code"],
+)
+
+LIVE_WS_DISCONNECTS_TOTAL = Counter(
+    "learniox_live_ws_disconnects_total",
+    "Total live/community WebSocket disconnects by close code",
+    ["hub", "code"],
+)
+
 
 class LiveMetricsMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, service_name: str = "live-service"):
@@ -29,12 +53,14 @@ class LiveMetricsMiddleware(BaseHTTPMiddleware):
         self.service_name = service_name
 
     async def dispatch(self, request: Request, call_next):
-        if request.url.path in ("/metrics", "/health", "/ready", "/favicon.ico"):
+        if request.url.path in EXCLUDED_METRICS_PATHS:
             return await call_next(request)
 
+        rid = request.headers.get("x-request-id") or getattr(request.state, "request_id", None)
+        rid_token = set_request_id(rid)
         start_time = time.perf_counter()
         route = request.scope.get("route")
-        endpoint = route.path if route else request.url.path
+        endpoint = route.path if route else "__unmatched__"
 
         status_code = 500
         try:
@@ -42,6 +68,7 @@ class LiveMetricsMiddleware(BaseHTTPMiddleware):
             status_code = response.status_code
             return response
         finally:
+            reset_request_id(rid_token)
             duration = time.perf_counter() - start_time
             LIVE_HTTP_REQUESTS_TOTAL.labels(
                 service=self.service_name,

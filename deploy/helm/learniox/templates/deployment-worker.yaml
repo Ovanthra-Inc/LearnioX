@@ -7,6 +7,11 @@ metadata:
     app.kubernetes.io/component: task-worker
 spec:
   replicas: {{ .Values.taskWorker.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ include "learniox.name" . }}-worker
@@ -16,16 +21,26 @@ spec:
         app.kubernetes.io/name: {{ include "learniox.name" . }}-worker
         app.kubernetes.io/component: task-worker
     spec:
+      terminationGracePeriodSeconds: 60
+      serviceAccountName: {{ include "learniox.fullname" . }}-sa
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: task-worker
           image: "{{ .Values.taskWorker.image.repository }}:{{ .Values.taskWorker.image.tag }}"
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           command: {{ toJson .Values.taskWorker.command }}
           envFrom:
             - configMapRef:
                 name: {{ include "learniox.fullname" . }}-config
             - secretRef:
-                name: {{ include "learniox.fullname" . }}-secrets
+                name: {{ include "learniox.secretName" . }}
           resources:
             {{- toYaml .Values.taskWorker.resources | nindent 12 }}
           volumeMounts:

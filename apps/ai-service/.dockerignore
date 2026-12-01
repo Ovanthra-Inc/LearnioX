@@ -55,3 +55,9 @@ models/*
 README.md
 .DS_Store
 Thumbs.db
+
+# TLS / Private Keys & Certificates
+*.pem
+*.key
+*.cert
+*.crt

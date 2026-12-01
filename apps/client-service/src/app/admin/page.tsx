@@ -151,18 +151,14 @@ export default function AdminConsolePage() {
   const { data: institutionsData, isLoading: isLoadingInstitutions } = useQuery({
     queryKey: ["admin-institutions", institutionSearch],
     queryFn: async () => {
-      try {
-        const queryParams = new URLSearchParams({ limit: "50" })
-        if (institutionSearch.trim()) {
-          queryParams.append("search", institutionSearch.trim())
-        }
-        const res = await apiClient.get<any, ApiResponse<{ items: any[]; total: number }>>(
-          `/institutions?${queryParams.toString()}`
-        )
-        return res.data?.items || []
-      } catch {
-        return MOCK_INSTITUTIONS
+      const queryParams = new URLSearchParams({ limit: "50" })
+      if (institutionSearch.trim()) {
+        queryParams.append("search", institutionSearch.trim())
       }
+      const res = await apiClient.get<any, ApiResponse<{ items: any[]; total: number }>>(
+        `/institutions?${queryParams.toString()}`
+      )
+      return res.data?.items || []
     },
   })
 
@@ -172,13 +168,13 @@ export default function AdminConsolePage() {
           id: inst.id,
           name: inst.name,
           slug: inst.slug,
-          owner_email: inst.owner?.email || inst.owner_email || "admin@learniox.com",
+          owner_email: inst.owner?.email || inst.owner_email || "",
           status: (inst.status || "ACTIVE") as "ACTIVE" | "PENDING_VERIFICATION" | "SUSPENDED",
           total_courses: inst.total_courses ?? 0,
           total_students: inst.total_students ?? 0,
           created_at: inst.created_at || new Date().toISOString(),
         }))
-      : MOCK_INSTITUTIONS
+      : []
 
     return baseList.map((inst) => (statusOverrides[inst.id] ? { ...inst, status: statusOverrides[inst.id] } : inst))
   }, [institutionsData, statusOverrides])
@@ -296,10 +292,33 @@ export default function AdminConsolePage() {
     }
   }
 
+  const isAdminUser =
+    isAuthenticated &&
+    (Boolean(user?.is_superuser) ||
+      ["SUPER_ADMIN", "ADMIN"].includes((user?.role || "").toUpperCase()))
+
   if (isAuthLoading) {
     return (
       <div className="flex min-h-svh items-center justify-center bg-background">
         <Loader2 className="size-6 animate-spin text-primary" />
+      </div>
+    )
+  }
+
+  if (!isAdminUser) {
+    return (
+      <div className="flex min-h-svh flex-col items-center justify-center gap-4 bg-background px-4 text-center">
+        <Lock className="size-10 text-muted-foreground" />
+        <h1 className="text-xl font-semibold">Admin Access Required</h1>
+        <p className="max-w-md text-sm text-muted-foreground">
+          You must be signed in with platform administrator privileges to view this console.
+        </p>
+        <Link
+          href="/"
+          className="inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Return Home
+        </Link>
       </div>
     )
   }

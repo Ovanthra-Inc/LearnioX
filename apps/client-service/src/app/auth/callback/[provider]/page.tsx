@@ -11,6 +11,7 @@ function CallbackContent() {
   const searchParams = useSearchParams();
 
   const code = searchParams.get('code');
+  const state = searchParams.get('state');
   const error = searchParams.get('error');
 
   const { loginWithCode } = useAuth();
@@ -32,7 +33,7 @@ function CallbackContent() {
 
     async function processCallback() {
       try {
-        await loginWithCode(code as string);
+        await loginWithCode({ code: code as string, state: state || undefined });
         if (isMounted) {
           toast.success('Successfully authenticated!');
           router.replace('/dashboard');
@@ -54,7 +55,7 @@ function CallbackContent() {
     return () => {
       isMounted = false;
     };
-  }, [code, error, loginWithCode, router]);
+  }, [code, state, error, loginWithCode, router]);
 
   if (errorMessage) {
     return (

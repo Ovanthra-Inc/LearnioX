@@ -90,6 +90,7 @@ async def test_ai_middleware_valid_internal_credentials_allowed():
     headers = {
         "X-User-ID": "legitimate-student-uuid",
         "X-Internal-Key": settings.INTERNAL_API_KEY,
+        "X-Institution-ID": "650df5bf-a541-40e6-91bc-a5b09a1daadc",
     }
     async with AsyncClient(transport=transport, base_url="http://testserver", headers=headers) as client:
         res = await client.post(
@@ -105,3 +106,69 @@ async def test_ai_middleware_valid_internal_credentials_allowed():
         data = res.json()
         assert data["success"] is True
         assert "items" in data["data"]
+
+
+@pytest.mark.asyncio
+async def test_ai_middleware_requires_institution_context(async_client):
+    res = await async_client.post(
+        "/api/v1/ai/assessments/generate",
+        headers={"X-Institution-ID": ""},
+        json={"assessment_type": "MCQ", "topic": "Python Basics", "difficulty": "EASY", "count": 1},
+    )
+    assert res.status_code == 400
+    assert res.json()["error"]["code"] == "AI_INSTITUTION_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_ai_middleware_blocks_disabled_institution(monkeypatch, async_client):
+    import app.middleware.auth as auth_middleware
+    from unittest.mock import AsyncMock, MagicMock
+    import httpx
+
+    client = MagicMock()
+    client.is_closed = True
+    client.get = AsyncMock(return_value=httpx.Response(403, json={"success": False}))
+    monkeypatch.setattr(auth_middleware, "get_tenant_check_client", lambda: client)
+
+    res = await async_client.post(
+        "/api/v1/ai/assessments/generate",
+        json={"assessment_type": "MCQ", "topic": "Python Basics", "difficulty": "EASY", "count": 1},
+    )
+    assert res.status_code == 403
+    assert res.json()["error"]["code"] == "AI_MODULE_NOT_AVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_ai_middleware_fails_closed_when_internal_key_is_unconfigured(monkeypatch):
+    monkeypatch.setattr(settings, "INTERNAL_API_KEY", None)
+    transport = ASGITransport(app=app)
+    headers = {"X-User-ID": "user-id"}
+    async with AsyncClient(transport=transport, base_url="http://testserver", headers=headers) as client:
+        res = await client.post(
+            "/api/v1/ai/assessments/generate",
+            json={"assessment_type": "MCQ", "topic": "Python", "difficulty": "EASY", "count": 1},
+        )
+    assert res.status_code == 401
+    assert res.json()["error"]["code"] == "UNAUTHORIZED_INTERNAL_CALL"
+
+
+@pytest.mark.asyncio
+async def test_ai_ready_503_and_prod_500_redaction(monkeypatch):
+    from app.main import global_exception_handler
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "AI_PROVIDER", "azure")
+    monkeypatch.setattr(settings, "AZURE_OPENAI_API_KEY", None)
+    monkeypatch.setattr(settings, "AZURE_AI_API_KEY", None)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        ready_resp = await client.get("/ready")
+    assert ready_resp.status_code == 503
+
+    fake_req = type("Req", (), {"url": type("Url", (), {"path": "/boom"})()})()
+    err_resp = await global_exception_handler(fake_req, RuntimeError("secret-db-password"))
+    assert err_resp.status_code == 500
+    assert b"secret-db-password" not in err_resp.body
+

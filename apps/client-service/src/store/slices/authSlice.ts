@@ -30,10 +30,6 @@ export const authSlice = createSlice({
       state.isAuthenticated = false;
       state.accessToken = null;
       state.loading = false;
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-      }
     },
     setLoading: (state, action: PayloadAction<boolean>) => {
       state.loading = action.payload;

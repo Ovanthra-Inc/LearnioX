@@ -179,6 +179,12 @@ class MemberService:
         if not user:
             raise UnauthorizedException(message="Authentication required", error_code="UNAUTHORIZED")
 
+        if user.email.strip().lower() != invite.email.strip().lower():
+            raise ForbiddenException(
+                message="Invitation email does not match the authenticated account",
+                error_code="INVITATION_EMAIL_MISMATCH",
+            )
+
         # Mark invite accepted
         await self.repo.update_invite(invite, {"status": InviteStatus.ACCEPTED})
 
@@ -292,6 +298,8 @@ class MemberService:
 
         update_dict = payload.model_dump(exclude_unset=True)
         updated = await self.repo.update_member(member, update_dict)
+        from app.cache.redis_client import invalidate_member_perms
+        await invalidate_member_perms(institution_id, member.user_id)
         return await self._to_member_response(updated)
 
     async def suspend_member(self, member_id: UUID, institution_id: UUID, user_id: UUID) -> MemberResponse:
@@ -304,6 +312,8 @@ class MemberService:
             raise NotFoundException(message="Team member not found", error_code="MEMBER_NOT_FOUND")
 
         updated = await self.repo.update_member(member, {"status": MemberStatus.SUSPENDED})
+        from app.cache.redis_client import invalidate_member_perms
+        await invalidate_member_perms(institution_id, member.user_id)
         return await self._to_member_response(updated)
 
     async def activate_member(self, member_id: UUID, institution_id: UUID, user_id: UUID) -> MemberResponse:
@@ -316,6 +326,8 @@ class MemberService:
             raise NotFoundException(message="Team member not found", error_code="MEMBER_NOT_FOUND")
 
         updated = await self.repo.update_member(member, {"status": MemberStatus.ACTIVE})
+        from app.cache.redis_client import invalidate_member_perms
+        await invalidate_member_perms(institution_id, member.user_id)
         return await self._to_member_response(updated)
 
     async def remove_member(self, member_id: UUID, institution_id: UUID, user_id: UUID) -> None:
@@ -323,9 +335,12 @@ class MemberService:
         if not inst or inst.owner_id != user_id:
             raise ForbiddenException(message="Permission denied", error_code="FORBIDDEN")
 
+        member = await self.repo.get_member_by_id(member_id, institution_id)
         success = await self.repo.delete_member(member_id, institution_id)
         if not success:
             raise NotFoundException(message="Team member not found", error_code="MEMBER_NOT_FOUND")
+        from app.cache.redis_client import invalidate_member_perms
+        await invalidate_member_perms(institution_id, member.user_id if member else None)
 
     async def get_my_member_info(self, institution_id: UUID, user_id: UUID) -> MemberResponse:
         member = await self.repo.get_member_by_user_and_inst(user_id, institution_id)

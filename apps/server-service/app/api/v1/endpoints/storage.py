@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from fastapi.responses import FileResponse as FastAPIFileResponse
 
-from app.api.deps import get_current_active_user, get_optional_user, get_storage_service
+from app.api.deps import get_current_active_user, get_optional_user, get_storage_service, require_platform_admin
 from app.core.response import APIResponse
 from app.models.user import User
 from app.schemas.storage import (
@@ -36,7 +36,11 @@ async def upload_file(
     service: StorageService = Depends(get_storage_service),
 ):
     result = await service.upload_file(
-        upload_file=file, user_id=current_user.id, folder=folder, is_public=is_public
+        upload_file=file,
+        user_id=current_user.id,
+        folder=folder,
+        is_public=is_public,
+        category="attachment",
     )
     return APIResponse.ok(data=result, message="File uploaded successfully")
 
@@ -409,7 +413,7 @@ async def get_storage_usage(
     response_model=APIResponse[StorageStatistics],
 )
 async def get_storage_statistics(
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_platform_admin),
     service: StorageService = Depends(get_storage_service),
 ):
     result = await service.get_statistics()

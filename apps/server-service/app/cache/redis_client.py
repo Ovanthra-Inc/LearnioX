@@ -199,24 +199,26 @@ async def acquire_lock(
     key: str,
     ttl: int = 30,
     token: Optional[str] = None,
+    fail_open: bool = True,
 ) -> LockResult:
     """
     Acquire a distributed lock with a unique token using SET NX EX pattern.
     Returns LockResult(True, token) if acquired, LockResult(False, "") if held.
-    Fails open (returns LockResult(True, fallback_token)) if Redis is unavailable.
     """
     import uuid
     lock_token = token or str(uuid.uuid4())
     if redis is None:
-        return LockResult(True, lock_token)  # Fail open
+        return LockResult(True, lock_token)
     try:
         result = await redis.set(f"lock:{key}", lock_token, nx=True, ex=ttl)
         if result is True:
             return LockResult(True, lock_token)
         return LockResult(False, "")
     except RedisError as e:
-        logger.warning("Cache LOCK failed", extra={"key": key, "error": str(e)})
-        return LockResult(True, lock_token)  # Fail open
+        logger.warning("Cache LOCK failed", extra={"key": key, "error": str(e), "fail_open": fail_open})
+        if fail_open:
+            return LockResult(True, lock_token)
+        return LockResult(False, "")
 
 
 async def release_lock(
@@ -250,3 +252,22 @@ async def check_redis_health(redis: Optional[Redis]) -> bool:
         return await redis.ping()
     except RedisError:
         return False
+
+
+async def invalidate_member_perms(institution_id: Any, user_id: Optional[Any] = None) -> None:
+    """Invalidate cached RBAC permissions for a member or an entire institution."""
+    redis = await get_redis()
+    if redis is None:
+        return
+    if user_id is not None:
+        await cache_delete(redis, f"inst:{institution_id}:member:{user_id}:perms")
+    else:
+        await cache_delete_pattern(redis, f"inst:{institution_id}:member:*:perms")
+
+
+async def invalidate_institution_profile(institution_id: Any) -> None:
+    """Invalidate cached institution profile."""
+    redis = await get_redis()
+    if redis is None:
+        return
+    await cache_delete(redis, f"inst:{institution_id}:profile")

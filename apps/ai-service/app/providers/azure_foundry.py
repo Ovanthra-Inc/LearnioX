@@ -46,6 +46,7 @@ class AzureAIFoundryProvider(BaseLLMProvider):
                 self._client = AsyncOpenAI(
                     base_url=self._endpoint,
                     api_key=self._api_key,
+                    timeout=45.0,
                 )
             elif AsyncAzureOpenAI:
                 # Standard Azure OpenAI resource endpoint
@@ -56,6 +57,7 @@ class AzureAIFoundryProvider(BaseLLMProvider):
                     azure_endpoint=clean_azure,
                     api_key=self._api_key,
                     api_version=self._api_version,
+                    timeout=45.0,
                 )
             else:
                 self._client = None
@@ -104,7 +106,10 @@ class AzureAIFoundryProvider(BaseLLMProvider):
             kwargs["temperature"] = temp
 
         try:
-            response = await self._client.chat.completions.create(**kwargs)
+            response = await asyncio.wait_for(
+                self._client.chat.completions.create(**kwargs),
+                timeout=45.0,
+            )
             return response.choices[0].message.content or ""
         except Exception as exc:
             err_msg = str(exc)
@@ -141,10 +146,15 @@ class AzureAIFoundryProvider(BaseLLMProvider):
         prompt: str,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        system_prompt: Optional[str] = None,
     ) -> str:
         """Generates natural language text using Azure AI Foundry model."""
         messages = [
-            {"role": "system", "content": "You are LearnioX AI, an elite educational intelligence assistant."},
+            {
+                "role": "system",
+                "content": system_prompt
+                or "You are LearnioX AI, an elite educational intelligence assistant.",
+            },
             {"role": "user", "content": prompt},
         ]
         return await self._execute_completion(

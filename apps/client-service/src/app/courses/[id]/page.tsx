@@ -296,11 +296,11 @@ export default function CourseDetailPage() {
   const [isStripeModalOpen, setIsStripeModalOpen] = useState(false)
   const [isStripeProcessing, setIsStripeProcessing] = useState(false)
   const [stripeCard, setStripeCard] = useState({
-    name: user?.name || "Alex Learner",
-    number: "4242 4242 4242 4242",
-    exp: "12/28",
-    cvc: "424",
-    zip: "94103",
+    name: user?.name || "",
+    number: "",
+    exp: "",
+    cvc: "",
+    zip: "",
   })
 
   const handleConfirmStripePayment = async () => {
@@ -332,15 +332,25 @@ export default function CourseDetailPage() {
     }
   }
 
-  const handleApplyCoupon = () => {
+  const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase()
     if (!code) {
       toast.error("Please enter a coupon code.")
       return
     }
-    setAppliedCoupon(code)
-    setCouponDiscount(20)
-    toast.success(`Coupon "${code}" applied! 20% discount activated. 🎉`)
+    try {
+      const res: any = await apiClient.post("/coupons/validate", {
+        code,
+        course_id: courseId,
+      })
+      const payload = res?.data || res
+      const pct = Number(payload?.discount_percentage ?? payload?.discount_value ?? 0)
+      setAppliedCoupon(code)
+      setCouponDiscount(pct)
+      toast.success(`Coupon "${code}" applied!`)
+    } catch (err: any) {
+      toast.error(err?.message || "Invalid or expired coupon code.")
+    }
   }
 
   const handleRemoveCoupon = () => {
@@ -1383,27 +1393,29 @@ export default function CourseDetailPage() {
                 </div>
               </div>
 
-              {/* Demo Test Card Quick Shortcut */}
-              <div className="flex items-center justify-between rounded-md bg-indigo-500/5 border border-indigo-500/20 px-3 py-2 text-[11px] text-muted-foreground">
-                <span className="flex items-center gap-1.5 text-indigo-400 font-medium">
-                  <Sparkles className="size-3" /> Stripe Test Mode Active
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setStripeCard({
-                      name: "Alex Learner",
-                      number: "4242 4242 4242 4242",
-                      exp: "12/28",
-                      cvc: "424",
-                      zip: "94103",
-                    })
-                  }
-                  className="text-xs text-indigo-400 hover:text-indigo-300 font-medium underline underline-offset-2 cursor-pointer"
-                >
-                  Auto-Fill Test Card
-                </button>
-              </div>
+              {/* Demo Test Card Quick Shortcut (non-production only) */}
+              {process.env.NEXT_PUBLIC_ENABLE_TEST_CARDS === "true" && (
+                <div className="flex items-center justify-between rounded-md bg-indigo-500/5 border border-indigo-500/20 px-3 py-2 text-[11px] text-muted-foreground">
+                  <span className="flex items-center gap-1.5 text-indigo-400 font-medium">
+                    <Sparkles className="size-3" /> Stripe Test Mode Active
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setStripeCard({
+                        name: "Alex Learner",
+                        number: "4242 4242 4242 4242",
+                        exp: "12/28",
+                        cvc: "424",
+                        zip: "94103",
+                      })
+                    }
+                    className="text-xs text-indigo-400 hover:text-indigo-300 font-medium underline underline-offset-2 cursor-pointer"
+                  >
+                    Auto-Fill Test Card
+                  </button>
+                </div>
+              )}
 
               {/* Security Banner */}
               <div className="flex items-center gap-2 text-[11px] text-muted-foreground/80 pt-1">

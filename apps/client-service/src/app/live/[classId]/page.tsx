@@ -87,10 +87,40 @@ export default function LiveClassroomPage() {
     return () => clearInterval(interval);
   }, [joinState]);
 
-  // WebSocket Handlers
+  // Poll join-ticket while in waiting room (WP-05 rejects WAITING WS with 4403)
+  useEffect(() => {
+    if (joinState !== 'waiting') return;
+    let cancelled = false;
+    const pollAdmission = async () => {
+      try {
+        const ticket = await mutations.createJoinTicket.mutateAsync({
+          classroomId: classId,
+          displayName: undefined,
+        });
+        if (cancelled) return;
+        setTicketData(ticket);
+        if (ticket.admission_status === 'ADMITTED') {
+          toast.success('You have been admitted to the classroom!');
+          setJoinState('in-class');
+        } else if (ticket.admission_status === 'DENIED') {
+          toast.error('The host denied entry to this session.');
+          setJoinState('lobby');
+        }
+      } catch {
+        // Keep polling until admitted or user leaves waiting room
+      }
+    };
+    const interval = setInterval(pollAdmission, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [joinState, classId, mutations.createJoinTicket]);
+
+  // WebSocket Handlers — connect only once ADMITTED
   const socket = useClassroomSocket({
     sessionId,
-    ticket: ticketData?.ticket,
+    ticket: joinState === 'in-class' ? ticketData?.ticket : undefined,
     onUserJoined: (user) => {
       setParticipants((prev) => {
         if (prev.some((p) => String(p.user_id) === String(user.user_id))) return prev;

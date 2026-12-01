@@ -1,0 +1,197 @@
+name: LearnioX CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  changes:
+    name: Detect Changed Services
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      gateway: ${{ steps.filter.outputs.gateway }}
+      ai: ${{ steps.filter.outputs.ai }}
+      live: ${{ steps.filter.outputs.live }}
+      client: ${{ steps.filter.outputs.client }}
+      infra: ${{ steps.filter.outputs.infra }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            server:
+              - 'apps/server-service/**'
+              - '.github/workflows/ci.yml'
+            gateway:
+              - 'apps/api-gateway/**'
+              - '.github/workflows/ci.yml'
+            ai:
+              - 'apps/ai-service/**'
+              - 'apps/server-service/**'
+              - '.github/workflows/ci.yml'
+            live:
+              - 'apps/live-service/**'
+              - 'apps/server-service/**'
+              - '.github/workflows/ci.yml'
+            client:
+              - 'apps/client-service/**'
+              - '.github/workflows/ci.yml'
+            infra:
+              - 'deploy/**'
+              - 'docker-compose.yml'
+              - 'apps/nginx/**'
+              - '.github/workflows/ci.yml'
+
+  python-services:
+    name: Test ${{ matrix.service }}
+    needs: changes
+    if: >-
+      github.event_name == 'push' ||
+      (matrix.service == 'server-service' && needs.changes.outputs.server == 'true') ||
+      (matrix.service == 'api-gateway' && needs.changes.outputs.gateway == 'true') ||
+      (matrix.service == 'ai-service' && needs.changes.outputs.ai == 'true') ||
+      (matrix.service == 'live-service' && needs.changes.outputs.live == 'true')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: server-service
+            cov_floor: 52
+          - service: api-gateway
+            cov_floor: 75
+          - service: ai-service
+            cov_floor: 70
+          - service: live-service
+            cov_floor: 50
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: apps/${{ matrix.service }}/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest pytest-asyncio pytest-cov httpx respx ruff
+      - name: Lint (fatal syntax & undefined names)
+        run: ruff check app tests --select E9,F63,F7,F82
+      - name: Run pytest with coverage gate
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: "ci_test_secret_key_with_sufficient_length_for_validation_123456"
+          INTERNAL_API_KEY: "ci_test_internal_key_with_sufficient_length_for_validation_123"
+          POSTGRES_PASSWORD: "ci_postgres_password"
+          DATABASE_URL: "sqlite+aiosqlite:///./ci_test.db"
+          REDIS_URL: "redis://localhost:6379/0"
+        run: pytest -q --cov=app --cov-report=term-missing --cov-fail-under=${{ matrix.cov_floor }}
+
+  alembic-postgres:
+    name: Alembic Migrations (PostgreSQL 16)
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.server == 'true' || needs.changes.outputs.live == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_postgres_password
+          POSTGRES_DB: learniox_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: apps/server-service/requirements.txt
+      - name: Install server-service & live-service deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r apps/server-service/requirements.txt
+          pip install -r apps/live-service/requirements.txt
+      - name: Upgrade & check server-service migrations
+        working-directory: apps/server-service
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: "ci_test_secret_key_with_sufficient_length_for_validation_123456"
+          INTERNAL_API_KEY: "ci_test_internal_key_with_sufficient_length_for_validation_123"
+          POSTGRES_PASSWORD: "ci_postgres_password"
+          DATABASE_URL: "postgresql+asyncpg://postgres:ci_postgres_password@localhost:5432/learniox_ci"
+          DIRECT_DATABASE_URL: "postgresql+asyncpg://postgres:ci_postgres_password@localhost:5432/learniox_ci"
+          REDIS_URL: "redis://localhost:6379/0"
+        run: |
+          alembic upgrade head
+          alembic check
+          INTEGRATION_DATABASE_URL="$DATABASE_URL" pytest -q -m integration
+      - name: Upgrade, downgrade & re-upgrade live-service migrations
+        working-directory: apps/live-service
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: "ci_test_secret_key_with_sufficient_length_for_validation_123456"
+          INTERNAL_API_KEY: "ci_test_internal_key_with_sufficient_length_for_validation_123"
+          POSTGRES_PASSWORD: "ci_postgres_password"
+          DATABASE_URL: "postgresql+asyncpg://postgres:ci_postgres_password@localhost:5432/learniox_ci"
+          DIRECT_DATABASE_URL: "postgresql+asyncpg://postgres:ci_postgres_password@localhost:5432/learniox_ci"
+          REDIS_URL: "redis://localhost:6379/0"
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+          INTEGRATION_DATABASE_URL="$DATABASE_URL" pytest -q -m integration
+
+  client-service:
+    name: Lint, Typecheck & Build client-service
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.client == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/client-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/client-service/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Build Next.js app
+        run: npm run build
+
+  infra-validation:
+    name: Validate Compose & Helm Charts
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Validate Docker Compose syntax
+        run: |
+          cp -n .env.example .env || true
+          docker compose config -q
+      - name: Helm lint & template render
+        run: |
+          helm lint deploy/helm/learniox
+          helm template learniox deploy/helm/learniox > /tmp/learniox-manifests.yaml

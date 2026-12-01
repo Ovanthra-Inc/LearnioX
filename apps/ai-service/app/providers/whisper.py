@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -26,7 +27,7 @@ class WhisperTranscriptionProvider(BaseTranscriptionProvider):
         self._configured = bool(self._api_key) and _OPENAI_AVAILABLE
         self._client: Optional[Any] = None
         if self._configured and AsyncOpenAI:
-            self._client = AsyncOpenAI(api_key=self._api_key)
+            self._client = AsyncOpenAI(api_key=self._api_key, timeout=60.0)
 
     @property
     def provider_name(self) -> str:
@@ -56,12 +57,15 @@ class WhisperTranscriptionProvider(BaseTranscriptionProvider):
 
         try:
             with open(path, "rb") as audio_file:
-                transcript_obj = await self._client.audio.transcriptions.create(
-                    model=settings.WHISPER_MODEL,
-                    file=audio_file,
-                    response_format="verbose_json",
-                    timestamp_granularities=["segment"],
-                    language=language if language != "auto" else None,
+                transcript_obj = await asyncio.wait_for(
+                    self._client.audio.transcriptions.create(
+                        model=settings.WHISPER_MODEL,
+                        file=audio_file,
+                        response_format="verbose_json",
+                        timestamp_granularities=["segment"],
+                        language=language if language != "auto" else None,
+                    ),
+                    timeout=60.0,
                 )
 
             segments = []

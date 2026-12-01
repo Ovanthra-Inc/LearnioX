@@ -1,0 +1,41 @@
+name: CD Staging
+
+on:
+  workflow_run:
+    workflows: ["Build, Scan & Push Images"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cd-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Deploy Helm chart to staging
+        env:
+          KUBECONFIG_B64: ${{ secrets.STAGING_KUBECONFIG_B64 }}
+        run: |
+          if [ -z "$KUBECONFIG_B64" ]; then
+            echo "STAGING_KUBECONFIG_B64 not configured; skipping cluster apply."
+            exit 0
+          fi
+          echo "$KUBECONFIG_B64" | base64 -d > kubeconfig.yaml
+          export KUBECONFIG="$PWD/kubeconfig.yaml"
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          helm upgrade --install learniox-staging deploy/helm/learniox \
+            --namespace learniox-staging --create-namespace \
+            --atomic --timeout 5m \
+            --set apiGateway.image.tag="sha-${SHORT_SHA}" \
+            --set serverService.image.tag="sha-${SHORT_SHA}" \
+            --set taskWorker.image.tag="sha-${SHORT_SHA}" \
+            --set aiService.image.tag="sha-${SHORT_SHA}" \
+            --set liveService.image.tag="sha-${SHORT_SHA}" \
+            --set clientService.image.tag="sha-${SHORT_SHA}"

@@ -19,11 +19,13 @@ from app.models.curriculum import (
     LessonType,
     LessonVisibility,
 )
+from app.models.course import CourseStatus, CourseVisibility
 from app.models.member import MemberStatus
 from app.repositories.course_repository import CourseRepository
 from app.repositories.curriculum_repository import CurriculumRepository
 from app.repositories.institution_repository import InstitutionRepository
 from app.repositories.member_repository import MemberRepository
+from app.repositories.role_repository import RoleRepository
 from app.schemas.curriculum import (
     AttachContentRequest,
     ContentStatisticsResponse,
@@ -51,6 +53,7 @@ class CurriculumService:
         self.course_repo = CourseRepository(db)
         self.inst_repo = InstitutionRepository(db)
         self.member_repo = MemberRepository(db)
+        self.role_repo = RoleRepository(db)
 
     async def _verify_course_ownership(self, course_id: UUID, user_id: UUID) -> None:
         course = await self.course_repo.get_course_by_id(course_id)
@@ -64,6 +67,14 @@ class CurriculumService:
         member = await self.member_repo.get_member_by_user_and_inst(user_id, course.institution_id)
         if not member or member.status != MemberStatus.ACTIVE:
             raise ForbiddenException(message="Access denied to course resources", error_code="FORBIDDEN")
+        permissions = await self.role_repo.get_member_effective_permissions(
+            member.id, user_id, course.institution_id
+        )
+        if "course.update" not in permissions:
+            raise ForbiddenException(
+                message="You do not have permission to manage course curriculum",
+                error_code="FORBIDDEN",
+            )
 
     async def _verify_module_ownership(self, module_id: UUID, user_id: UUID) -> CourseModule:
         module = await self.repo.get_module_by_id(module_id)
@@ -122,9 +133,11 @@ class CurriculumService:
             created_at=resource.created_at,
         )
 
-    async def _to_lesson_response(self, lesson: Lesson) -> LessonResponse:
-        content = await self.repo.get_lesson_content(lesson.id)
-        resources = await self.repo.list_resources(lesson.id)
+    async def _to_lesson_response(
+        self, lesson: Lesson, include_content: bool = True
+    ) -> LessonResponse:
+        content = await self.repo.get_lesson_content(lesson.id) if include_content else None
+        resources = await self.repo.list_resources(lesson.id) if include_content else []
 
         content_resp = await self._to_lesson_content_response(content)
         resources_resp = [await self._to_resource_response(r) for r in resources]
@@ -379,18 +392,71 @@ class CurriculumService:
             raise NotFoundException(message="Resource not found", error_code="RESOURCE_NOT_FOUND")
 
     # Structure & Statistics Services
-    async def get_course_structure(self, course_id: UUID) -> CourseStructureResponse:
+    async def get_course_structure(
+        self, course_id: UUID, user_id: Optional[UUID] = None
+    ) -> CourseStructureResponse:
         course = await self.course_repo.get_course_by_id(course_id)
         if not course:
+            raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+
+        status = course.status.value if hasattr(course.status, "value") else str(course.status)
+        visibility = course.visibility.value if hasattr(course.visibility, "value") else str(course.visibility)
+        is_manager = False
+        if user_id:
+            inst = await self.inst_repo.get_by_id(course.institution_id)
+            if inst and inst.owner_id == user_id:
+                is_manager = True
+            else:
+                member = await self.member_repo.get_member_by_user_and_inst(
+                    user_id, course.institution_id
+                )
+                if member and member.status == MemberStatus.ACTIVE:
+                    permissions = await self.role_repo.get_member_effective_permissions(
+                        member.id, user_id, course.institution_id
+                    )
+                    is_manager = bool(
+                        permissions.intersection(
+                            {"course.create", "course.update", "course.publish"}
+                        )
+                    )
+
+        is_public_toc = (
+            status == CourseStatus.PUBLISHED.value
+            and visibility in {CourseVisibility.PUBLIC.value, CourseVisibility.UNLISTED.value}
+        )
+        has_course_access = False
+        if user_id and status == CourseStatus.PUBLISHED.value and not is_manager:
+            from app.services.access_service import AccessService
+
+            has_course_access = (
+                await AccessService(self.db).can_access_course(course_id, user_id)
+            ).allowed
+        if not is_manager and not is_public_toc and not has_course_access:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
 
         modules = await self.repo.list_modules(course_id)
         module_responses = []
 
         for m in modules:
+            if not is_manager and not m.is_published:
+                continue
             m_resp = await self._to_module_response(m)
             lessons = await self.repo.list_lessons(m.id)
-            lesson_responses = [await self._to_lesson_response(l) for l in lessons]
+            lesson_responses = []
+            for lesson in lessons:
+                lesson_status = lesson.status.value if hasattr(lesson.status, "value") else str(lesson.status)
+                if not is_manager and lesson_status != "PUBLISHED":
+                    continue
+                include_content = is_manager or has_course_access
+                if not include_content and user_id:
+                    from app.services.access_service import AccessService
+
+                    include_content = (
+                        await AccessService(self.db).can_access_lesson(lesson.id, user_id)
+                    ).allowed
+                lesson_responses.append(
+                    await self._to_lesson_response(lesson, include_content=include_content)
+                )
 
             module_responses.append(
                 CourseStructureModuleResponse(

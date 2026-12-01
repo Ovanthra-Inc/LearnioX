@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from typing import List, Optional
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Locate central .env file
@@ -30,9 +31,25 @@ class LiveSettings(BaseSettings):
     APPLICATIONINSIGHTS_CONNECTION_STRING: Optional[str] = None
 
     # Security & JWT
-    SECRET_KEY: str = "learniox_super_secret_jwt_key_2026_change_in_production"
+    SECRET_KEY: str
+    SECRET_KEY_PREVIOUS: Optional[str] = None
     ALGORITHM: str = "HS256"
-    INTERNAL_API_KEY: str = "learniox_internal_diagnostic_key_2026"
+    INTERNAL_API_KEY: Optional[str] = None
+    INTERNAL_API_KEY_PREVIOUS: Optional[str] = None
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def validate_secret_key(cls, value: str) -> str:
+        if not value or len(value) < 32 or "change_in_production" in value:
+            raise ValueError("SECRET_KEY must be a unique random value of at least 32 characters")
+        return value
+
+    @field_validator("INTERNAL_API_KEY")
+    @classmethod
+    def validate_internal_api_key(cls, value: Optional[str]) -> Optional[str]:
+        if value and (len(value) < 32 or "diagnostic_key_2026" in value):
+            raise ValueError("INTERNAL_API_KEY must be a unique random value of at least 32 characters")
+        return value or None
     JOIN_TICKET_EXPIRE_SECONDS: int = 120
 
     # PostgreSQL Database
@@ -41,7 +58,7 @@ class LiveSettings(BaseSettings):
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = "postgres"
     POSTGRES_DB: str = "learniox"
-    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@postgres:5432/learniox"
+    DATABASE_URL: str
     DB_POOL_SIZE: int = 25
     DB_MAX_OVERFLOW: int = 15
     DB_POOL_RECYCLE: int = 1800
@@ -77,6 +94,19 @@ class LiveSettings(BaseSettings):
         "http://localhost:8080",
         "http://localhost",
     ]
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "LiveSettings":
+        if self.ENVIRONMENT.lower() == "production":
+            if "*" in self.CORS_ORIGINS:
+                raise ValueError("Wildcard CORS origin '*' is not allowed in production environment.")
+            if self.DEBUG:
+                raise ValueError("DEBUG must be False in production environment.")
+            if not self.INTERNAL_API_KEY:
+                raise ValueError("INTERNAL_API_KEY must be set in production environment.")
+            if not self.POSTGRES_PASSWORD or self.POSTGRES_PASSWORD == "postgres":
+                raise ValueError("POSTGRES_PASSWORD must be a non-default secret in production environment.")
+        return self
 
 
 settings = LiveSettings()

@@ -86,7 +86,7 @@ class JoinTicketResponse(BaseModel):
     display_name: str
     role: str
     admission_status: str  # WAITING or ADMITTED
-    media_token: str
+    media_token: Optional[str] = None
     media_url: str
     expires_at: datetime
 

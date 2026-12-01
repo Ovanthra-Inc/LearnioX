@@ -207,3 +207,123 @@ async def test_process_webhook_concurrent_duplicate_locked(payment_service):
         # Database confirmation must NOT be called concurrently
         payment_service.repo.confirm_payment.assert_not_called()
         payment_service.repo.create_course_purchase.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_process_webhook_requires_non_empty_secret(payment_service):
+    from app.core.exceptions import ValidationException
+
+    payload_bytes = json.dumps({"event": "order.paid"}).encode("utf-8")
+    with patch("app.services.payment_service.settings.RAZORPAY_WEBHOOK_SECRET", ""):
+        with pytest.raises(ValidationException) as exc_info:
+            await payment_service.process_webhook("razorpay", payload_bytes, "sig")
+        assert exc_info.value.error_code == "WEBHOOK_NOT_CONFIGURED"
+
+
+@pytest.mark.asyncio
+async def test_process_webhook_refund_is_idempotent(payment_service):
+    fake_payment = MagicMock()
+    fake_payment.id = uuid.uuid4()
+    fake_payment.status = PaymentStatus.REFUNDED
+    fake_payment.metadata_json = json.dumps({"user_id": str(uuid.uuid4()), "course_id": str(uuid.uuid4())})
+
+    payment_service.repo.get_payment_by_provider_payment_id = AsyncMock(return_value=fake_payment)
+    payment_service.repo.refund_payment = AsyncMock()
+    payment_service.repo.update_purchase_status_by_payment = AsyncMock()
+    payment_service.enrollment_repo.cancel_enrollment = AsyncMock()
+
+    payload_bytes = json.dumps(
+        {
+            "event": "refund.processed",
+            "payload": {"refund": {"entity": {"payment_id": "pay_already_refunded"}}},
+        }
+    ).encode("utf-8")
+
+    with patch("app.services.payment_service.settings.RAZORPAY_WEBHOOK_SECRET", "test_secret"), \
+         patch("app.services.payment_service.get_payment_provider") as mock_get_prov:
+        mock_prov = MagicMock()
+        mock_prov.verify_signature = AsyncMock(return_value=True)
+        mock_get_prov.return_value = mock_prov
+
+        res = await payment_service.process_webhook("razorpay", payload_bytes, "valid_sig")
+
+    assert res["idempotent"] is True
+    assert res["action"] == "refunded"
+    payment_service.repo.refund_payment.assert_not_called()
+    payment_service.enrollment_repo.cancel_enrollment.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_payment_endpoints_tenant_scoping_auth_and_webhook_error_propagation():
+    import httpx
+    from app.main import app
+    from app.api.deps import get_current_active_user, get_db, get_payment_service
+    from app.api.v1.endpoints.payments import list_payment_history, get_payment_statistics
+
+    inst_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    other_user_id = uuid.uuid4()
+
+    mock_user = MagicMock()
+    mock_user.id = user_id
+    mock_user.role = "USER"
+
+    mock_service = MagicMock()
+    mock_service.repo = MagicMock()
+    mock_service.repo.list_all_payments = AsyncMock(return_value=([], 0))
+    mock_service.get_payment_statistics = AsyncMock(
+        return_value={"successful": 0, "failed": 0, "refunded": 0, "revenue": 0.0}
+    )
+
+    async def _fake_db():
+        yield MagicMock()
+
+    # 1. Unauthenticated /payments/purchase must return 401 (no mock_initiated bypass)
+    app.dependency_overrides[get_db] = _fake_db
+    app.dependency_overrides[get_payment_service] = lambda: mock_service
+    try:
+        with patch("app.api.deps._resolve_request_institution_id", new_callable=AsyncMock, return_value=None):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+                base_url="http://testserver",
+            ) as client:
+                unauth_resp = await client.post(
+                    "/api/v1/payments/purchase",
+                    json={"course_id": str(uuid.uuid4()), "provider": "MOCK"},
+                )
+                assert unauth_resp.status_code == 401
+
+                # 2. History & statistics require institution_id & pass it to repo/service
+                app.dependency_overrides[get_current_active_user] = lambda: mock_user
+
+                await list_payment_history(
+                    institution_id=inst_id, page=1, limit=20, _=mock_user, service=mock_service
+                )
+                mock_service.repo.list_all_payments.assert_awaited_once_with(
+                    page=1, limit=20, institution_id=inst_id
+                )
+
+                await get_payment_statistics(
+                    institution_id=inst_id, _=mock_user, service=mock_service
+                )
+                mock_service.get_payment_statistics.assert_awaited_once_with(institution_id=inst_id)
+
+                # 3. GET /payments/{id} denies access when payment belongs to another user or has no owner
+                other_payment = MagicMock()
+                other_payment.id = uuid.uuid4()
+                other_payment.user_id = None
+                other_payment.metadata_json = json.dumps({"user_id": str(other_user_id)})
+                mock_service.repo.get_payment_by_id = AsyncMock(return_value=other_payment)
+
+                idor_resp = await client.get(f"/api/v1/payments/{other_payment.id}")
+                assert idor_resp.status_code == 403
+
+                # 4. POST /payments/webhook propagates DB failure (500) instead of swallowing
+                mock_service.repo.confirm_payment = AsyncMock(side_effect=RuntimeError("DB unavailable"))
+                webhook_body = json.dumps({"type": "payment.success", "payment_id": str(uuid.uuid4())}).encode("utf-8")
+                with patch("app.api.v1.endpoints.payments.settings.WEBHOOK_SECRET", ""):
+                    wh_resp = await client.post("/api/v1/payments/webhook", content=webhook_body)
+                assert wh_resp.status_code == 500
+    finally:
+        app.dependency_overrides.clear()
+

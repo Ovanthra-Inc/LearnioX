@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import secrets
 import uuid
@@ -26,6 +27,16 @@ def verify_password(plain_password: str, hashed_password: Optional[str]) -> bool
         return bcrypt.checkpw(pwd_bytes, hashed_password.encode("utf-8"))
     except Exception:
         return False
+
+
+async def get_password_hash_async(password: str) -> str:
+    """Offloads CPU-bound bcrypt hashing to a worker thread."""
+    return await asyncio.to_thread(get_password_hash, password)
+
+
+async def verify_password_async(plain_password: str, hashed_password: Optional[str]) -> bool:
+    """Offloads CPU-bound bcrypt verification to a worker thread."""
+    return await asyncio.to_thread(verify_password, plain_password, hashed_password)
 
 
 def generate_secure_token(nbytes: int = 32) -> str:
@@ -67,19 +78,20 @@ def create_refresh_token(user_id: str) -> Tuple[str, str, datetime]:
 
 
 def decode_token(token: str) -> Dict[str, Any]:
-    try:
-        payload = jwt.decode(
-            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
-        )
-        return payload
-    except jwt.ExpiredSignatureError:
-        raise UnauthorizedException(
-            message="Token has expired", error_code="TOKEN_EXPIRED"
-        )
-    except jwt.InvalidTokenError:
-        raise UnauthorizedException(
-            message="Invalid token", error_code="INVALID_TOKEN"
-        )
+    keys = [k for k in (settings.SECRET_KEY, settings.SECRET_KEY_PREVIOUS) if k]
+    last_err: Optional[Exception] = None
+    for key in keys:
+        try:
+            return jwt.decode(token, key, algorithms=[settings.ALGORITHM])
+        except jwt.ExpiredSignatureError:
+            raise UnauthorizedException(
+                message="Token has expired", error_code="TOKEN_EXPIRED"
+            )
+        except jwt.InvalidTokenError as exc:
+            last_err = exc
+    raise UnauthorizedException(
+        message="Invalid token", error_code="INVALID_TOKEN"
+    ) from last_err
 
 
 def hash_token(token: str) -> str:
@@ -91,11 +103,13 @@ def set_auth_cookies(
     access_token: str,
     refresh_token: str,
     access_token_expires_in: int = 900,
-    refresh_token_days: int = 7,
+    refresh_token_days: Optional[int] = None,
 ) -> None:
     """
     Sets dual HttpOnly secure SameSite cookies for access and refresh tokens.
     """
+    if refresh_token_days is None:
+        refresh_token_days = settings.REFRESH_TOKEN_EXPIRE_DAYS
     response.set_cookie(
         key="access_token",
         value=access_token,
@@ -117,12 +131,23 @@ def set_auth_cookies(
         samesite="lax",
         path="/",
     )
+    response.set_cookie(
+        key="csrf_token",
+        value=secrets.token_urlsafe(32),
+        max_age=refresh_max_age,
+        expires=refresh_max_age,
+        httponly=False,
+        secure=settings.is_production,
+        samesite="lax",
+        path="/",
+    )
 
 
 def clear_auth_cookies(response: Any) -> None:
     """
-    Clears access_token and refresh_token cookies.
+    Clears access_token, refresh_token, and csrf_token cookies.
     """
     response.delete_cookie(key="access_token", path="/", httponly=True, samesite="lax", secure=settings.is_production)
     response.delete_cookie(key="refresh_token", path="/", httponly=True, samesite="lax", secure=settings.is_production)
+    response.delete_cookie(key="csrf_token", path="/", httponly=False, samesite="lax", secure=settings.is_production)
 

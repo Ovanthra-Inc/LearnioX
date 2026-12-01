@@ -2,13 +2,14 @@ import re
 from decimal import Decimal
 from typing import List, Optional, Tuple
 from uuid import UUID
-from sqlalchemy import func, select, or_, and_, text
+from sqlalchemy import func, select, or_, and_, exists
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.course import Course, CourseCategory, CourseStatus, CourseTag, course_tag_map
 from app.models.enrollment import Enrollment
 from app.models.institution import Institution, InstitutionStatus
 from app.models.member import InstitutionMember, MemberStatus
+from app.models.module_installation import InstitutionModuleInstallation
 from app.models.user import User
 
 
@@ -31,6 +32,17 @@ def _ts_rank(vector_col, query):
     return func.ts_rank(vector_col, query)
 
 
+def _learning_module_enabled_condition():
+    """Hide courses owned by institutions that explicitly disabled Learning."""
+    return ~exists(
+        select(1).where(
+            InstitutionModuleInstallation.institution_id == Course.institution_id,
+            InstitutionModuleInstallation.module_id == "learning.delivery",
+            InstitutionModuleInstallation.is_enabled.is_(False),
+        )
+    )
+
+
 class SearchRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -50,7 +62,10 @@ class SearchRepository:
         limit: int = 20,
     ) -> Tuple[List[dict], int]:
         # Base filter conditions
-        conditions = [Course.status == CourseStatus.PUBLISHED]
+        conditions = [
+            Course.status == CourseStatus.PUBLISHED,
+            _learning_module_enabled_condition(),
+        ]
         if category_id:
             conditions.append(Course.category_id == category_id)
         if institution_id:
@@ -188,7 +203,13 @@ class SearchRepository:
 
         course_count_col = (
             select(func.count(Course.id))
-            .where(and_(Course.institution_id == Institution.id, Course.status == CourseStatus.PUBLISHED))
+            .where(
+                and_(
+                    Course.institution_id == Institution.id,
+                    Course.status == CourseStatus.PUBLISHED,
+                    _learning_module_enabled_condition(),
+                )
+            )
             .scalar_subquery()
             .label("course_count")
         )
@@ -300,6 +321,7 @@ class SearchRepository:
             .where(
                 and_(
                     Course.status == CourseStatus.PUBLISHED,
+                    _learning_module_enabled_condition(),
                     or_(
                         Course.search_vector.op("@@")(ts_query),
                         Course.title.ilike(term),

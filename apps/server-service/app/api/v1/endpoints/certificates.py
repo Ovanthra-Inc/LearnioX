@@ -1,6 +1,7 @@
+import html
 from typing import List
 from uuid import UUID
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 
 from app.api.deps import get_certificate_service, get_current_active_user
 from app.core.response import APIResponse
@@ -53,3 +54,36 @@ async def verify_certificate(
 ):
     result = await service.verify_certificate(certificate_number=certificate_number)
     return APIResponse.ok(data=result, message="Certificate is valid")
+
+
+@router.get(
+    "/{certificate_number}/download",
+    summary="Download Certificate Document",
+)
+async def download_certificate(
+    certificate_number: str,
+    service: CertificateService = Depends(get_certificate_service),
+):
+    cert = await service.verify_certificate(certificate_number=certificate_number)
+    safe_name = html.escape(cert.student_name or "Learner")
+    safe_course = html.escape(cert.course_title or "Course")
+    safe_inst = html.escape(cert.institution_name or "LearnioX")
+    safe_num = html.escape(cert.certificate_number)
+    issued = html.escape(str(cert.issued_at))
+    doc = (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        f"<title>Certificate {safe_num}</title></head>"
+        "<body style='font-family:sans-serif;text-align:center;padding:48px;'>"
+        f"<h1>Certificate of Completion</h1><h2>{safe_inst}</h2>"
+        f"<p>Presented to <strong>{safe_name}</strong></p>"
+        f"<p>For completing <strong>{safe_course}</strong></p>"
+        f"<p>Certificate ID: <code>{safe_num}</code> | Issued: {issued}</p>"
+        "</body></html>"
+    )
+    return Response(
+        content=doc,
+        media_type="text/html; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="certificate-{cert.certificate_number}.html"'
+        },
+    )

@@ -33,15 +33,11 @@ def upgrade() -> None:
         )
         op.execute(
             "CREATE INDEX IF NOT EXISTS idx_institution_automations_inst_active "
-            "ON institution_automations(institution_id, is_active);"
+            "ON institution_automations(institution_id, is_enabled);"
         )
         op.execute(
             "CREATE INDEX IF NOT EXISTS idx_analytics_events_inst_type_created "
-            "ON analytics_events(institution_id, event_type, created_at);"
-        )
-        op.execute(
-            "CREATE INDEX IF NOT EXISTS idx_experiments_inst_status "
-            "ON experiments(institution_id, status);"
+            "ON analytics_events(tenant_id, event_name, created_at);"
         )
         op.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_experiment_exposures_exp_user "

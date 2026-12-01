@@ -3,8 +3,36 @@ import logging
 import os
 import sys
 import tempfile
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Optional
+
+request_id_ctx: ContextVar[Optional[str]] = ContextVar("request_id", default=None)
+
+
+def set_request_id(request_id: Optional[str]):
+    return request_id_ctx.set(request_id)
+
+
+def reset_request_id(token) -> None:
+    request_id_ctx.reset(token)
+
+
+def get_request_id() -> Optional[str]:
+    return request_id_ctx.get()
+
+
+def _current_trace_context() -> tuple[Optional[str], Optional[str]]:
+    try:
+        from opentelemetry import trace
+
+        span = trace.get_current_span()
+        ctx = span.get_span_context() if span else None
+        if ctx and ctx.is_valid:
+            return format(ctx.trace_id, "032x"), format(ctx.span_id, "016x")
+    except Exception:
+        pass
+    return None, None
 
 try:
     from concurrent_log_handler import ConcurrentRotatingFileHandler
@@ -23,11 +51,18 @@ class LearnioxJsonFormatter(logging.Formatter):
         self.service_name = service_name
 
     def format(self, record: logging.LogRecord) -> str:
+        trace_id, span_id = _current_trace_context()
         log_entry = {
             "timestamp": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
             "level": record.levelname,
             "service": self.service_name,
-            "request_id": getattr(record, "request_id", None) or getattr(record, "x_request_id", None),
+            "request_id": (
+                getattr(record, "request_id", None)
+                or getattr(record, "x_request_id", None)
+                or request_id_ctx.get()
+            ),
+            "trace_id": trace_id,
+            "span_id": span_id,
             "user_id": getattr(record, "user_id", None),
             "path": getattr(record, "path", None),
             "duration_ms": getattr(record, "duration_ms", None),

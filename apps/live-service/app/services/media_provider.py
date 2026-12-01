@@ -135,8 +135,23 @@ class LiveKitMediaProvider(MediaProvider):
         return jwt.encode(payload, self.api_secret, algorithm="HS256")
 
     async def end_room(self, room_name: str) -> bool:
-        # In a real cluster, calls LiveKit RoomServiceClient.delete_room
-        return True
+        import httpx
+        http_base = self.server_url.replace("wss://", "https://").replace("ws://", "http://").rstrip("/")
+        admin_jwt = jwt.encode(
+            {"iss": self.api_key, "exp": int(time.time()) + 120, "video": {"roomCreate": True}},
+            self.api_secret,
+            algorithm="HS256",
+        )
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.post(
+                    f"{http_base}/twirp/livekit.RoomService/DeleteRoom",
+                    json={"room": room_name},
+                    headers={"Authorization": f"Bearer {admin_jwt}"},
+                )
+                return resp.status_code < 400
+        except Exception:
+            return False
 
     async def start_recording(self, room_name: str, egress_destination: str) -> str:
         # In a real cluster, calls LiveKit EgressClient.start_room_composite_egress

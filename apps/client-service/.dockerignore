@@ -33,3 +33,9 @@ yarn-error.log*
 Thumbs.db
 README.md
 *.swp
+
+# TLS / Private Keys & Certificates
+*.pem
+*.key
+*.cert
+*.crt

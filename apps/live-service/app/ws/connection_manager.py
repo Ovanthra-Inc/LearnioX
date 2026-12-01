@@ -73,6 +73,9 @@ class ClassroomConnectionManager:
         await websocket.accept()
         self._ensure_background_loops()
 
+        from app.core.metrics import LIVE_ACTIVE_WEBSOCKETS
+        LIVE_ACTIVE_WEBSOCKETS.inc()
+
         if session_id not in self.active_rooms:
             self.active_rooms[session_id] = {}
             # Start Redis subscriber task for this session channel
@@ -129,6 +132,8 @@ class ClassroomConnectionManager:
         self.connection_meta.pop(connection_id, None)
         if session_id in self.active_rooms and connection_id in self.active_rooms[session_id]:
             _, user_info = self.active_rooms[session_id].pop(connection_id)
+            from app.core.metrics import LIVE_ACTIVE_WEBSOCKETS
+            LIVE_ACTIVE_WEBSOCKETS.dec()
             logger.info(f"WS Client disconnected: conn={connection_id} session={session_id}")
 
             # Notify room

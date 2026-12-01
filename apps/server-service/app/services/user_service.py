@@ -1,5 +1,8 @@
 from uuid import UUID
+from typing import Optional
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.cache.redis_client import cache_delete, user_key
 from app.core.exceptions import NotFoundException
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
@@ -7,8 +10,9 @@ from app.schemas.user import AvatarRequest, UserPreferencesRequest, UserResponse
 
 
 class UserService:
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, redis: Optional[Redis] = None):
         self.db = db
+        self.redis = redis
         self.user_repo = UserRepository(db)
 
     async def get_profile(self, user_id: UUID) -> UserResponse:
@@ -57,3 +61,4 @@ class UserService:
             raise NotFoundException(message="User not found", error_code="USER_NOT_FOUND")
 
         await self.user_repo.update_user(user, {"is_active": False})
+        await cache_delete(self.redis, user_key(user_id, "profile"))

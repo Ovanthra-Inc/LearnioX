@@ -17,6 +17,7 @@ from fastapi import BackgroundTasks
 
 from app.cache.redis_client import get_redis
 from app.core.config import settings
+from app.core.logging_config import get_request_id
 
 logger = logging.getLogger("server-service.task_queue")
 
@@ -39,6 +40,17 @@ def get_registered_task(task_name: str) -> Optional[Callable]:
     return _TASK_REGISTRY.get(task_name)
 
 
+def _inject_traceparent() -> Optional[str]:
+    try:
+        from opentelemetry import propagate
+
+        carrier: Dict[str, str] = {}
+        propagate.inject(carrier)
+        return carrier.get("traceparent")
+    except Exception:
+        return None
+
+
 class TaskEnvelope:
     def __init__(
         self,
@@ -49,6 +61,8 @@ class TaskEnvelope:
         max_retries: int = 3,
         retries: int = 0,
         created_at: Optional[float] = None,
+        request_id: Optional[str] = None,
+        traceparent: Optional[str] = None,
     ):
         self.task_id = task_id or str(uuid.uuid4())
         self.task_name = task_name
@@ -57,6 +71,8 @@ class TaskEnvelope:
         self.max_retries = max_retries
         self.retries = retries
         self.created_at = created_at or time.time()
+        self.request_id = request_id if request_id is not None else get_request_id()
+        self.traceparent = traceparent if traceparent is not None else _inject_traceparent()
 
     def to_json(self) -> str:
         return json.dumps({
@@ -67,6 +83,8 @@ class TaskEnvelope:
             "max_retries": self.max_retries,
             "retries": self.retries,
             "created_at": self.created_at,
+            "request_id": self.request_id,
+            "traceparent": self.traceparent,
         })
 
     @classmethod
@@ -80,6 +98,8 @@ class TaskEnvelope:
             max_retries=payload.get("max_retries", 3),
             retries=payload.get("retries", 0),
             created_at=payload.get("created_at"),
+            request_id=payload.get("request_id"),
+            traceparent=payload.get("traceparent"),
         )
 
 

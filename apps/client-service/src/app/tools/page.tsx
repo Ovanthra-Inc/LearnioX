@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useMemo } from "react"
+import React, { useState, useMemo, useEffect } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient, ApiResponse } from "@/lib/api"
@@ -119,6 +119,7 @@ const FALLBACK_TOOLS: ToolItem[] = [
 ]
 
 export default function ToolsHubPage() {
+  const [activeInstitutionId, setActiveInstitutionId] = useState("")
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL")
   const [searchQuery, setSearchQuery] = useState<string>("")
   const [activeTab, setActiveTab] = useState<"catalog" | "playground" | "docs">("catalog")
@@ -130,6 +131,24 @@ export default function ToolsHubPage() {
   const [playgroundPayload, setPlaygroundPayload] = useState<string>('{\n  "assessment_type": "MULTIPLE_CHOICE",\n  "topic": "Microservices Resiliency",\n  "count": 2,\n  "difficulty": "MEDIUM"\n}')
   const [playgroundResponse, setPlaygroundResponse] = useState<any>(null)
   const [isPlaying, setIsPlaying] = useState<boolean>(false)
+
+  const { data: ownedInstitutions = [] } = useQuery<any[]>({
+    queryKey: ["tools-hub-institutions"],
+    queryFn: async () => {
+      const response = await apiClient.get<any, ApiResponse<any[]>>("/institutions/my")
+      return Array.isArray(response.data) ? response.data : []
+    },
+  })
+
+  useEffect(() => {
+    if (ownedInstitutions.length === 0) return
+    const savedId = localStorage.getItem("learniox_active_institution_id")
+    const selectedId = ownedInstitutions.some((institution) => institution.id === savedId)
+      ? savedId!
+      : ownedInstitutions[0].id
+    localStorage.setItem("learniox_active_institution_id", selectedId)
+    setActiveInstitutionId(selectedId)
+  }, [ownedInstitutions])
 
   // Fetch dynamic tools catalog from API Gateway registry
   const { data: registryData, isLoading, refetch } = useQuery<ToolsHubData>({
@@ -387,7 +406,7 @@ export default function ToolsHubPage() {
                               {tool.name}
                             </h3>
                             <span className="font-mono text-[10px] text-muted-foreground">
-                              {tool.route_prefix}/*
+                              {tool.route_prefix}{"/"}{"*"}
                             </span>
                           </div>
                         </div>
@@ -457,9 +476,28 @@ export default function ToolsHubPage() {
                     Interactive Tools API Sandbox
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Test live microservice endpoints through the API Gateway BFF directly from your browser.
+                    Test live microservice endpoints through the API Gateway. AI requests run in the selected institution's workspace and follow its AI setting.
                   </p>
                 </div>
+
+                <label className="block space-y-1.5 text-xs">
+                  <span className="font-semibold text-foreground">Institution workspace</span>
+                  <select
+                    value={activeInstitutionId}
+                    onChange={(event) => {
+                      const nextId = event.target.value
+                      setActiveInstitutionId(nextId)
+                      if (nextId) localStorage.setItem("learniox_active_institution_id", nextId)
+                    }}
+                    disabled={ownedInstitutions.length === 0}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground outline-none focus:border-primary disabled:opacity-60"
+                  >
+                    {ownedInstitutions.length === 0 && <option value="">No institution available</option>}
+                    {ownedInstitutions.map((institution) => (
+                      <option key={institution.id} value={institution.id}>{institution.name}</option>
+                    ))}
+                  </select>
+                </label>
 
                 {/* Endpoint Selector & Method */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -596,7 +634,7 @@ export default function ToolsHubPage() {
                     Standalone Developer Integration
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    LearnioX tools can be consumed standalone from external apps, Python scripts, or Next.js frontends via HTTP and API keys.
+                    LearnioX modules can be consumed independently from external apps, Python scripts, or Next.js frontends. Institution scoped AI calls require a JWT and the institution UUID in the X-Institution-ID header.
                   </p>
                 </div>
 
@@ -610,7 +648,7 @@ export default function ToolsHubPage() {
                       type="button"
                       onClick={() =>
                         handleCopyCode(
-                          `curl -X POST http://localhost/api/v1/ai/assessments/generate \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer <YOUR_JWT_TOKEN>" \\\n  -d '{\n    "assessment_type": "MULTIPLE_CHOICE",\n    "topic": "Kubernetes Self-Healing",\n    "count": 3,\n    "difficulty": "HARD"\n  }'`,
+                          `curl -X POST http://localhost/api/v1/ai/assessments/generate \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer <YOUR_JWT_TOKEN>" \\\n  -H "X-Institution-ID: <YOUR_INSTITUTION_UUID>" \\\n  -d '{\n    "assessment_type": "MULTIPLE_CHOICE",\n    "topic": "Kubernetes Self-Healing",\n    "count": 3,\n    "difficulty": "HARD"\n  }'`,
                           "curl"
                         )
                       }
@@ -627,7 +665,7 @@ export default function ToolsHubPage() {
                   <pre className="rounded-xl bg-background p-3.5 font-mono text-xs text-foreground border border-border overflow-x-auto">
 {`curl -X POST http://localhost/api/v1/ai/assessments/generate \\
   -H "Content-Type: application/json" \\
-  -H "Authorization: Bearer <YOUR_JWT_TOKEN>" \\
+  -H "Authorization: Bearer <YOUR_JWT_TOKEN>" \\\n  -H "X-Institution-ID: <YOUR_INSTITUTION_UUID>" \\
   -d '{
     "assessment_type": "MULTIPLE_CHOICE",
     "topic": "Kubernetes Self-Healing",
@@ -647,7 +685,7 @@ export default function ToolsHubPage() {
                       type="button"
                       onClick={() =>
                         handleCopyCode(
-                          `import requests\n\nres = requests.post(\n    "http://localhost/api/v1/ai/tutor/ask",\n    headers={"Authorization": "Bearer <YOUR_JWT>"},\n    json={\n        "question": "How does eBPF kernel tracing prevent agent deadlocks?",\n        "course_id": "course-123",\n        "lesson_id": "les-456"\n    }\n)\nprint(res.json())`,
+                          `import requests\n\nres = requests.post(\n    "http://localhost/api/v1/ai/tutor/ask",\n    headers={"Authorization": "Bearer <YOUR_JWT>", "X-Institution-ID": "<YOUR_INSTITUTION_UUID>"},\n    json={\n        "student_question": "How does eBPF kernel tracing prevent agent deadlocks?",\n        "course_id": "course-123",\n        "lesson_id": "les-456"\n    }\n)\nprint(res.json())`,
                           "python"
                         )
                       }
@@ -666,9 +704,9 @@ export default function ToolsHubPage() {
 
 res = requests.post(
     "http://localhost/api/v1/ai/tutor/ask",
-    headers={"Authorization": "Bearer <YOUR_JWT>"},
+    headers={"Authorization": "Bearer <YOUR_JWT>", "X-Institution-ID": "<YOUR_INSTITUTION_UUID>"},
     json={
-        "question": "How does eBPF kernel tracing prevent agent deadlocks?",
+        "student_question": "How does eBPF kernel tracing prevent agent deadlocks?",
         "course_id": "course-123",
         "lesson_id": "les-456"
     }

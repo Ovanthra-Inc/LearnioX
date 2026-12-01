@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import func, select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cache.redis_client import cache_delete, tenant_key
+from app.cache.redis_client import cache_delete_pattern
 from app.core.exceptions import ConflictException, ForbiddenException, NotFoundException, ValidationException
 from app.models.course import Course, CourseStatus
 from app.models.enrollment import Enrollment, EnrollmentStatus
@@ -86,9 +86,10 @@ class ReviewService:
         course.avg_rating = round(Decimal(str(avg_val or 0.0)), 2)
         await self.db.flush()
 
-        # 5. Invalidate cache if available
+        # 5. Invalidate course & global search caches if available
         if self.redis:
-            await cache_delete(self.redis, tenant_key(course.institution_id, "courses", "list"))
+            await cache_delete_pattern(self.redis, "search:courses:*")
+            await cache_delete_pattern(self.redis, "search:global:*")
 
         user_res = await self.db.execute(select(User).where(User.id == user_id))
         user = user_res.scalars().first()
