@@ -23,7 +23,7 @@ export function usePlatformPlans() {
   return useQuery<PlatformPlan[]>({
     queryKey: subscriptionKeys.plans(),
     queryFn: async () => {
-      const res = await apiClient.get<ApiResponse<PlatformPlan[]>>('/plans');
+      const res = await apiClient.get<unknown, ApiResponse<PlatformPlan[]>>('/plans');
       return res.data ?? [];
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
@@ -38,7 +38,7 @@ export function useInstitutionSubscription(institutionId?: string) {
     queryKey: subscriptionKeys.institution(institutionId ?? ''),
     queryFn: async () => {
       if (!institutionId) throw new Error('Institution ID is required');
-      const res = await apiClient.get<ApiResponse<TenantSubscriptionOverview>>(
+      const res = await apiClient.get<unknown, ApiResponse<TenantSubscriptionOverview>>(
         `/institutions/${institutionId}/subscription`
       );
       return res.data;
@@ -56,7 +56,7 @@ export function useCheckoutSubscription(institutionId: string) {
 
   return useMutation<SubscriptionCheckoutResponse, Error, SubscriptionCheckoutRequest>({
     mutationFn: async (payload) => {
-      const res = await apiClient.post<ApiResponse<SubscriptionCheckoutResponse>>(
+      const res = await apiClient.post<unknown, ApiResponse<SubscriptionCheckoutResponse>>(
         `/institutions/${institutionId}/subscription/checkout`,
         payload
       );
@@ -78,7 +78,7 @@ export function useCancelSubscription(institutionId: string) {
 
   return useMutation<PlatformSubscription, Error, { immediate?: boolean; reason?: string }>({
     mutationFn: async (payload) => {
-      const res = await apiClient.post<ApiResponse<PlatformSubscription>>(
+      const res = await apiClient.post<unknown, ApiResponse<PlatformSubscription>>(
         `/institutions/${institutionId}/subscription/cancel`,
         payload
       );
