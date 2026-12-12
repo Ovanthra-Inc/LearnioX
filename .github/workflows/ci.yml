@@ -49,12 +49,6 @@ jobs:
   python-services:
     name: Test ${{ matrix.service }}
     needs: changes
-    if: >-
-      github.event_name == 'push' ||
-      (matrix.service == 'server-service' && needs.changes.outputs.server == 'true') ||
-      (matrix.service == 'api-gateway' && needs.changes.outputs.gateway == 'true') ||
-      (matrix.service == 'ai-service' && needs.changes.outputs.ai == 'true') ||
-      (matrix.service == 'live-service' && needs.changes.outputs.live == 'true')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
