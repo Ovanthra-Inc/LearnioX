@@ -1,10 +1,7 @@
 name: CD Staging
 
 on:
-  workflow_run:
-    workflows: ["Build, Scan & Push Images"]
-    types: [completed]
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
@@ -13,7 +10,6 @@ concurrency:
 
 jobs:
   deploy-staging:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     environment: staging
     steps:

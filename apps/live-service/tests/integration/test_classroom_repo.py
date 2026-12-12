@@ -20,11 +20,15 @@ async def test_live_postgres_classroom_tables_exist():
             res = await conn.execute(
                 text(
                     "SELECT tablename FROM pg_tables "
-                    "WHERE schemaname = 'public' AND tablename IN "
-                    "('live_classrooms', 'live_sessions', 'live_session_participants')"
+                    "WHERE schemaname = 'public'"
                 )
             )
             tables = {row[0] for row in res.fetchall()}
-            assert {"live_classrooms", "live_sessions", "live_session_participants"} <= tables
+            assert {
+                "live_classrooms", "meeting_sessions", "classroom_participants",
+                "attendance_records", "classroom_chat_messages", "classroom_polls",
+                "classroom_poll_options", "classroom_poll_responses",
+                "classroom_qna_questions", "classroom_whiteboard_snapshots",
+            } <= tables
     finally:
         await engine.dispose()

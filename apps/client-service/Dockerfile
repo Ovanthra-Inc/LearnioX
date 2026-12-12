@@ -1,5 +1,5 @@
 # ==============================================================================
-# LearnioX Client-Service (Next.js 14) Multi-Stage Dockerfile
+# LearnioX Client-Service (Next.js 15) Multi-Stage Dockerfile
 # ==============================================================================
 
 FROM node:20-alpine AS base
@@ -10,7 +10,7 @@ RUN apk add --no-cache libc6-compat
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
-RUN npm install --legacy-peer-deps
+RUN npm ci
 
 # ── Stage 2: Builder ──────────────────────────────────────────────────────────
 FROM base AS builder

@@ -1,8 +1,7 @@
 name: CD Production
 
 on:
-  push:
-    tags: ['v*.*.*']
+  workflow_call:
   workflow_dispatch:
     inputs:
       image_tag:
@@ -22,6 +21,7 @@ jobs:
       - uses: azure/setup-helm@v4
       - name: Deploy Helm chart to production (atomic)
         env:
+          DEPLOY_TAG: ${{ inputs.image_tag || github.ref_name }}
           KUBECONFIG_B64: ${{ secrets.PROD_KUBECONFIG_B64 }}
         run: |
           if [ -z "$KUBECONFIG_B64" ]; then
@@ -30,7 +30,7 @@ jobs:
           fi
           echo "$KUBECONFIG_B64" | base64 -d > kubeconfig.yaml
           export KUBECONFIG="$PWD/kubeconfig.yaml"
-          TAG="${{ inputs.image_tag || github.ref_name }}"
+          TAG="$DEPLOY_TAG"
           helm upgrade --install learniox deploy/helm/learniox \
             --namespace learniox-prod --create-namespace \
             --atomic --timeout 5m \

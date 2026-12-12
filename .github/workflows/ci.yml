@@ -1,10 +1,9 @@
 name: LearnioX CI
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
   pull_request:
-    branches: [main]
+    branches: [main, "codex/**"]
 
 jobs:
   changes:
@@ -20,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
+        if: github.event_name == 'pull_request'
         id: filter
         with:
           filters: |
@@ -49,12 +49,6 @@ jobs:
   python-services:
     name: Test ${{ matrix.service }}
     needs: changes
-    if: >-
-      github.event_name == 'push' ||
-      (matrix.service == 'server-service' && needs.changes.outputs.server == 'true') ||
-      (matrix.service == 'api-gateway' && needs.changes.outputs.gateway == 'true') ||
-      (matrix.service == 'ai-service' && needs.changes.outputs.ai == 'true') ||
-      (matrix.service == 'live-service' && needs.changes.outputs.live == 'true')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -97,7 +91,7 @@ jobs:
   alembic-postgres:
     name: Alembic Migrations (PostgreSQL 16)
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.server == 'true' || needs.changes.outputs.live == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.server == 'true' || needs.changes.outputs.live == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -158,7 +152,7 @@ jobs:
   client-service:
     name: Lint, Typecheck & Build client-service
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.client == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.client == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -178,16 +172,25 @@ jobs:
         run: npx tsc --noEmit
       - name: Build Next.js app
         run: npm run build
+      - name: Install Chromium with system dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Smoke test the standalone production client
+        env:
+          E2E_STANDALONE: "1"
+        run: npm run test:e2e
 
   infra-validation:
     name: Validate Compose & Helm Charts
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.infra == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.infra == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v4
       - name: Validate Docker Compose syntax
+        env:
+          POSTGRES_PASSWORD: compose-validation-only
+          REDIS_PASSWORD: compose-validation-only
         run: |
           cp -n .env.example .env || true
           docker compose config -q

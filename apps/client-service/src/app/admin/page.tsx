@@ -141,7 +141,7 @@ const MICROSERVICES_MESH: ServiceHealth[] = [
 
 export default function AdminConsolePage() {
   const queryClient = useQueryClient()
-  const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth()
+  const { user, isAuthenticated, sessionUnavailable, retrySession, isLoading: isAuthLoading } = useAuth()
   const [activeTab, setActiveTab] = useState<"institutions" | "taxonomy" | "mesh" | "audit">("institutions")
 
   // Institution State & Live Query
@@ -305,11 +305,20 @@ export default function AdminConsolePage() {
     )
   }
 
+  if (sessionUnavailable) {
+    return (
+      <div role="alert" className="flex min-h-svh flex-col items-center justify-center gap-4">
+        <p>Sign in service unavailable. Please try again.</p>
+        <button className="underline" onClick={() => void retrySession()}>Retry</button>
+      </div>
+    )
+  }
+
   if (!isAdminUser) {
     return (
       <div className="flex min-h-svh flex-col items-center justify-center gap-4 bg-background px-4 text-center">
         <Lock className="size-10 text-muted-foreground" />
-        <h1 className="text-xl font-semibold">Admin Access Required</h1>
+        <h1 className="text-xl font-semibold">Access Denied</h1>
         <p className="max-w-md text-sm text-muted-foreground">
           You must be signed in with platform administrator privileges to view this console.
         </p>
