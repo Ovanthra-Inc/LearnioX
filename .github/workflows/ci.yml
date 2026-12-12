@@ -25,6 +25,7 @@ jobs:
           filters: |
             server:
               - 'apps/server-service/**'
+              - 'tests/journeys.py'
               - '.github/workflows/ci.yml'
             gateway:
               - 'apps/api-gateway/**'
@@ -99,6 +100,11 @@ jobs:
     if: github.event_name != 'pull_request' || needs.changes.outputs.server == 'true' || needs.changes.outputs.live == 'true'
     runs-on: ubuntu-latest
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       postgres:
         image: postgres:16-alpine
         env:
@@ -131,6 +137,8 @@ jobs:
             echo "::add-mask::$value"
             echo "$name=$value" >> "$GITHUB_ENV"
           done
+      - name: Install media test tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Upgrade & check server-service migrations
         working-directory: apps/server-service
         env:
@@ -143,6 +151,13 @@ jobs:
           alembic upgrade head
           alembic check
           INTEGRATION_DATABASE_URL="$DATABASE_URL" pytest -q -m integration
+          export AUTO_SEED=false PAYMENT_PROVIDER=mock STORAGE_PROVIDER=local
+          export UPLOAD_DIR="$RUNNER_TEMP/journey-uploads"
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 58000 --no-access-log &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:58000/health >/dev/null
+          python ../../tests/journeys.py
       - name: Upgrade, downgrade & re-upgrade live-service migrations
         working-directory: apps/live-service
         env:
