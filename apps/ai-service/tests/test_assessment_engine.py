@@ -54,17 +54,7 @@ async def test_mock_llm_fallback_when_gemini_unset(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "assessment_type",
-    [
-        AssessmentType.MCQ,
-        AssessmentType.CODING_QUESTION,
-        AssessmentType.MATCHING,
-        AssessmentType.ORDERING,
-        AssessmentType.TRUE_FALSE,
-        AssessmentType.CASE_STUDY,
-        AssessmentType.LONG_ANSWER_ESSAY,
-        AssessmentType.PRACTICAL_LAB,
-        AssessmentType.PROJECT,
-    ],
+    list(AssessmentType),
 )
 async def test_generation_across_assessment_types(
     async_client: AsyncClient, assessment_type: AssessmentType
@@ -93,6 +83,21 @@ async def test_generation_across_assessment_types(
     first_item = items[0]
     assert "title" in first_item
     assert "instructions" in first_item
+
+    grade = await async_client.post(
+        "/api/v1/ai/assessments/grade",
+        json={
+            "assessment_type": assessment_type.value,
+            "title": first_item["title"],
+            "instructions": first_item["instructions"],
+            "student_submission": "A majority of replicas must agree before the leader commits a log entry.",
+            "total_marks": 25,
+        },
+    )
+    assert grade.status_code == 200
+    result = grade.json()["data"]
+    assert result["assessment_type"] == assessment_type.value
+    assert 0 <= result["score"] <= 25
 
     # Verify type-specific attributes
     if assessment_type == AssessmentType.MCQ:
