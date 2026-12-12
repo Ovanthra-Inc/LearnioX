@@ -62,93 +62,15 @@ interface AdminTag {
   created_at: string
 }
 
-interface ServiceHealth {
-  service: string
-  url: string
-  port: number
-  status: "OPERATIONAL" | "DEGRADED" | "STANDALONE"
-  latency_ms: number
-  description: string
-}
-
-const MOCK_INSTITUTIONS: AdminInstitution[] = [
-  {
-    id: "inst-1",
-    name: "Ovanthra Institute of Technology",
-    slug: "ovanthra-tech",
-    owner_email: "admin@learniox.com",
-    status: "ACTIVE",
-    total_courses: 8,
-    total_students: 3842,
-    created_at: "2026-01-15T00:00:00Z",
-  },
-  {
-    id: "inst-2",
-    name: "Distributed Systems & Cloud Collective",
-    slug: "cloud-collective",
-    owner_email: "cloud@learniox.com",
-    status: "ACTIVE",
-    total_courses: 4,
-    total_students: 1980,
-    created_at: "2026-03-20T00:00:00Z",
-  },
-  {
-    id: "inst-3",
-    name: "Applied AI Research Academy",
-    slug: "ai-research-academy",
-    owner_email: "tutor@learniox.com",
-    status: "PENDING_VERIFICATION",
-    total_courses: 2,
-    total_students: 520,
-    created_at: "2026-09-01T00:00:00Z",
-  },
-]
-
-const MICROSERVICES_MESH: ServiceHealth[] = [
-  {
-    service: "API Gateway (FastAPI BFF)",
-    url: "http://localhost:8080",
-    port: 8080,
-    status: "OPERATIONAL",
-    latency_ms: 12,
-    description: "Redis rate-limiting, edge JWT validation, route proxying, /api/v1/tools registry",
-  },
-  {
-    service: "Core Server Service",
-    url: "http://localhost:8000",
-    port: 8000,
-    status: "OPERATIONAL",
-    latency_ms: 18,
-    description: "Course CMS, PostgreSQL FTS, RBAC enforcement, real-time community engine",
-  },
-  {
-    service: "AI Intelligence Service",
-    url: "http://localhost:8001",
-    port: 8001,
-    status: "OPERATIONAL",
-    latency_ms: 45,
-    description: "Azure OpenAI / Gemini LLM, 14 assessment generators, Whisper speech STT",
-  },
-  {
-    service: "Live Classroom Hub",
-    url: "http://localhost:8003",
-    port: 8003,
-    status: "OPERATIONAL",
-    latency_ms: 15,
-    description: "WebRTC classroom, 200ms reaction sliding window, Redis Pub/Sub community WS",
-  },
-]
-
 export default function AdminConsolePage() {
   const queryClient = useQueryClient()
   const { user, isAuthenticated, sessionUnavailable, retrySession, isLoading: isAuthLoading } = useAuth()
-  const [activeTab, setActiveTab] = useState<"institutions" | "taxonomy" | "mesh" | "audit">("institutions")
+  const [activeTab, setActiveTab] = useState<"institutions" | "taxonomy">("institutions")
 
   // Institution State & Live Query
   const [institutionSearch, setInstitutionSearch] = useState("")
-  const [statusOverrides, setStatusOverrides] = useState<Record<string, "ACTIVE" | "PENDING_VERIFICATION" | "SUSPENDED">>({})
 
-  const { data: institutionsData, isLoading: isLoadingInstitutions } = useQuery({
+  const { data: institutionsData, isLoading: isLoadingInstitutions, isError: institutionError } = useQuery({
     queryKey: ["admin-institutions", institutionSearch],
     queryFn: async () => {
       const queryParams = new URLSearchParams({ limit: "50" })
@@ -176,8 +98,8 @@ export default function AdminConsolePage() {
         }))
       : []
 
-    return baseList.map((inst) => (statusOverrides[inst.id] ? { ...inst, status: statusOverrides[inst.id] } : inst))
-  }, [institutionsData, statusOverrides])
+    return baseList
+  }, [institutionsData])
 
   // Global Category Form State
   const [newCatName, setNewCatName] = useState("")
@@ -191,37 +113,20 @@ export default function AdminConsolePage() {
   const [isTagFormOpen, setIsTagFormOpen] = useState(false)
 
   // Fetch Categories
-  const { data: categories = [], isLoading: isLoadingCategories } = useQuery({
+  const { data: categories = [], isLoading: isLoadingCategories, isError: categoryError } = useQuery({
     queryKey: ["admin-categories"],
     queryFn: async () => {
-      try {
         const res = await apiClient.get<any, ApiResponse<AdminCategory[]>>("/categories")
         return res.data || []
-      } catch {
-        return [
-          { id: "cat-1", name: "Full-Stack Development", slug: "full-stack", description: "Modern web architecture", created_at: new Date().toISOString() },
-          { id: "cat-2", name: "Artificial Intelligence", slug: "ai", description: "LLMs, agents & machine learning", created_at: new Date().toISOString() },
-          { id: "cat-3", name: "Cloud & DevOps", slug: "cloud-devops", description: "Distributed systems and infrastructure", created_at: new Date().toISOString() },
-        ]
-      }
     },
   })
 
   // Fetch Tags
-  const { data: tags = [], isLoading: isLoadingTags } = useQuery({
+  const { data: tags = [], isLoading: isLoadingTags, isError: tagError } = useQuery({
     queryKey: ["admin-tags"],
     queryFn: async () => {
-      try {
         const res = await apiClient.get<any, ApiResponse<AdminTag[]>>("/tags")
         return res.data || []
-      } catch {
-        return [
-          { id: "tag-1", name: "FastAPI", slug: "fastapi", created_at: new Date().toISOString() },
-          { id: "tag-2", name: "Next.js 14", slug: "nextjs", created_at: new Date().toISOString() },
-          { id: "tag-3", name: "Kubernetes", slug: "k8s", created_at: new Date().toISOString() },
-          { id: "tag-4", name: "Redis", slug: "redis", created_at: new Date().toISOString() },
-        ]
-      }
     },
   })
 
@@ -271,7 +176,6 @@ export default function AdminConsolePage() {
   )
 
   const handleVerifyInstitution = async (id: string, name: string) => {
-    setStatusOverrides((prev) => ({ ...prev, [id]: "ACTIVE" }))
     try {
       await apiClient.patch(`/institutions/${id}/publish`)
       queryClient.invalidateQueries({ queryKey: ["admin-institutions"] })
@@ -282,7 +186,6 @@ export default function AdminConsolePage() {
   }
 
   const handleSuspendInstitution = async (id: string, name: string) => {
-    setStatusOverrides((prev) => ({ ...prev, [id]: "SUSPENDED" }))
     try {
       await apiClient.patch(`/institutions/${id}/archive`)
       queryClient.invalidateQueries({ queryKey: ["admin-institutions"] })
@@ -359,7 +262,7 @@ export default function AdminConsolePage() {
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">
-                Manage platform multi-tenant institutions, verify KYC submissions, configure global taxonomy, and inspect microservices mesh telemetry.
+                Manage institutions, review verification requests, and configure categories and tags.
               </p>
             </div>
 
@@ -373,8 +276,11 @@ export default function AdminConsolePage() {
             </div>
           </div>
 
+          {(institutionError || categoryError || tagError) && (
+            <p role="alert">Some admin data could not be loaded. Counts may be incomplete.</p>
+          )}
           {/* Quick Metrics Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="rounded-2xl border border-border/80 bg-card p-5 space-y-2 shadow-xs">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="text-xs font-semibold">Verified Academies</span>
@@ -384,20 +290,6 @@ export default function AdminConsolePage() {
                 {institutionsList.filter((i) => i.status === "ACTIVE").length}
               </p>
               <p className="text-[11px] text-muted-foreground">Multi-tenant institution workspaces</p>
-            </div>
-
-            <div className="rounded-2xl border border-border/80 bg-card p-5 space-y-2 shadow-xs group">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span className="text-xs font-semibold">Active Mesh Nodes</span>
-                <Cpu className="size-4 text-emerald-400" />
-              </div>
-              <div className="flex items-baseline justify-between">
-                <p className="text-2xl sm:text-3xl font-black text-foreground">4 / 4</p>
-                <Link href="/tools" className="text-[11px] font-bold text-primary hover:underline">
-                  Tools Hub →
-                </Link>
-              </div>
-              <p className="text-[11px] text-emerald-400 font-medium">All microservices operational</p>
             </div>
 
             <div className="rounded-2xl border border-border/80 bg-card p-5 space-y-2 shadow-xs">
@@ -458,36 +350,6 @@ export default function AdminConsolePage() {
               <span>Taxonomy (Categories & Tags)</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("mesh")}
-              className={cn(
-                "pb-3 transition-colors cursor-pointer border-b-2 flex items-center gap-2",
-                activeTab === "mesh"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <Server className="size-4" />
-              <span>Microservices Mesh</span>
-              <span className="rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.2 text-[10px] font-bold">
-                Live
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("audit")}
-              className={cn(
-                "pb-3 transition-colors cursor-pointer border-b-2 flex items-center gap-2",
-                activeTab === "audit"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <Activity className="size-4" />
-              <span>Security & Audit Logs</span>
-            </button>
           </div>
 
           {/* TAB 1: INSTITUTIONS & KYC */}
@@ -768,87 +630,6 @@ export default function AdminConsolePage() {
                     ))}
                   </div>
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: MICROSERVICES MESH */}
-          {activeTab === "mesh" && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between bg-card p-4 rounded-xl border border-border/80">
-                <div>
-                  <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                    <Server className="size-4 text-emerald-400" />
-                    <span>Distributed Microservices Mesh & Tools Hub</span>
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Live operational telemetry across FastAPI ingress, core business, AI intelligence, and WebRTC streaming nodes.
-                  </p>
-                </div>
-                <span className="text-xs font-mono text-emerald-400 flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-emerald-400 animate-ping" />
-                  <span>ALL NODES HEALTHY</span>
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {MICROSERVICES_MESH.map((node) => (
-                  <div
-                    key={node.service}
-                    className="rounded-2xl border border-border/80 bg-card p-5 space-y-3 shadow-xs hover:border-emerald-500/40 transition-colors"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="space-y-0.5">
-                        <h4 className="text-sm font-black text-foreground">{node.service}</h4>
-                        <p className="text-xs font-mono text-muted-foreground">
-                          {node.url} • Port {node.port}
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider">
-                        {node.status}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-muted-foreground">{node.description}</p>
-
-                    <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-2 border-t border-border/60">
-                      <span>Telemetry Latency: <strong className="text-foreground">{node.latency_ms} ms</strong></span>
-                      <span className="font-mono text-emerald-400 font-bold">HTTP 200 OK</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 4: AUDIT LOGS */}
-          {activeTab === "audit" && (
-            <div className="rounded-2xl border border-border/80 bg-card p-6 space-y-4 shadow-xs">
-              <div className="flex items-center justify-between border-b border-border/60 pb-3">
-                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <Activity className="size-4 text-primary" />
-                  <span>Platform Security & RBAC Audit Event Stream</span>
-                </h3>
-                <span className="text-[10px] font-mono text-muted-foreground">Rotating JSON: /var/log/learniox/*.json.log</span>
-              </div>
-
-              <div className="space-y-2 font-mono text-xs text-muted-foreground">
-                {[
-                  { time: "10:02:14", level: "INFO", event: "TOKEN_ROTATION_SUCCESS", detail: "HttpOnly refresh cookie verified for admin session" },
-                  { time: "09:54:22", level: "INFO", event: "MEMBERSHIP_SUBSCRIBE", detail: "User subscribed to tier 'Pro Scholar' with mock payment verified" },
-                  { time: "09:51:18", level: "INFO", event: "COUPON_CREATED", detail: "Institution created promotional coupon with max_usage=50" },
-                  { time: "09:47:05", level: "INFO", event: "AI_SETUP_AGENT_COMPLETED", detail: "Turnkey 4-phase saga completed in 2400ms for new academy" },
-                  { time: "09:30:11", level: "INFO", event: "DATABASE_POOL_HEALTHCHECK", detail: "PostgreSQL async session pool healthy: 25 pool_size, 0 overflow" },
-                ].map((log, idx) => (
-                  <div key={idx} className="flex items-center gap-3 p-2.5 rounded-lg bg-background border border-border/60">
-                    <span className="text-[10px] text-muted-foreground/70">{log.time}</span>
-                    <span className="text-emerald-400 font-bold text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/10 border border-emerald-500/20">
-                      {log.level}
-                    </span>
-                    <span className="text-foreground font-semibold">{log.event}</span>
-                    <span className="text-muted-foreground truncate">{log.detail}</span>
-                  </div>
-                ))}
               </div>
             </div>
           )}
