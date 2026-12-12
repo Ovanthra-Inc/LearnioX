@@ -20,7 +20,7 @@ class GatewaySettings(BaseSettings):
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
     GATEWAY_PORT: int = 8080
-    GATEWAY_HOST: str = "0.0.0.0"
+    GATEWAY_HOST: str = "127.0.0.1"
 
     SECRET_KEY: str
     SECRET_KEY_PREVIOUS: Optional[str] = None

@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     DEBUG: bool = True
 
     # Server & Port
-    AI_SERVICE_HOST: str = "0.0.0.0"
+    AI_SERVICE_HOST: str = "127.0.0.1"
     AI_SERVICE_PORT: int = 8001
 
     # Logging & Observability
