@@ -56,203 +56,15 @@ import {
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
-// Course metadata for the Course Detail / Overview Page
-const COURSE_CATALOG_DATA: Record<string, any> = {
-  c1: {
-    title: "Quantum Computing: From Theory to Implementation",
-    subtitle: "Master the principles of quantum mechanics and learn to program real quantum hardware using Qiskit, Cirq, and cloud compilers.",
-    category: "Technology",
-    subCategory: "Quantum Computing",
-    rating: 4.8,
-    reviewsCount: 2450,
-    studentsCount: 15300,
-    lastUpdated: "10/2024",
-    language: "English",
-    duration: "14h total",
-    totalModules: 4,
-    totalLessons: 12,
-    price: 129.99,
-    originalPrice: 519.99,
-    discountPercent: 75,
-    instructors: [
-      {
-        name: "Dr. Sarah Chen",
-        role: "Senior Quantum Researcher",
-        initials: "SC",
-        rating: 4.8,
-        reviewsCount: 1240,
-        studentsCount: 15300,
-        coursesCount: 5,
-        bio: "Dr. Sarah Chen is a leading researcher in quantum error correction with over 15 years of experience in both academia and industry. She has published extensively on superconducting qubits and currently leads the Quantum Systems group at the Institute for Advanced Computing.",
-      },
-      {
-        name: "Alex Rivera",
-        role: "Quantum Software Engineer",
-        initials: "AR",
-        rating: 4.8,
-        reviewsCount: 850,
-        studentsCount: 12100,
-        coursesCount: 3,
-        bio: "Alex Rivera is a software architect specializing in quantum-classical hybrid systems. As a core contributor to several open-source quantum SDKs, Alex focuses on making quantum programming accessible to developers through intuitive API design and comprehensive documentation.",
-      },
-    ],
-    outcomes: [
-      "Understand core quantum mechanics principles required for computation.",
-      "Build and run quantum circuits using IBM's Qiskit framework.",
-      "Implement key algorithms: Grover's, Shor's, and Quantum Teleportation.",
-      "Simulate quantum noise and implement basic error correction codes.",
-      "Program Google's quantum hardware using the Cirq library.",
-      "Analyze the current landscape of quantum hardware and its limitations.",
-    ],
-    modules: [
-      {
-        id: "m1",
-        title: "Module 1: Introduction to Quantum Mechanics",
-        duration: "45min",
-        lecturesCount: 4,
-        lessons: [
-          { id: "l1", title: "The Quantum Revolution", duration: "12:30", isPreview: true },
-          { id: "l2", title: "Wave-Particle Duality & Superposition", duration: "15:45", isPreview: true },
-          { id: "l3", title: "Quantum Entanglement & Non-Locality", duration: "08:50", isPreview: false },
-          { id: "l4", title: "State Vectors and Dirac Notation", duration: "08:10", isPreview: false },
-        ],
-      },
-      {
-        id: "m2",
-        title: "Module 2: Qubits and Quantum Gates",
-        duration: "1h 20min",
-        lecturesCount: 8,
-        lessons: [
-          { id: "l5", title: "Defining the Qubit & Bloch Sphere", duration: "10:15", isPreview: false },
-          { id: "l6", title: "Single-Qubit Gates: Pauli X, Y, Z, Hadamard", duration: "18:20", isPreview: false },
-          { id: "l7", title: "Two-Qubit Entangling Gates (CNOT, CZ)", duration: "22:15", isPreview: false },
-          { id: "l8", title: "Measurement Postulates & Phase Kickback", duration: "29:10", isPreview: false },
-        ],
-      },
-      {
-        id: "m3",
-        title: "Module 3: Programming with Qiskit",
-        duration: "2h 15min",
-        lecturesCount: 12,
-        lessons: [
-          { id: "l9", title: "Setting up your Python Qiskit Environment", duration: "08:45", isPreview: false },
-          { id: "l10", title: "Constructing and Visualizing Quantum Circuits", duration: "25:30", isPreview: false },
-          { id: "l11", title: "Executing Circuits on IBM Quantum Cloud", duration: "32:00", isPreview: false },
-          { id: "l12", title: "Compiling and Optimizing Quantum Transpilers", duration: "48:15", isPreview: false },
-        ],
-      },
-      {
-        id: "m4",
-        title: "Module 4: Quantum Algorithms & Hardware Telemetry",
-        duration: "3h 10min",
-        lecturesCount: 10,
-        lessons: [
-          { id: "l13", title: "Grover's Search Algorithm Implementation", duration: "42:00", isPreview: false },
-          { id: "l14", title: "Quantum Fourier Transform & Phase Estimation", duration: "55:30", isPreview: false },
-          { id: "l15", title: "Noise Mitigation on Superconducting Hardware", duration: "45:10", isPreview: false },
-        ],
-      },
-    ],
-  },
-  default: {
-    title: "Quantum Computing: From Theory to Implementation",
-    subtitle: "Master the principles of quantum mechanics and learn to program real quantum hardware using Qiskit and Cirq.",
-    category: "Technology",
-    subCategory: "Quantum Computing",
-    rating: 4.8,
-    reviewsCount: 2450,
-    studentsCount: 15300,
-    lastUpdated: "10/2024",
-    language: "English",
-    duration: "14h total",
-    totalModules: 4,
-    totalLessons: 12,
-    price: 129.99,
-    originalPrice: 519.99,
-    discountPercent: 75,
-    instructors: [
-      {
-        name: "Dr. Sarah Chen",
-        role: "Senior Quantum Researcher",
-        initials: "SC",
-        rating: 4.8,
-        reviewsCount: 1240,
-        studentsCount: 15300,
-        coursesCount: 5,
-        bio: "Dr. Sarah Chen is a leading researcher in quantum error correction with over 15 years of experience in both academia and industry. She has published extensively on superconducting qubits and currently leads the Quantum Systems group at the Institute for Advanced Computing.",
-      },
-      {
-        name: "Alex Rivera",
-        role: "Quantum Software Engineer",
-        initials: "AR",
-        rating: 4.8,
-        reviewsCount: 850,
-        studentsCount: 12100,
-        coursesCount: 3,
-        bio: "Alex Rivera is a software architect specializing in quantum-classical hybrid systems. As a core contributor to several open-source quantum SDKs, Alex focuses on making quantum programming accessible to developers through intuitive API design and comprehensive documentation.",
-      },
-    ],
-    outcomes: [
-      "Understand core quantum mechanics principles required for computation.",
-      "Build and run quantum circuits using IBM's Qiskit framework.",
-      "Implement key algorithms: Grover's, Shor's, and Quantum Teleportation.",
-      "Simulate quantum noise and implement basic error correction codes.",
-      "Program Google's quantum hardware using the Cirq library.",
-      "Analyze the current landscape of quantum hardware and its limitations.",
-    ],
-    modules: [
-      {
-        id: "m1",
-        title: "Module 1: Introduction to Quantum Mechanics",
-        duration: "45min",
-        lecturesCount: 4,
-        lessons: [
-          { id: "l1", title: "The Quantum Revolution", duration: "12:30", isPreview: true },
-          { id: "l2", title: "Wave-Particle Duality & Superposition", duration: "15:45", isPreview: true },
-          { id: "l3", title: "Quantum Entanglement & Non-Locality", duration: "08:50", isPreview: false },
-        ],
-      },
-      {
-        id: "m2",
-        title: "Module 2: Qubits and Quantum Gates",
-        duration: "1h 20min",
-        lecturesCount: 8,
-        lessons: [
-          { id: "l4", title: "Defining the Qubit & Bloch Sphere", duration: "10:15", isPreview: false },
-          { id: "l5", title: "Single-Qubit Gates: Pauli X, Y, Z, Hadamard", duration: "18:20", isPreview: false },
-        ],
-      },
-      {
-        id: "m3",
-        title: "Module 3: Programming with Qiskit",
-        duration: "2h 15min",
-        lecturesCount: 12,
-        lessons: [
-          { id: "l6", title: "Setting up your Python Qiskit Environment", duration: "08:45", isPreview: false },
-          { id: "l7", title: "Constructing and Visualizing Quantum Circuits", duration: "25:30", isPreview: false },
-        ],
-      },
-      {
-        id: "m4",
-        title: "Module 4: Quantum Algorithms & Hardware Telemetry",
-        duration: "3h 10min",
-        lecturesCount: 10,
-        lessons: [
-          { id: "l8", title: "Grover's Search Algorithm Implementation", duration: "42:00", isPreview: false },
-        ],
-      },
-    ],
-  },
-}
-
+import { StripeCard } from "./stripe-card"
 export default function CourseDetailPage() {
   const params = useParams()
-  const courseId = (params?.id as string) || "c1"
+  const courseId = (params?.id as string) || ""
   const router = useRouter()
 
-  const { data: apiCourse } = useCourseDetail(courseId)
+  const { data: apiCourse, isLoading: loadingCourse } = useCourseDetail(courseId)
   const { data: apiStructure } = useCourseStructure(courseId)
-  const { enrollInCourse, isEnrolling, checkoutCourse, isCheckingOut, verifyPayment } = useCourses()
+  const { checkoutCourse, isCheckingOut, verifyPayment } = useCourses()
   const { user, isAuthenticated } = useAuth()
 
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({
@@ -290,47 +102,11 @@ export default function CourseDetailPage() {
     payment_id: string
     amount: number
     currency: string
-    client_secret?: string
-    key_id?: string
+    client_secret: string
+    key_id: string
   } | null>(null)
   const [isStripeModalOpen, setIsStripeModalOpen] = useState(false)
   const [isStripeProcessing, setIsStripeProcessing] = useState(false)
-  const [stripeCard, setStripeCard] = useState({
-    name: user?.name || "",
-    number: "",
-    exp: "",
-    cvc: "",
-    zip: "",
-  })
-
-  const handleConfirmStripePayment = async () => {
-    if (!stripeOrder) return
-    setIsStripeProcessing(true)
-    const procToast = toast.loading("Processing payment with Stripe...")
-
-    try {
-      const providerPaymentId = stripeOrder.order_id || `pi_stripe_${Date.now()}`
-
-      await verifyPayment({
-        payment_id: stripeOrder.payment_id,
-        provider_payment_id: providerPaymentId,
-        provider_order_id: stripeOrder.order_id,
-      })
-
-      toast.success("Payment verified! Welcome to the course.", { id: procToast })
-      setIsStripeModalOpen(false)
-      setStripeOrder(null)
-      setTimeout(() => {
-        router.push(`/courses/${courseId}/learn`)
-      }, 500)
-    } catch (err: any) {
-      console.error("Stripe confirmation error:", err)
-      const msg = err?.response?.data?.message || err?.message || "Stripe payment verification failed."
-      toast.error(msg, { id: procToast })
-    } finally {
-      setIsStripeProcessing(false)
-    }
-  }
 
   const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase()
@@ -360,43 +136,31 @@ export default function CourseDetailPage() {
     toast.info("Coupon removed.")
   }
 
-  // Merge dynamic API data with curated fallback
-  const baseFallback = COURSE_CATALOG_DATA[courseId] || COURSE_CATALOG_DATA.default
-
-  const rawCategory = apiCourse?.category || baseFallback?.category
-  const categoryName = typeof rawCategory === "object" && rawCategory !== null ? rawCategory.name || "Technology" : (rawCategory || "Technology")
-
-  const rawSubCategory = baseFallback?.subCategory
-  const subCategoryName = typeof rawSubCategory === "object" && rawSubCategory !== null ? rawSubCategory.name : (rawSubCategory || "General")
+  if (loadingCourse) return <main role="status">Loading course…</main>
+  if (!apiCourse) return <main role="alert">Course unavailable. <Link href="/courses">Browse courses</Link></main>
 
   const courseData = {
-    ...baseFallback,
-    title: apiCourse?.title || baseFallback.title,
-    subtitle: apiCourse?.subtitle || apiCourse?.description || baseFallback.subtitle,
-    category: categoryName,
-    subCategory: subCategoryName,
-    level: apiCourse?.level || baseFallback.level,
-    price: typeof apiCourse?.price !== "undefined" ? Number(apiCourse.price) : Number(baseFallback.price ?? 0),
-    originalPrice: Number(baseFallback.originalPrice ?? 0),
-    discountPercent: Number(baseFallback.discountPercent ?? 0),
-    rating: Number(reviewsData?.avg_rating || baseFallback.rating || 4.8),
-    reviewsCount: Number(reviewsData?.total ?? baseFallback.reviewsCount ?? 0),
-    studentsCount: Number(apiCourse?.enrolled_count ?? baseFallback.studentsCount ?? 0),
-    instructors: Array.isArray(baseFallback.instructors) && baseFallback.instructors.length > 0
-      ? baseFallback.instructors
-      : COURSE_CATALOG_DATA.default.instructors,
-    outcomes: Array.isArray(baseFallback.outcomes) && baseFallback.outcomes.length > 0
-      ? baseFallback.outcomes
-      : COURSE_CATALOG_DATA.default.outcomes,
+    title: apiCourse.title,
+    subtitle: apiCourse.subtitle || apiCourse.description,
+    category: apiCourse.category?.name || "Courses",
+    subCategory: apiCourse.level,
+    price: Number(apiCourse.price),
+    originalPrice: 0,
+    discountPercent: 0,
+    rating: Number(reviewsData?.avg_rating || 0),
+    reviewsCount: Number(reviewsData?.total || 0),
+    studentsCount: Number(apiCourse.enrolled_count || 0),
+    instructors: apiCourse.institution ? [apiCourse.institution] : [],
+    outcomes: [] as string[],
     modules: (apiStructure?.modules && apiStructure.modules.length > 0)
       ? apiStructure.modules.map((m: any, mIdx: number) => {
           const lessons = (m.lessons || []).map((l: any, lIdx: number) => ({
             id: l.id || `l-${mIdx}-${lIdx}`,
             title: l.title || `Lesson ${lIdx + 1}`,
-            duration: l.duration ? `${Math.floor(l.duration / 60)}:${String(l.duration % 60).padStart(2, "0")}` : "12:00",
+            duration: l.duration ? `${Math.floor(l.duration / 60)}:${String(l.duration % 60).padStart(2, "0")}` : "—",
             isPreview: Boolean(l.is_preview),
           }))
-          const totalDurationSecs = (m.lessons || []).reduce((acc: number, curr: any) => acc + (curr.duration || 720), 0)
+          const totalDurationSecs = (m.lessons || []).reduce((acc: number, curr: any) => acc + (curr.duration || 0), 0)
           return {
             id: m.id || `m-${mIdx}`,
             title: m.title || `Module ${mIdx + 1}`,
@@ -405,32 +169,20 @@ export default function CourseDetailPage() {
             lessons,
           }
         })
-      : (Array.isArray(baseFallback.modules) && baseFallback.modules.length > 0
-          ? baseFallback.modules
-          : COURSE_CATALOG_DATA.default.modules),
-    totalModules: (apiStructure?.modules && apiStructure.modules.length > 0)
-      ? apiStructure.modules.length
-      : (baseFallback.totalModules || (Array.isArray(baseFallback.modules) ? baseFallback.modules.length : 4)),
-    totalLessons: (apiStructure?.modules && apiStructure.modules.length > 0)
-      ? apiStructure.modules.reduce((acc: number, m: any) => acc + (m.lessons?.length || 0), 0)
-      : (baseFallback.totalLessons || 12),
-    duration: baseFallback.duration || "10h total",
-    language: baseFallback.language || "English",
-    lastUpdated: baseFallback.lastUpdated || "Recently",
+      : [],
+    totalModules: apiStructure?.modules?.length ?? apiCourse.total_modules ?? 0,
+    totalLessons: apiStructure?.modules?.reduce((n, m) => n + (m.lessons?.length ?? 0), 0) ?? apiCourse.total_lessons ?? 0,
+    duration: "—",
+    language: "—",
+    lastUpdated: "—",
   }
 
   const reviewsList = Array.isArray(reviewsData?.items) ? reviewsData.items : []
-  const totalReviewsCount = Number(reviewsData?.total ?? courseData.reviewsCount ?? 2450)
+  const totalReviewsCount = Number(reviewsData?.total ?? courseData.reviewsCount ?? 0)
   const avgCourseRating = reviewsData?.avg_rating && Number(reviewsData.avg_rating) > 0
     ? Number(reviewsData.avg_rating).toFixed(1)
-    : (courseData.rating ? Number(courseData.rating).toFixed(1) : "4.8")
-  const ratingDistribution: Record<number, number> = reviewsData?.rating_distribution || {
-    5: 78,
-    4: 15,
-    3: 5,
-    2: 1,
-    1: 1,
-  }
+    : "Unrated"
+  const ratingDistribution: Record<number, number> = reviewsData?.rating_distribution || {}
 
   const toggleModule = (modId: string) => {
     setExpandedModules((prev) => ({
@@ -462,19 +214,19 @@ export default function CourseDetailPage() {
   const handleRegisterEnroll = async () => {
     if (!isAuthenticated) {
       toast.error("Please sign in or create an account to enroll.")
-      router.push(`/auth/login?redirect=/courses/${courseId}`)
+      router.push(`/login?redirect=/courses/${courseId}`)
       return
     }
 
     const toastId = toast.loading("Initiating course registration...")
     try {
-      if (courseId && courseId !== "default" && courseId !== "c1") {
+
         const order = await checkoutCourse({
           courseId,
           couponCode: appliedCoupon || undefined,
         })
 
-        if (!order?.requires_payment) {
+        if (order?.requires_payment === false) {
           toast.success("Successfully registered and enrolled in course!", { id: toastId })
           setTimeout(() => {
             router.push(`/courses/${courseId}/learn`)
@@ -535,11 +287,14 @@ export default function CourseDetailPage() {
 
         // Stripe flow (Global / USD)
         if (order.provider === "STRIPE") {
+          if (!order.client_secret || !order.key_id || !order.order_id || !order.payment_id) {
+            throw new Error("Stripe checkout is unavailable.")
+          }
           toast.dismiss(toastId)
           setStripeOrder({
             order_id: order.order_id,
             payment_id: order.payment_id,
-            amount: Number(order.amount) || courseData.price,
+            amount: Number(order.amount),
             currency: order.currency || "USD",
             client_secret: order.client_secret,
             key_id: order.key_id,
@@ -548,33 +303,11 @@ export default function CourseDetailPage() {
           return
         }
 
-        // Mock mode (development)
-        if (order.provider === "MOCK") {
-          toast.success("Enrollment confirmed (development test mode)!", { id: toastId })
-          setTimeout(() => {
-            router.push(`/courses/${courseId}/learn`)
-          }, 600)
-          return
-        }
-
-        toast.info("Payment order created. Please complete checkout.", { id: toastId })
-      } else {
-        toast.success("Preview enrollment confirmed!", { id: toastId })
-        setTimeout(() => {
-          router.push(`/courses/${courseId}/learn`)
-        }, 600)
-      }
+        throw new Error("Unsupported checkout provider")
     } catch (err: any) {
       console.error("Enrollment checkout error:", err)
       const msg = err?.response?.data?.message || err?.message || "Failed to process enrollment"
-      if (err?.response?.status === 409) {
-        toast.info(msg, { id: toastId })
-        setTimeout(() => {
-          router.push(`/courses/${courseId}/learn`)
-        }, 600)
-      } else {
-        toast.error(msg, { id: toastId })
-      }
+      toast.error(msg, { id: toastId })
     }
   }
 
@@ -1033,72 +766,7 @@ export default function CourseDetailPage() {
                       </div>
                     ))
                   ) : (
-                    [
-                      {
-                        name: "Marcus Vance",
-                        role: "Systems Architect @ CloudScale",
-                        initials: "MV",
-                        rating: 5,
-                        date: "3 days ago",
-                        title: "The most practical, no-nonsense course on this topic.",
-                        comment:
-                          "Clear mental models, hands-on architectures, and deep dive into edge cases. The interactive doubt assistant and code sandboxes made grasping these concepts so much faster than scouring documentation.",
-                      },
-                      {
-                        name: "Priya Nair",
-                        role: "Senior Software Engineer",
-                        initials: "PN",
-                        rating: 5,
-                        date: "1 week ago",
-                        title: "Exceptional quality and pedagogical pacing.",
-                        comment:
-                          "Every lesson builds systematically on the previous one. The real-world production gotchas and architectural patterns are pure gold.",
-                      },
-                    ].map((sample, sIdx) => (
-                      <div
-                        key={sIdx}
-                        className="rounded-2xl border border-border/80 bg-card/60 p-5 space-y-3 shadow-xs"
-                      >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="flex items-center gap-3">
-                            <div className="size-10 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-sm shrink-0">
-                              {sample.initials}
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-xs text-foreground">{sample.name}</span>
-                                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400 px-1.5 py-0.2 rounded bg-emerald-500/10 border border-emerald-500/20">
-                                  <CheckCircle2 className="size-2.5" />
-                                  Verified
-                                </span>
-                              </div>
-                              <span className="text-[10px] text-muted-foreground">{sample.role} • {sample.date}</span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-0.5">
-                            {[1, 2, 3, 4, 5].map((star) => (
-                              <Star
-                                key={star}
-                                className={`size-3.5 ${
-                                  star <= sample.rating
-                                    ? "fill-amber-400 text-amber-400"
-                                    : "text-muted-foreground/30"
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        </div>
-
-                        <h4 className="text-xs font-bold text-foreground font-sans">
-                          {sample.title}
-                        </h4>
-
-                        <p className="text-xs text-muted-foreground leading-relaxed">
-                          {sample.comment}
-                        </p>
-                      </div>
-                    ))
+                    <p>No reviews available.</p>
                   )}
                 </div>
               </section>
@@ -1137,13 +805,13 @@ export default function CourseDetailPage() {
                   <div className="space-y-1">
                     <div className="flex items-baseline gap-3">
                       <span className="text-3xl font-black tracking-tight text-foreground font-sans">
-                        ${appliedCoupon
+                        {apiCourse.currency} {appliedCoupon
                           ? (Number(courseData.price || 0) * (1 - couponDiscount / 100)).toFixed(2)
                           : Number(courseData.price || 0).toFixed(2)}
                       </span>
                       {(courseData.originalPrice || appliedCoupon) && (
                         <span className="text-sm text-muted-foreground line-through font-medium">
-                          ${appliedCoupon ? Number(courseData.price || 0).toFixed(2) : Number(courseData.originalPrice || 0).toFixed(2)}
+                          {apiCourse.currency} {appliedCoupon ? Number(courseData.price || 0).toFixed(2) : Number(courseData.originalPrice || 0).toFixed(2)}
                         </span>
                       )}
                     </div>
@@ -1208,10 +876,10 @@ export default function CourseDetailPage() {
                   <div className="flex flex-col gap-3">
                     <Button
                       onClick={handleRegisterEnroll}
-                      disabled={isEnrolling}
+                      disabled={isCheckingOut}
                       className="w-full py-6 rounded-xl font-bold text-sm shadow-md shadow-primary/20 cursor-pointer"
                     >
-                      {isEnrolling ? (
+                      {isCheckingOut ? (
                         <Loader2 className="size-4 animate-spin mr-2" />
                       ) : (
                         <Sparkles className="size-4 mr-2" />
@@ -1219,33 +887,8 @@ export default function CourseDetailPage() {
                       <span>Register & Enroll Now</span>
                     </Button>
 
-                    <Button
-                      variant="outline"
-                      onClick={handleRegisterEnroll}
-                      className="w-full py-6 rounded-xl font-semibold text-sm border-border hover:bg-muted cursor-pointer"
-                    >
-                      Start Free Interactive Sandbox
-                    </Button>
-
-                    {/* Community Connect CTA */}
-                    <Link
-                      href={`/community?channel=${
-                        courseId === "c2"
-                          ? "comm-ai-rag"
-                          : courseId === "c3"
-                          ? "comm-dist-sys"
-                          : "comm-fullstack"
-                      }`}
-                      className="w-full py-3 px-4 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer text-center"
-                    >
-                      <MessagesSquare className="size-4" />
-                      <span>Join Course Community Channel</span>
-                    </Link>
                   </div>
 
-                  <div className="text-center text-xs text-muted-foreground">
-                    30-Day Money-Back Guarantee • Instant Sandbox Provisioning
-                  </div>
 
                   <div className="h-px w-full bg-border/60" />
 
@@ -1291,166 +934,36 @@ export default function CourseDetailPage() {
           </div>
         </div>
 
-        {/* Stripe Checkout Modal Dialog */}
-        <Dialog open={isStripeModalOpen} onOpenChange={setIsStripeModalOpen}>
-          <DialogContent className="max-w-md border-border/80 bg-neutral-950 p-6 sm:p-7 shadow-2xl">
-            <DialogHeader className="space-y-2 pb-4 border-b border-border/60">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="size-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-                    <CreditCard className="size-4" />
-                  </div>
-                  <div>
-                    <DialogTitle className="text-base font-semibold text-foreground">
-                      Stripe Secure Checkout
-                    </DialogTitle>
-                    <DialogDescription className="text-xs text-muted-foreground">
-                      256-bit encrypted card processing
-                    </DialogDescription>
-                  </div>
-                </div>
-                <Badge variant="outline" className="border-indigo-500/30 text-indigo-400 bg-indigo-500/5 text-[11px] font-mono">
-                  {stripeOrder?.currency?.toUpperCase() || "USD"} ${stripeOrder?.amount != null ? Number(stripeOrder.amount).toFixed(2) : Number(courseData.price || 0).toFixed(2)}
-                </Badge>
-              </div>
-            </DialogHeader>
-
-            <div className="space-y-4 pt-4">
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-1">
-                <p className="text-xs font-medium text-foreground line-clamp-1">{courseData.title}</p>
-                <p className="text-[11px] text-muted-foreground">Lifetime Access • Verified Certificate • Doubt Support</p>
-              </div>
-
-              {/* Cardholder Name */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">Cardholder Name</label>
-                <input
-                  type="text"
-                  value={stripeCard.name}
-                  onChange={(e) => setStripeCard((prev) => ({ ...prev, name: e.target.value }))}
-                  placeholder="Full Name as on Card"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-
-              {/* Card Number */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-muted-foreground">Card Number</label>
-                  <div className="flex items-center gap-1">
-                    <span className="text-[10px] font-mono px-1 rounded bg-neutral-800 text-neutral-300">VISA</span>
-                    <span className="text-[10px] font-mono px-1 rounded bg-neutral-800 text-neutral-300">MC</span>
-                    <span className="text-[10px] font-mono px-1 rounded bg-neutral-800 text-neutral-300">AMEX</span>
-                  </div>
-                </div>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={stripeCard.number}
-                    onChange={(e) => setStripeCard((prev) => ({ ...prev, number: e.target.value }))}
-                    placeholder="4242 •••• •••• 4242"
-                    maxLength={19}
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-primary pl-9"
-                  />
-                  <CreditCard className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                </div>
-              </div>
-
-              {/* Expiry, CVC & ZIP */}
-              <div className="grid grid-cols-3 gap-2">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Expires</label>
-                  <input
-                    type="text"
-                    value={stripeCard.exp}
-                    onChange={(e) => setStripeCard((prev) => ({ ...prev, exp: e.target.value }))}
-                    placeholder="MM/YY"
-                    maxLength={5}
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">CVC</label>
-                  <input
-                    type="text"
-                    value={stripeCard.cvc}
-                    onChange={(e) => setStripeCard((prev) => ({ ...prev, cvc: e.target.value }))}
-                    placeholder="123"
-                    maxLength={4}
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">ZIP / Postal</label>
-                  <input
-                    type="text"
-                    value={stripeCard.zip}
-                    onChange={(e) => setStripeCard((prev) => ({ ...prev, zip: e.target.value }))}
-                    placeholder="94103"
-                    maxLength={10}
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-              </div>
-
-              {/* Demo Test Card Quick Shortcut (non-production only) */}
-              {process.env.NEXT_PUBLIC_ENABLE_TEST_CARDS === "true" && (
-                <div className="flex items-center justify-between rounded-md bg-indigo-500/5 border border-indigo-500/20 px-3 py-2 text-[11px] text-muted-foreground">
-                  <span className="flex items-center gap-1.5 text-indigo-400 font-medium">
-                    <Sparkles className="size-3" /> Stripe Test Mode Active
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setStripeCard({
-                        name: "Alex Learner",
-                        number: "4242 4242 4242 4242",
-                        exp: "12/28",
-                        cvc: "424",
-                        zip: "94103",
-                      })
-                    }
-                    className="text-xs text-indigo-400 hover:text-indigo-300 font-medium underline underline-offset-2 cursor-pointer"
-                  >
-                    Auto-Fill Test Card
-                  </button>
-                </div>
-              )}
-
-              {/* Security Banner */}
-              <div className="flex items-center gap-2 text-[11px] text-muted-foreground/80 pt-1">
-                <Lock className="size-3 text-emerald-400 shrink-0" />
-                <span>Your payment credentials never touch LearnioX servers.</span>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsStripeModalOpen(false)}
-                  disabled={isStripeProcessing}
-                  className="w-1/3 text-xs"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  onClick={handleConfirmStripePayment}
-                  disabled={isStripeProcessing}
-                  className="w-2/3 text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/20"
-                >
-                  {isStripeProcessing ? (
-                    <>
-                      <Loader2 className="size-3.5 animate-spin mr-1.5" />
-                      Verifying...
-                    </>
-                  ) : (
-                    `Pay $${stripeOrder?.amount != null ? Number(stripeOrder.amount).toFixed(2) : Number(courseData.price || 0).toFixed(2)}`
-                  )}
-                </Button>
-              </div>
-            </div>
+        <Dialog open={isStripeModalOpen} onOpenChange={open => {
+          if (!isStripeProcessing) {
+            setIsStripeModalOpen(open)
+            if (!open) setStripeOrder(null)
+          }
+        }}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Pay with Stripe</DialogTitle></DialogHeader>
+            {stripeOrder && <StripeCard
+              key={stripeOrder.order_id}
+              publishableKey={stripeOrder.key_id}
+              secret={stripeOrder.client_secret}
+              orderId={stripeOrder.order_id}
+              busy={isStripeProcessing}
+              setBusy={setIsStripeProcessing}
+              label={`Pay ${stripeOrder.currency.toUpperCase()} ${stripeOrder.amount.toFixed(2)}`}
+              verify={async id => {
+                const verified = await verifyPayment({
+                  payment_id: stripeOrder.payment_id,
+                  provider_payment_id: id,
+                  provider_order_id: stripeOrder.order_id,
+                })
+                if (verified?.status !== "SUCCESS" || verified.payment_id !== stripeOrder.payment_id) {
+                  throw new Error("Enrollment unconfirmed")
+                }
+                setIsStripeModalOpen(false)
+                setStripeOrder(null)
+                router.push(`/courses/${courseId}/learn`)
+              }}
+            />}
           </DialogContent>
         </Dialog>
 
