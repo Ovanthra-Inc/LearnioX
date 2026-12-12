@@ -241,14 +241,8 @@ export default function InstitutionCoursesPage() {
             <Link href={`/institution/slug/${slug}#impact`} className="text-muted-foreground hover:text-foreground transition-colors">
               Impact
             </Link>
-            <Link href={`/institution/slug/${slug}#research`} className="text-muted-foreground hover:text-foreground transition-colors">
-              Research
-            </Link>
             <Link href={`/institution/slug/${slug}/courses`} className="text-primary font-bold border-b-2 border-primary pb-1">
               Curriculum Tracks
-            </Link>
-            <Link href={`/institution/slug/${slug}#campus`} className="text-muted-foreground hover:text-foreground transition-colors">
-              Facilities
             </Link>
           </nav>
 
@@ -613,64 +607,6 @@ export default function InstitutionCoursesPage() {
           </div>
         </section>
 
-        {/* 4. BOTTOM FEATURED SECTION: RECOMMENDED FOR YOU */}
-        <section className="bg-card/20 py-16 w-full border-t border-border/70">
-          <div className="max-w-7xl mx-auto px-4 sm:px-8 w-full space-y-6">
-            <div className="flex items-center gap-2">
-              <Flame className="size-5 text-amber-500 fill-amber-500" />
-              <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground font-sans">
-                Recommended by {institutionName}
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[
-                {
-                  title: 'Advanced Applied Systems & Cloud Computing',
-                  category: 'Technology',
-                  badge: 'Popular',
-                  image: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=400&auto=format&fit=crop&q=80',
-                },
-                {
-                  title: 'Quantum State Simulation & Cryogenic Systems',
-                  category: 'Science',
-                  badge: 'New',
-                  image: 'https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=400&auto=format&fit=crop&q=80',
-                },
-                {
-                  title: 'Zero-Trust Architecture & Multi-Tenant Governance',
-                  category: 'Security',
-                  badge: 'Highly Rated',
-                  image: 'https://images.unsplash.com/photo-1563986768609-322da13575f3?w=400&auto=format&fit=crop&q=80',
-                },
-              ].map((rec, i) => (
-                <div
-                  key={i}
-                  className="bg-card rounded-2xl border border-border/80 overflow-hidden flex relative group hover:border-primary/50 transition-all shadow-xs h-32 cursor-pointer"
-                >
-                  <div className="w-32 h-full shrink-0 overflow-hidden">
-                    <img
-                      src={rec.image}
-                      alt={rec.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  </div>
-                  <div className="p-4 flex flex-col justify-center flex-grow space-y-1">
-                    <h4 className="text-xs font-bold text-foreground line-clamp-2 group-hover:text-primary transition-colors font-sans">
-                      {rec.title}
-                    </h4>
-                    <p className="text-[11px] text-muted-foreground">{rec.category}</p>
-                    <span className="text-[10px] font-bold text-primary flex items-center gap-1 pt-0.5">
-                      <TrendingUp className="size-3" />
-                      <span>{rec.badge}</span>
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
       </main>
 
       {/* Institutional Footer */}
@@ -693,7 +629,6 @@ export default function InstitutionCoursesPage() {
           <div className="col-span-1 md:col-span-3 grid grid-cols-2 md:grid-cols-3 gap-8 text-xs text-muted-foreground">
             <div className="flex flex-col gap-2.5">
               <Link href={`/institution/slug/${slug}`} className="hover:text-primary transition-colors">Institutional Overview</Link>
-              <Link href={`/institution/slug/${slug}#research`} className="hover:text-primary transition-colors">Research Initiatives</Link>
               <Link href={`/institution/slug/${slug}/courses`} className="hover:text-primary transition-colors">Curriculum Catalog</Link>
             </div>
             <div className="flex flex-col gap-2.5">
