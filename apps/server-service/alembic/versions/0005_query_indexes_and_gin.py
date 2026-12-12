@@ -42,7 +42,7 @@ def upgrade() -> None:
         )
         op.execute(
             "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_community_messages_attachments_gin "
-            "ON community_messages USING gin (attachments);"
+            "ON community_messages USING gin ((attachments::jsonb));"
         )
 
 

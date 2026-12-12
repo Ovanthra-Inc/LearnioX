@@ -120,7 +120,10 @@ async def test_concurrent_coupon_usage_limit_rejection(payment_service):
 @pytest.mark.asyncio
 async def test_webhook_invalid_signature_rejection(payment_service):
     """Test webhook processing raises ForbiddenException on HMAC signature verification failure."""
-    with patch("app.services.payment_service.get_payment_provider") as mock_get_prov:
+    with (
+        patch("app.services.payment_service.settings.RAZORPAY_WEBHOOK_SECRET", "unit-test-only"),
+        patch("app.services.payment_service.get_payment_provider") as mock_get_prov,
+    ):
         mock_prov = MagicMock()
         mock_prov.verify_signature = AsyncMock(return_value=False)
         mock_get_prov.return_value = mock_prov
@@ -168,7 +171,10 @@ async def test_webhook_refund_revokes_enrollment(payment_service):
     }
     payload_bytes = json.dumps(payload_dict).encode("utf-8")
 
-    with patch("app.services.payment_service.get_payment_provider") as mock_get_prov:
+    with (
+        patch("app.services.payment_service.settings.RAZORPAY_WEBHOOK_SECRET", "unit-test-only"),
+        patch("app.services.payment_service.get_payment_provider") as mock_get_prov,
+    ):
         mock_prov = MagicMock()
         mock_prov.verify_signature = AsyncMock(return_value=True)
         mock_get_prov.return_value = mock_prov
