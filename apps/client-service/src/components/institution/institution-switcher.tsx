@@ -42,28 +42,6 @@ interface InstitutionSwitcherProps {
   }
 }
 
-// Fallback multi-organization list for seamless experience
-const DEFAULT_USER_ORGANIZATIONS: InstitutionSummary[] = [
-  {
-    id: "650df5bf-a541-40e6-91bc-a5b09a1daadc",
-    name: "Ovanthra Institute of Technology",
-    slug: "ovanthra-tech",
-    role: "OWNER",
-  },
-  {
-    id: "inst-global-academy",
-    name: "Global Cloud Engineering Academy",
-    slug: "global-cloud-academy",
-    role: "ADMIN",
-  },
-  {
-    id: "inst-quantum-lab",
-    name: "Nexus Quantum Systems Lab",
-    slug: "nexus-quantum",
-    role: "INSTRUCTOR",
-  },
-]
-
 export function InstitutionSwitcher({ currentInstitution }: InstitutionSwitcherProps) {
   const router = useRouter()
   const dispatch = useAppDispatch()
@@ -83,9 +61,9 @@ export function InstitutionSwitcher({ currentInstitution }: InstitutionSwitcherP
             role: item.user_role || item.role || "OWNER",
           }))
         }
-        return DEFAULT_USER_ORGANIZATIONS
+        return []
       } catch {
-        return DEFAULT_USER_ORGANIZATIONS
+        return []
       }
     },
   })
@@ -93,7 +71,7 @@ export function InstitutionSwitcher({ currentInstitution }: InstitutionSwitcherP
   const organizations = React.useMemo(() => {
     const list = myInstitutionsData && myInstitutionsData.length > 0
       ? myInstitutionsData
-      : DEFAULT_USER_ORGANIZATIONS
+      : []
 
     // Ensure the current active institution is always included
     const exists = list.some((org) => org.id === currentInstitution.id)
@@ -104,7 +82,7 @@ export function InstitutionSwitcher({ currentInstitution }: InstitutionSwitcherP
           name: currentInstitution.name || "Active Workspace",
           slug: currentInstitution.slug || "workspace",
           logo_url: currentInstitution.logo_url,
-          role: currentInstitution.role || "OWNER",
+          role: currentInstitution.role || "MEMBER",
         },
         ...list,
       ]
@@ -156,7 +134,7 @@ export function InstitutionSwitcher({ currentInstitution }: InstitutionSwitcherP
                 </span>
                 <span className="truncate text-[10px] text-primary group-hover:text-primary font-semibold transition-colors flex items-center gap-1 mt-0.5">
                   <span className="size-1.5 rounded-full bg-emerald-500 inline-block" />
-                  <span>ROLE: {currentInstitution.role || "OWNER"}</span>
+                  <span>ROLE: {currentInstitution.role || "MEMBER"}</span>
                 </span>
               </div>
 

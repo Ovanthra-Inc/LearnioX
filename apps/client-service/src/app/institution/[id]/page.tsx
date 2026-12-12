@@ -4,7 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient, ApiResponse } from '@/lib/api';
+import { apiClient, ApiResponse, requestData } from '@/lib/api';
 import { useAppDispatch } from '@/store/store';
 import { setActiveInstitution } from '@/store/slices/institutionSlice';
 import { toast } from 'sonner';
@@ -61,7 +61,7 @@ function InstitutionAdminContent() {
   const searchParams = useSearchParams();
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
-  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const institutionId = (params?.id as string) || '650df5bf-a541-40e6-91bc-a5b09a1daadc';
 
   const tabParam = searchParams.get('tab') as 'overview' | 'analytics' | 'members' | 'courses' | 'community' | 'settings' | null;
@@ -92,28 +92,11 @@ function InstitutionAdminContent() {
   }, [isAuthLoading, isAuthenticated, router, institutionId]);
 
   // 1. Fetch Institution Details
-  const { data: instData, isLoading: isInstLoading } = useQuery({
-    queryKey: ['institution-detail', institutionId],
-    queryFn: async () => {
-      try {
-        const res = await apiClient.get<any, ApiResponse<any>>(`/institutions/${institutionId}`);
-        return res.data;
-      } catch {
-        return {
-          id: institutionId,
-          name: 'Ovanthra Institute of Technology',
-          slug: 'ovanthra-tech',
-          tagline: 'Enterprise multi-tenant learning, cloud architecture, and AI assessment platform.',
-          description: 'Official verified educational institution providing hands-on cloud sandboxes, distributed systems tracks, and professional developer certifications.',
-          role: 'OWNER',
-          status: 'ACTIVE',
-          logo_url: null,
-          website: 'https://ovanthra.com',
-          created_at: new Date().toISOString(),
-        };
-      }
-    },
-    enabled: Boolean(institutionId),
+  const { data: instData, isLoading: isInstLoading, refetch: retryInstitution } = useQuery({
+    queryKey: ['institution-detail', institutionId, user?.id],
+    queryFn: () => requestData<{ id: string; name: string; slug: string; owner_id: string; user_role?: string; role?: string; logo_url?: string; description?: string }>(`/institutions/${institutionId}`),
+    enabled: isAuthenticated && Boolean(institutionId),
+    retry: false,
   });
 
   const institutionModulesQuery = useQuery({
@@ -144,64 +127,28 @@ function InstitutionAdminContent() {
   });
 
   // 2. Fetch Statistics
-  const { data: statsData } = useQuery({
-    queryKey: ['institution-stats', institutionId],
-    queryFn: async () => {
-      try {
-        const res = await apiClient.get<any, ApiResponse<any>>(`/institutions/${institutionId}/statistics`);
-        return res.data;
-      } catch {
-        return {
-          total_courses: 0,
-          total_students: 0,
-          total_instructors: 0,
-          average_rating: 0,
-        };
-      }
-    },
-    enabled: Boolean(institutionId),
+  const { data: stats } = useQuery({
+    queryKey: ['institution-stats', institutionId, user?.id],
+    queryFn: () => requestData<{ total_courses: number; total_students: number; total_instructors: number; average_rating: number }>(`/institutions/${institutionId}/statistics`),
+    enabled: isAuthenticated && Boolean(institutionId),
+    retry: false,
   });
 
 
   // 3. Fetch Members
-  const { data: membersData, isLoading: isMembersLoading } = useQuery({
-    queryKey: ['institution-members', institutionId],
-    queryFn: async () => {
-      try {
-        const res = await apiClient.get<any, ApiResponse<any>>(`/institutions/${institutionId}/members?limit=50`);
-        return res.data;
-      } catch {
-        return {
-          items: [
-            { id: 'm-1', user: { name: 'Dr. Sarah Chen', email: 'sarah.chen@ovanthra.edu' }, role: 'OWNER', joined_at: '2026-01-10' },
-            { id: 'm-2', user: { name: 'Alex Rivera', email: 'alex.rivera@ovanthra.edu' }, role: 'INSTRUCTOR', joined_at: '2026-01-15' },
-            { id: 'm-3', user: { name: 'Kavya Patel', email: 'kavya.patel@ovanthra.edu' }, role: 'TA', joined_at: '2026-02-01' },
-            { id: 'm-4', user: { name: 'Marcus Aurelius', email: 'marcus@ovanthra.edu' }, role: 'ADMIN', joined_at: '2026-02-10' },
-          ],
-        };
-      }
-    },
-    enabled: Boolean(institutionId),
+  const { data: membersData, isLoading: isMembersLoading, isError: membersFailed } = useQuery({
+    queryKey: ['institution-members', institutionId, user?.id],
+    queryFn: () => requestData<{ items: { id: string; name: string; email: string; status: string; role?: string }[] }>(`/institutions/${institutionId}/members?limit=50`),
+    enabled: isAuthenticated && Boolean(institutionId),
+    retry: false,
   });
 
   // 4. Fetch Courses
-  const { data: coursesData, isLoading: isCoursesLoading } = useQuery({
-    queryKey: ['institution-courses', institutionId],
-    queryFn: async () => {
-      try {
-        const res = await apiClient.get<any, ApiResponse<any>>(`/courses?page=1&limit=50`);
-        return res.data;
-      } catch {
-        return {
-          items: [
-            { id: 'c1', title: 'Full-Stack Web Development & Microservices Mastery', level: 'INTERMEDIATE', total_lessons: 32, status: 'PUBLISHED', enrolled_count: 3842 },
-            { id: 'c2', title: 'Applied AI, LLMs & Retrieval Augmented Generation (RAG)', level: 'ADVANCED', total_lessons: 24, status: 'PUBLISHED', enrolled_count: 5120 },
-            { id: 'c3', title: 'Distributed Systems & Cloud DevOps Engineering', level: 'ALL LEVELS', total_lessons: 28, status: 'PUBLISHED', enrolled_count: 1980 },
-          ],
-        };
-      }
-    },
-    enabled: Boolean(institutionId),
+  const { data: coursesData, isError: coursesFailed } = useQuery({
+    queryKey: ['institution-courses', institutionId, user?.id],
+    queryFn: () => requestData<{ items: any[] }>(`/courses?institution=${institutionId}&page=1&limit=50`),
+    enabled: isAuthenticated && Boolean(institutionId),
+    retry: false,
   });
 
   // 4. Fetch Institution Membership Plans & Subscription Mutation
@@ -233,6 +180,9 @@ function InstitutionAdminContent() {
     },
   });
 
+  const currentUserRole = (instData?.user_role || instData?.role ||
+    (user?.id && user.id === instData?.owner_id ? 'OWNER' : 'MEMBER')).toUpperCase();
+
   // Set active institution in Redux store
   useEffect(() => {
     if (instData) {
@@ -243,24 +193,17 @@ function InstitutionAdminContent() {
           name: instData.name,
           slug: instData.slug,
           logo_url: instData.logo_url,
-          role: instData.user_role || instData.role || 'OWNER',
+          role: currentUserRole,
         })
       );
     }
-  }, [instData, dispatch]);
+  }, [instData, currentUserRole, dispatch]);
 
-  const inst = instData || {
-    id: institutionId,
-    name: 'Ovanthra Institute of Technology',
-    slug: 'ovanthra-tech',
-    role: 'OWNER',
-  };
-  const stats = statsData || { total_courses: 8, total_students: 3842, total_instructors: 14, average_rating: 4.9 };
+  const inst = instData;
   const members = membersData?.items || [];
   const courses = coursesData?.items || [];
 
   // RBAC Role Resolution
-  const currentUserRole = (inst.user_role || inst.role || 'OWNER').toUpperCase();
   const isAdminOrOwner = ['OWNER', 'ADMIN'].includes(currentUserRole);
 
   const getTabTitle = () => {
@@ -283,7 +226,7 @@ function InstitutionAdminContent() {
   };
 
 
-  if (isAuthLoading || !isAuthenticated) {
+  if (isAuthLoading || !isAuthenticated || isInstLoading) {
     return (
       <div className="flex min-h-svh items-center justify-center bg-background">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -291,8 +234,18 @@ function InstitutionAdminContent() {
     );
   }
 
+  if (!inst) {
+    return (
+      <main role="alert" className="grid min-h-svh place-content-center gap-3 text-center">
+        <p>Unable to load this institution.</p>
+        <button className="underline" onClick={() => void retryInstitution()}>Retry</button>
+      </main>
+    );
+  }
+
   return (
     <SidebarProvider>
+      {coursesFailed && activeTab === 'courses' && <p role="alert">Unable to load courses.</p>}
       {/* 1. DEDICATED INSTITUTION SIDEBAR WITH MULTI-ORG SWITCHER */}
       <InstitutionSidebar
         institution={{
@@ -351,9 +304,8 @@ function InstitutionAdminContent() {
                       <BookOpen className="size-4 text-primary" />
                     </div>
                     <div className="text-2xl sm:text-3xl font-black text-foreground font-sans">
-                      {stats.total_courses || courses.length}
+                      {stats?.total_courses ?? '—'}
                     </div>
-                    <p className="text-[11px] text-emerald-500 font-medium">+2 authored this month</p>
                   </div>
 
                   <div className="rounded-2xl border border-border/80 bg-card/60 p-5 space-y-2 shadow-xs">
@@ -362,7 +314,7 @@ function InstitutionAdminContent() {
                       <Users className="size-4 text-emerald-400" />
                     </div>
                     <div className="text-2xl sm:text-3xl font-black text-foreground font-sans">
-                      {Number(stats.total_students || 0).toLocaleString()}
+                      {stats?.total_students?.toLocaleString() ?? '—'}
                     </div>
                     <p className="text-[11px] text-muted-foreground">Across all curricula tracks</p>
                   </div>
@@ -373,7 +325,7 @@ function InstitutionAdminContent() {
                       <Shield className="size-4 text-purple-400" />
                     </div>
                     <div className="text-2xl sm:text-3xl font-black text-foreground font-sans">
-                      {stats.total_instructors || members.length}
+                      {stats?.total_instructors ?? '—'}
                     </div>
                     <p className="text-[11px] text-muted-foreground">Verified educators</p>
                   </div>
@@ -384,7 +336,7 @@ function InstitutionAdminContent() {
                       <Award className="size-4 text-amber-400" />
                     </div>
                     <div className="text-2xl sm:text-3xl font-black text-foreground font-sans">
-                      {stats.average_rating ? `${Number(stats.average_rating).toFixed(1)} ★` : '—'}
+                      {stats?.average_rating ? `${Number(stats.average_rating).toFixed(1)} ★` : '—'}
                     </div>
 
                     <p className="text-[11px] text-muted-foreground">From verified reviews</p>
@@ -548,15 +500,17 @@ function InstitutionAdminContent() {
                 </div>
 
                 <div className="rounded-xl border border-border/80 bg-card overflow-hidden divide-y divide-border/60">
-                  {members.map((m: any) => (
+                  {membersFailed && <p role="alert">Unable to load members.</p>}
+                  {isMembersLoading && <p>Loading members…</p>}
+                  {members.map((m) => (
                     <div key={m.id} className="flex items-center justify-between p-3.5 text-xs">
                       <div className="flex items-center gap-3">
                         <div className="flex size-8 items-center justify-center rounded-full bg-secondary font-bold text-foreground">
-                          {m.user?.name?.slice(0, 2).toUpperCase() || 'U'}
+                          {m.name?.slice(0, 2).toUpperCase() || 'U'}
                         </div>
                         <div>
-                          <div className="font-bold text-foreground">{m.user?.name || 'Faculty Member'}</div>
-                          <div className="text-[11px] text-muted-foreground">{m.user?.email}</div>
+                          <div className="font-bold text-foreground">{m.name || 'Faculty Member'}</div>
+                          <div className="text-[11px] text-muted-foreground">{m.email}</div>
                         </div>
                       </div>
 
@@ -571,7 +525,7 @@ function InstitutionAdminContent() {
                               : 'bg-secondary text-muted-foreground border border-border'
                           )}
                         >
-                          {m.role}
+                          {m.role ?? m.status}
                         </span>
                       </div>
                     </div>

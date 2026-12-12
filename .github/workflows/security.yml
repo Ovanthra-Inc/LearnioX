@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, "codex/**"]
   schedule:
     - cron: '0 3 * * 1'
 
@@ -16,9 +16,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check full history with the standalone Gitleaks CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output gitleaks.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git --redact --log-opts="--all" "$GITHUB_WORKSPACE"
 
   python-security:
     name: Bandit & pip-audit (${{ matrix.service }})
@@ -41,7 +47,8 @@ jobs:
       - name: Run Bandit SAST
         run: bandit -r apps/${{ matrix.service }}/app -ll -q
       - name: Run pip-audit
-        run: pip-audit -r apps/${{ matrix.service }}/requirements.txt --ignore-vuln GHSA-0000-0000-0000 || true
+        if: success() || failure()
+        run: pip-audit -r apps/${{ matrix.service }}/requirements.txt
 
   node-security:
     name: npm audit (client-service)

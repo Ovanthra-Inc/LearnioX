@@ -172,6 +172,12 @@ jobs:
         run: npx tsc --noEmit
       - name: Build Next.js app
         run: npm run build
+      - name: Install Chromium with system dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Smoke test the standalone production client
+        env:
+          E2E_STANDALONE: "1"
+        run: npm run test:e2e
 
   infra-validation:
     name: Validate Compose & Helm Charts
