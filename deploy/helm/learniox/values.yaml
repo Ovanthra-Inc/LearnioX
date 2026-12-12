@@ -44,7 +44,7 @@ ingress:
 apiGateway:
   replicaCount: 2
   image:
-    repository: learniox/api-gateway
+    repository: ghcr.io/ovanthra-inc/learniox-api-gateway
     tag: "1.2.0"
   port: 8080
   resources:
@@ -73,7 +73,7 @@ apiGateway:
 serverService:
   replicaCount: 3
   image:
-    repository: learniox/server-service
+    repository: ghcr.io/ovanthra-inc/learniox-server-service
     tag: "1.2.0"
   port: 8000
   resources:
@@ -106,7 +106,7 @@ serverService:
 liveService:
   replicaCount: 2
   image:
-    repository: learniox/live-service
+    repository: ghcr.io/ovanthra-inc/learniox-live-service
     tag: "1.2.0"
   port: 8003
   resources:
@@ -134,7 +134,7 @@ liveService:
 aiService:
   replicaCount: 2
   image:
-    repository: learniox/ai-service
+    repository: ghcr.io/ovanthra-inc/learniox-ai-service
     tag: "1.2.0"
   port: 8001
   resources:
@@ -162,7 +162,7 @@ aiService:
 clientService:
   replicaCount: 2
   image:
-    repository: learniox/client-service
+    repository: ghcr.io/ovanthra-inc/learniox-client-service
     tag: "1.2.0"
   port: 3000
   resources:
@@ -190,7 +190,7 @@ clientService:
 taskWorker:
   replicaCount: 2
   image:
-    repository: learniox/server-service
+    repository: ghcr.io/ovanthra-inc/learniox-server-service
     tag: "1.2.0"
   command: ["python", "-m", "app.worker"]
   resources:

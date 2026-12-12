@@ -13,7 +13,13 @@ permissions:
   attestations: write
 
 jobs:
+  validate:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build-and-push:
+    needs: validate
     name: Build & Push (${{ matrix.service }})
     runs-on: ubuntu-latest
     strategy:
@@ -38,7 +44,7 @@ jobs:
         id: meta
         run: |
           SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
-          IMAGE="ghcr.io/${{ github.repository_owner }}/learniox-${{ matrix.service }}"
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/learniox-${{ matrix.service }}"
           echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
           echo "sha_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
       - name: Build & load for Trivy scan
@@ -80,3 +86,15 @@ jobs:
           subject-name: ${{ steps.meta.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+
+  stage:
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/cd-staging.yml
+    secrets: inherit
+
+  release:
+    needs: build-and-push
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/cd-production.yml
+    secrets: inherit

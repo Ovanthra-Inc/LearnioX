@@ -1,12 +1,12 @@
 # LearnioX Client Service (`client-service`)
 
-The **Client Service** is the web application user interface for the **LearnioX** platform. Built using Next.js 14 (App Router), React 18, Tailwind CSS, Shadcn UI Radix primitives, Redux Toolkit (RTK), TanStack React Query v5, and Sonner toast notifications.
+The **Client Service** is the web application user interface for the **LearnioX** platform. Built using Next.js 15 (App Router), React 19, Tailwind CSS, Shadcn UI Radix primitives, Redux Toolkit (RTK), TanStack React Query v5, and Sonner toast notifications.
 
 ---
 
 ## 🎨 Tech Stack & Architecture
 
-- **Framework**: Next.js 14 (App Router, Standalone output)
+- **Framework**: Next.js 15 (App Router, Standalone output)
 - **UI Library**: Shadcn UI (Radix UI primitives + Tailwind CSS utility classes)
 - **Theming**: Dark & Light Mode (`next-themes` / ThemeProvider) with dark mode default
 - **State Management**: Redux Toolkit (RTK) (`@reduxjs/toolkit`, `react-redux`) for global app state (auth session, user profile)
@@ -33,7 +33,7 @@ The **Client Service** is the web application user interface for the **LearnioX*
 
 ```bash
 # Install dependencies
-npm install --legacy-peer-deps
+npm ci
 
 # Development server
 npm run dev

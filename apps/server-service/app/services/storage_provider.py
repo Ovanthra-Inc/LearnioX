@@ -190,7 +190,7 @@ class R2StorageProvider(StorageProvider):
             part_threshold = 5 * 1024 * 1024
             buffer = bytearray()
             upload_id: Optional[str] = None
-            parts: List[Dict[str, Any]] = []
+            parts: list[Dict[str, Any]] = []
             part_number = 1
 
             async with session.client(**client_kwargs) as s3:

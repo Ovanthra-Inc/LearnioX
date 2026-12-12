@@ -1,5 +1,5 @@
 # ==============================================================================
-# LearnioX Client-Service (Next.js 14) Multi-Stage Dockerfile
+# LearnioX Client-Service (Next.js 15) Multi-Stage Dockerfile
 # ==============================================================================
 
 FROM node:20-alpine AS base
