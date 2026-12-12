@@ -72,85 +72,6 @@ interface InstitutionItem {
   is_user_owned?: boolean;
 }
 
-// Curated network institutions for enterprise discovery
-const CURATED_DISCOVERY_INSTITUTIONS: InstitutionItem[] = [
-  {
-    id: "ovanthra-tech",
-    name: "Ovanthra Institute of Technology",
-    slug: "ovanthra-tech",
-    tagline: "Autonomous systems, high-concurrency microservices, and distributed architecture.",
-    description: "An elite technical engineering academy providing deep, battle-tested curricula on distributed microservices, multi-tenant cloud platforms, and autonomous AI systems.",
-    status: "Active Deployment",
-    logo_url: "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=160&auto=format&fit=crop&q=80",
-    sector: "Education",
-    specialization: "Distributed Systems",
-    region: "Global",
-    active_projects: 8,
-    partner_since: 2024,
-    is_verified: true,
-  },
-  {
-    id: "nexus-quantum",
-    name: "Nexus Quantum Research Institute",
-    slug: "nexus-quantum",
-    tagline: "Post-classical computational frameworks & quantum cybersecurity research.",
-    description: "Pioneering post-classical computational frameworks for secure distributed modeling, post-quantum cryptography, and complex systems simulation.",
-    status: "Active Deployment",
-    logo_url: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=160&auto=format&fit=crop&q=80",
-    sector: "Research",
-    specialization: "Quantum Computing",
-    region: "APAC",
-    active_projects: 6,
-    partner_since: 2023,
-    is_verified: true,
-  },
-  {
-    id: "cloud-collective",
-    name: "Distributed Systems & Cloud Collective",
-    slug: "cloud-collective",
-    tagline: "Kubernetes orchestration, edge proxy infrastructure, and event-driven stream topologies.",
-    description: "Engineering collective dedicated to deep DevOps pipelines, Kubernetes orchestrators, Kafka message broker topologies, and zero-downtime blue/green rollouts.",
-    status: "Scaling",
-    logo_url: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=160&auto=format&fit=crop&q=80",
-    sector: "Development",
-    specialization: "Cloud Infrastructure",
-    region: "North America",
-    active_projects: 7,
-    partner_since: 2022,
-    is_verified: true,
-  },
-  {
-    id: "ai-research-academy",
-    name: "Applied AI Research Academy",
-    slug: "ai-research-academy",
-    tagline: "Enterprise foundational AI, vector retrieval, and multi-modal autonomous agents.",
-    description: "Empowering developers and enterprise engineering teams with hands-on sandboxes, cloud compiler pipelines, and multi-modal AI agent architecture.",
-    status: "Active Deployment",
-    logo_url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=160&auto=format&fit=crop&q=80",
-    sector: "Education",
-    specialization: "Artificial Intelligence",
-    region: "Global",
-    active_projects: 10,
-    partner_since: 2023,
-    is_verified: true,
-  },
-  {
-    id: "aegis-cyber-defense",
-    name: "Aegis Cyber Defense Alliance",
-    slug: "aegis-cyber-defense",
-    tagline: "Zero-trust governance, kernel memory safety, and offensive penetration engineering.",
-    description: "Global consortium of security engineers providing offensive security labs, kernel exploitation defense courses, and compliance governance training.",
-    status: "Active Deployment",
-    logo_url: "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=160&auto=format&fit=crop&q=80",
-    sector: "Security",
-    specialization: "Cloud & DevSecOps",
-    region: "EMEA",
-    active_projects: 5,
-    partner_since: 2021,
-    is_verified: true,
-  },
-];
-
 const SECTOR_FILTERS = [
   "All Sectors",
   "Education",
@@ -187,29 +108,21 @@ function InstitutionDiscoveryContent() {
   const [instSector, setInstSector] = useState('Education');
 
   // 1. Fetch user's own managed institutions from backend
-  const { data: userInstitutionsData, isLoading: isUserInstLoading } = useQuery({
+  const { data: userInstitutionsData, isLoading: isUserInstLoading, isError: managedError } = useQuery({
     queryKey: ['my-institutions'],
     queryFn: async () => {
-      try {
-        const res = await apiClient.get<any, ApiResponse<any>>('/institutions/my');
-        return res.data;
-      } catch {
-        return [];
-      }
+      const res = await apiClient.get<any, ApiResponse<any>>('/institutions/my');
+      return res.data;
     },
     enabled: isAuthenticated,
   });
 
   // 2. Fetch public institutions directory from backend
-  const { data: publicInstitutionsData } = useQuery({
+  const { data: publicInstitutionsData, isLoading: loadingPublic, isError: publicError } = useQuery({
     queryKey: ['public-institutions'],
     queryFn: async () => {
-      try {
-        const res = await apiClient.get<any, ApiResponse<any>>('/institutions?page=1&limit=20');
-        return res.data;
-      } catch {
-        return [];
-      }
+      const res = await apiClient.get<any, ApiResponse<any>>('/institutions?page=1&limit=20');
+      return res.data;
     },
   });
 
@@ -238,38 +151,19 @@ function InstitutionDiscoveryContent() {
     },
   });
 
-  // Combine curated + real institutions
-  const combinedInstitutions = useMemo<InstitutionItem[]>(() => {
-    const userOwnedList = Array.isArray(userInstitutionsData)
-      ? userInstitutionsData
-      : (userInstitutionsData?.items || []);
-
-    const userOwnedMap: InstitutionItem[] = userOwnedList.map((inst: any) => ({
-      id: inst.id,
-      name: inst.name,
-      slug: inst.slug || inst.id,
-      tagline: inst.tagline || 'Managed Enterprise Learning Workspace',
-      description: inst.description || inst.tagline || 'Official institutional partner organization on LearnioX.',
-      status: inst.status || 'Active Deployment',
-      logo_url: inst.logo_url || '',
-      sector: 'Education',
-      specialization: 'Custom Curriculum',
-      region: 'Global',
-      capital_managed: '$10M+',
-      active_projects: inst.courses_count || 1,
-      partner_since: new Date(inst.created_at || Date.now()).getFullYear(),
-      is_verified: true,
-      is_user_owned: true,
-    }));
-
-    // Filter out duplicates by slug or name
-    const existingSlugs = new Set(userOwnedMap.map((i) => i.slug));
-    const uniqueCurated = CURATED_DISCOVERY_INSTITUTIONS.filter(
-      (c) => !existingSlugs.has(c.slug)
-    );
-
-    return [...userOwnedMap, ...uniqueCurated];
-  }, [userInstitutionsData]);
+  const combinedInstitutions = useMemo(() => {
+    const byId = new Map<string, InstitutionItem>();
+    for (const [data, managed] of [[publicInstitutionsData, false], [userInstitutionsData, true]] as const) {
+      for (const inst of Array.isArray(data) ? data : data?.items || []) {
+        byId.set(inst.id, {
+          ...inst,
+          is_user_owned: managed,
+          partner_since: inst.created_at ? new Date(inst.created_at).getFullYear() : undefined,
+        });
+      }
+    }
+    return Array.from(byId.values());
+  }, [userInstitutionsData, publicInstitutionsData]);
 
   // Filter based on search query, sector, and scope tab
   const filteredInstitutions = useMemo(() => {
@@ -591,7 +485,8 @@ function InstitutionDiscoveryContent() {
 
           {/* Vertical Feed of Institutional Cards */}
           <div className="w-full flex flex-col gap-6">
-            {filteredInstitutions.length === 0 ? (
+            {(managedError || publicError) && <p role="alert">Some institutions could not be loaded.</p>}
+            {isUserInstLoading || loadingPublic ? <p role="status">Loading institutions…</p> : filteredInstitutions.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border bg-card/40 p-12 text-center space-y-3">
                 <Building2 className="size-10 mx-auto text-muted-foreground/60" />
                 <h3 className="text-sm font-bold text-foreground">No institutions found</h3>
@@ -680,7 +575,7 @@ function InstitutionDiscoveryContent() {
                                 !isDeployment && !isScaling && !isReview && 'bg-muted-foreground'
                               )}
                             />
-                            <span>{inst.status || 'Active Deployment'}</span>
+                            <span>{inst.status || 'Unknown'}</span>
                           </span>
                         </div>
 
@@ -718,7 +613,7 @@ function InstitutionDiscoveryContent() {
                               Curriculum
                             </div>
                             <div className="text-sm sm:text-base font-bold text-foreground">
-                              {inst.active_projects || 6} Courses
+                              {inst.tagline || inst.slug}
                             </div>
                           </div>
 
@@ -727,7 +622,7 @@ function InstitutionDiscoveryContent() {
                               Access Level
                             </div>
                             <div className="text-sm sm:text-base font-bold text-foreground">
-                              {inst.is_user_owned ? 'Your Studio' : 'Verified Academy'}
+                              {inst.is_user_owned ? 'Your Studio' : inst.is_verified ? 'Verified Academy' : 'Academy'}
                             </div>
                           </div>
 
@@ -736,7 +631,7 @@ function InstitutionDiscoveryContent() {
                               Established
                             </div>
                             <div className="text-sm sm:text-base font-bold text-foreground">
-                              Since {inst.partner_since || 2024}
+                              {inst.partner_since ? `Since ${inst.partner_since}` : '—'}
                             </div>
                           </div>
                         </div>
