@@ -84,3 +84,29 @@ test('educator signs in and views statistics for the requested studio @smoke', a
   await expect(page).toHaveURL(/\/institution\/example-school$/);
   await expect(page.getByText('731', { exact: true })).toBeVisible();
 });
+
+test('studio retries unavailable data and renders real member records @smoke', async ({ page }) => {
+  let attempts = 0;
+  const user = { id: 'teacher', name: 'Teacher' };
+  await page.route('**/api/v1/**', route => {
+    const url = new URL(route.request().url());
+    const ok = (data: unknown) => route.fulfill({ json: { success: true, data } });
+    if (url.pathname.endsWith('/auth/me')) return ok(user);
+    if (url.pathname.endsWith('/institutions/team')) {
+      if (++attempts === 1) return route.fulfill({ status: 503, json: {} });
+      return ok({ id: 'team', name: 'Team Academy', slug: 'team', owner_id: user.id });
+    }
+    if (url.pathname.endsWith('/team/members')) {
+      return ok({ items: [{ id: 'm', name: 'Test Faculty', email: 'teacher@example.test', status: 'ACTIVE' }] });
+    }
+    return ok([]);
+  });
+  const courses = page.waitForRequest(request => new URL(request.url()).pathname.endsWith('/courses'));
+  await page.goto('/institution/team?tab=members');
+  await expect(page.getByText('Unable to load this institution.')).toBeVisible();
+  await expect(page.getByText('Test Faculty')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('Test Faculty')).toBeVisible();
+  await expect(page.getByText('teacher@example.test')).toBeVisible();
+  expect(new URL((await courses).url()).searchParams.get('institution')).toBe('team');
+});
