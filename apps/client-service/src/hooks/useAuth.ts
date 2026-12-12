@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api/client';
 import { API_ENDPOINTS } from '@/lib/api/endpoints';
 import { useAppDispatch, useAppSelector } from '@/store/store';
-import { setUser, logout as logoutAction } from '@/store/slices/authSlice';
+import { setUser, setLoading, logout as logoutAction } from '@/store/slices/authSlice';
 import {
   ApiResponse,
   UserProfile,
@@ -22,26 +22,25 @@ export function useAuth() {
   const { user, isAuthenticated, loading } = useAppSelector((state) => state.auth);
 
   // Fetch authenticated user profile using HttpOnly cookie or Bearer token
-  const { data: profileData, isLoading: isProfileLoading, isError, error } = useQuery({
+  const { data: profileData, isLoading: isProfileLoading, isError, error, refetch } = useQuery({
     queryKey: ['auth', 'me'],
     queryFn: async () => {
       const res = await apiClient.get<any, ApiResponse<UserProfile>>(API_ENDPOINTS.AUTH.ME);
-      return res?.data || res;
+      if (!res.data?.id) throw new Error('Invalid session response');
+      return res.data;
     },
     retry: false,
     staleTime: 1000 * 60 * 5, // 5 minutes cache
   });
 
+  const status = (error as any)?.response?.status ?? (error as any)?.status;
   useEffect(() => {
-    if (profileData && profileData.id) {
+    if (isError) {
+      dispatch(status === 401 ? logoutAction() : setLoading(false));
+    } else if (profileData) {
       dispatch(setUser({ user: profileData }));
-    } else if (isError) {
-      const status = (error as any)?.response?.status || (error as any)?.status;
-      if (status === 401) {
-        dispatch(logoutAction());
-      }
     }
-  }, [profileData, isError, error, dispatch]);
+  }, [profileData, isError, status, dispatch]);
 
   // Google OAuth URL fetcher
   const fetchGoogleAuthUrl = async () => {
@@ -162,6 +161,8 @@ export function useAuth() {
     user,
     isAuthenticated,
     isLoading: loading || isProfileLoading,
+    sessionUnavailable: isError && status !== 401,
+    retrySession: refetch,
     fetchGoogleAuthUrl,
     loginWithCode: loginWithCodeMutation.mutateAsync,
     isLoggingIn: loginWithCodeMutation.isPending,
