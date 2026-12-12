@@ -56,3 +56,57 @@ test.describe('LearnioX Critical Smoke Journeys @smoke', () => {
     expect(refreshToken).toBeNull();
   });
 });
+
+test('educator signs in and views statistics for the requested studio @smoke', async ({ page }) => {
+  const user = { id: 'educator', name: 'Sample Educator', role: 'INSTRUCTOR' };
+  let signedIn = false;
+  await page.route('**/api/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const ok = (data: unknown) => route.fulfill({ json: { success: true, data } });
+    if (path.endsWith('/auth/login') && route.request().method() === 'POST') {
+      signedIn = true;
+      return ok({ user });
+    }
+    if (path.endsWith('/auth/me') && signedIn) return ok(user);
+    if (path.includes('/auth/')) return route.fulfill({ status: 401, json: {} });
+    if (path.endsWith('/institutions/example-school')) {
+      return ok({ id: 'example-school', name: 'Example School', slug: 'example-school', role: 'OWNER' });
+    }
+    if (path.endsWith('/institutions/example-school/statistics')) {
+      return ok({ total_students: 731, total_courses: 12, total_instructors: 4 });
+    }
+    return ok([]);
+  });
+  await page.goto('/login?redirect=%2Finstitution%2Fexample-school');
+  await page.locator('input[type=email]').fill('educator@example.test');
+  await page.locator('input[type=password]').fill('playwright-fixture-only');
+  await page.locator('button[type=submit]').click();
+  await expect(page).toHaveURL(/\/institution\/example-school$/);
+  await expect(page.getByText('731', { exact: true })).toBeVisible();
+});
+
+test('studio retries unavailable data and renders real member records @smoke', async ({ page }) => {
+  let attempts = 0;
+  const user = { id: 'teacher', name: 'Teacher' };
+  await page.route('**/api/v1/**', route => {
+    const url = new URL(route.request().url());
+    const ok = (data: unknown) => route.fulfill({ json: { success: true, data } });
+    if (url.pathname.endsWith('/auth/me')) return ok(user);
+    if (url.pathname.endsWith('/institutions/team')) {
+      if (++attempts === 1) return route.fulfill({ status: 503, json: {} });
+      return ok({ id: 'team', name: 'Team Academy', slug: 'team', owner_id: user.id });
+    }
+    if (url.pathname.endsWith('/team/members')) {
+      return ok({ items: [{ id: 'm', name: 'Test Faculty', email: 'teacher@example.test', status: 'ACTIVE' }] });
+    }
+    return ok([]);
+  });
+  const courses = page.waitForRequest(request => new URL(request.url()).pathname.endsWith('/courses'));
+  await page.goto('/institution/team?tab=members');
+  await expect(page.getByText('Unable to load this institution.')).toBeVisible();
+  await expect(page.getByText('Test Faculty')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('Test Faculty')).toBeVisible();
+  await expect(page.getByText('teacher@example.test')).toBeVisible();
+  expect(new URL((await courses).url()).searchParams.get('institution')).toBe('team');
+});
