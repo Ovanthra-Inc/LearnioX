@@ -151,4 +151,14 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        import traceback
+
+        frames = traceback.extract_tb(exc.__traceback__)
+        line = next(f.lineno for f in reversed(frames) if f.name == "main")
+        print(
+            f"::error file=tests/journeys.py,line={line}::Journey failed with {type(exc).__name__}"
+        )
+        raise

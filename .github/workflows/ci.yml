@@ -141,7 +141,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Upgrade & check server-service migrations
         working-directory: apps/server-service
-        env:
+        env: &integration_env
           ENVIRONMENT: test
           POSTGRES_PASSWORD: "ci_postgres_password"
           DATABASE_URL: "postgresql+asyncpg://postgres:ci_postgres_password@localhost:5432/learniox_ci"
@@ -151,6 +151,10 @@ jobs:
           alembic upgrade head
           alembic check
           INTEGRATION_DATABASE_URL="$DATABASE_URL" pytest -q -m integration
+      - name: Run HTTP journeys against server-service
+        working-directory: apps/server-service
+        env: *integration_env
+        run: |
           export AUTO_SEED=false PAYMENT_PROVIDER=mock STORAGE_PROVIDER=local
           export UPLOAD_DIR="$RUNNER_TEMP/journey-uploads"
           python -m uvicorn app.main:app --host 127.0.0.1 --port 58000 --no-access-log &
