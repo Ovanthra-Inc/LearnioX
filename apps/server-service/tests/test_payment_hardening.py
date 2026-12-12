@@ -214,7 +214,10 @@ async def test_process_webhook_requires_non_empty_secret(payment_service):
     from app.core.exceptions import ValidationException
 
     payload_bytes = json.dumps({"event": "order.paid"}).encode("utf-8")
-    with patch("app.services.payment_service.settings.RAZORPAY_WEBHOOK_SECRET", ""):
+    with (
+        patch("app.services.payment_service.settings.RAZORPAY_WEBHOOK_SECRET", ""),
+        patch("app.services.payment_service.get_payment_provider"),
+    ):
         with pytest.raises(ValidationException) as exc_info:
             await payment_service.process_webhook("razorpay", payload_bytes, "sig")
         assert exc_info.value.error_code == "WEBHOOK_NOT_CONFIGURED"
