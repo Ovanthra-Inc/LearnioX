@@ -61,102 +61,6 @@ interface Module {
   lessons: Lesson[]
 }
 
-const COURSE_PLAYLIST_DATA: {
-  tag: string
-  title: string
-  subtitle: string
-  modules: Module[]
-} = {
-  tag: "DEVOPS PLAYLIST",
-  title: "Autonomous AI DevOps & Infrastructure Agents Series",
-  subtitle:
-    "A masterclass series on building production-grade AI agents for Kubernetes self-healing, CI/CD triage, GitOps Terraform drift remediation, and deterministic safety telemetry.",
-  modules: [
-    {
-      id: "mod-1",
-      title: "MODULE 1: AGENTIC CONTROL PLANE & K8S SELF-HEALING",
-      lessons: [
-        {
-          id: "l-1",
-          title: "Autonomous AI DevOps Agents Part 1: Control Plane Architecture & Guardrails",
-          duration: "18:30",
-          readTime: "4 min read",
-          completed: true,
-          description:
-            "Architecting safe non-deterministic autonomous agents. We define strict RBAC execution boundaries, sandbox isolation layers with gVisor, and fail-safe deterministic circuit breakers.",
-          transcript:
-            "Welcome to Part 1 of the Autonomous AI DevOps Agents masterclass. Today, we delve into orchestrating self-healing AI agents directly on production Kubernetes clusters while keeping non-deterministic hallucinations under rigorous guardrails...",
-        },
-        {
-          id: "l-2",
-          title: "Autonomous AI DevOps Agents Part 2: Kubernetes Self-Healing Watchers",
-          duration: "24:15",
-          readTime: "6 min read",
-          completed: false,
-          description:
-            "Writing asynchronous Kubernetes API watchers that ingest CrashLoopBackOff events, generate root-cause hypotheses, and execute remediation workflows.",
-        },
-      ],
-    },
-    {
-      id: "mod-2",
-      title: "MODULE 2: AUTOMATED TRIAGE & INFRASTRUCTURE-AS-CODE",
-      lessons: [
-        {
-          id: "l-3",
-          title: "Autonomous AI DevOps Agents Part 3: Automated Incident Triage & Log Corroboration",
-          duration: "21:40",
-          readTime: "5 min read",
-          completed: false,
-          description:
-            "Correlating distributed trace IDs across vector database embeddings, Loki log clusters, and Prometheus metric anomalies to formulate diagnostic runbooks.",
-        },
-        {
-          id: "l-4",
-          title: "Autonomous AI DevOps Agents Part 4: GitOps & Terraform State Drift Remediation",
-          duration: "28:10",
-          readTime: "7 min read",
-          completed: false,
-          description:
-            "Generating verified Terraform pull requests to automatically heal cloud configuration drift with automated plan validation.",
-        },
-      ],
-    },
-    {
-      id: "mod-3",
-      title: "MODULE 3: KERNEL TELEMETRY, FINOPS & PRODUCTION GUARDRAILS",
-      lessons: [
-        {
-          id: "l-5",
-          title: "Autonomous AI DevOps Agents Part 5: eBPF Kernel Telemetry & Real-Time Tracing",
-          duration: "26:50",
-          readTime: "5 min read",
-          completed: false,
-          description:
-            "Deploying eBPF kernel probes to observe network packet latency, system call interceptions, and agentic process security bounds.",
-        },
-        {
-          id: "l-6",
-          title: "Autonomous AI DevOps Agents Part 6: FinOps Token Cost Optimization & Routing",
-          duration: "19:25",
-          readTime: "4 min read",
-          completed: false,
-          description:
-            "Building multi-model cascading routers that route easy tasks to lightweight SLMs and reserve reasoning-heavy tasks for frontier LLMs.",
-        },
-        {
-          id: "l-7",
-          title: "Autonomous AI DevOps Agents Part 7: OpenTelemetry Regression Eval Suites",
-          duration: "32:00",
-          readTime: "8 min read",
-          completed: false,
-          description:
-            "Building continuous CI evaluation test suites with prompt perturbation, latency baselines, and safety metric thresholds.",
-        },
-      ],
-    },
-  ],
-}
 
 export default function CourseLearningWorkspacePage() {
   const params = useParams()
@@ -190,8 +94,8 @@ export default function CourseLearningWorkspacePage() {
         id: mod.id,
         title: mod.title.toUpperCase(),
         lessons: mod.lessons.map((l) => {
-          const mins = Math.floor((l.duration || 600) / 60)
-          const secs = (l.duration || 600) % 60
+          const mins = Math.floor((l.duration || 0) / 60)
+          const secs = (l.duration || 0) % 60
           const fileId = l.content?.file_id
           const videoUrl = fileId
             ? `/api/v1/storage/files/${fileId}/preview`
@@ -202,7 +106,7 @@ export default function CourseLearningWorkspacePage() {
             duration: `${mins}:${secs < 10 ? "0" : ""}${secs}`,
             readTime: `${Math.max(1, Math.round(mins / 3))} min read`,
             completed: l.status === "COMPLETED",
-            description: l.description || "Video lecture and interactive lesson walkthrough.",
+            description: l.description,
             transcript: l.content?.text_content || undefined,
             videoUrl: videoUrl || undefined,
             contentType: l.content?.content_type || l.lesson_type,
@@ -438,30 +342,47 @@ export default function CourseLearningWorkspacePage() {
   } | null>(null)
 
   // Fetch Quiz when lesson is of type QUIZ
+  const [attempt, setAttempt] = useState<string | null>(null)
+  const currentQuiz = useRef<string | null>(null)
   useEffect(() => {
-    if (!activeLessonId || activeLessonId === "empty") return
+    let cancelled = false
+    currentQuiz.current = null
+    setActiveQuiz(null)
+    setQuizQuestions([])
     setQuizResult(null)
+    setAttempt(null)
     setUserQuizAnswers({})
-
-    apiClient
-      .get(`/lessons/${activeLessonId}/quizzes`)
-      .then(async (res: any) => {
-        const quizzes = res?.data || []
-        if (quizzes.length > 0) {
-          const quiz = quizzes[0]
-          setActiveQuiz(quiz)
-          const qRes: any = await apiClient.get(`/quizzes/${quiz.id}/questions`)
-          setQuizQuestions(qRes?.data || [])
-        } else {
-          setActiveQuiz(null)
-          setQuizQuestions([])
-        }
-      })
-      .catch(() => {
-        setActiveQuiz(null)
-        setQuizQuestions([])
-      })
+    if (!activeLessonId || activeLessonId === "empty") return
+    async function loadQuiz() {
+      const res: any = await apiClient.get(`/lessons/${activeLessonId}/quizzes`)
+      const quiz = res.data?.find((item: any) => item.status === "PUBLISHED")
+      if (!quiz || cancelled) return
+      const questions: any = await apiClient.get(`/quizzes/${quiz.id}/questions`)
+      if (cancelled) return
+      currentQuiz.current = quiz.id
+      setActiveQuiz(quiz)
+      setQuizQuestions(questions.data || [])
+    }
+    loadQuiz().catch(() => {
+      if (!cancelled) setActiveQuiz(null)
+    })
+    return () => { cancelled = true }
   }, [activeLessonId])
+
+  async function startQuiz() {
+    if (!activeQuiz || isSubmittingQuiz) return
+    setIsSubmittingQuiz(true)
+    try {
+      const res: any = await apiClient.post(`/quizzes/${activeQuiz.id}/start`, {})
+      if (currentQuiz.current !== activeQuiz.id) return
+      if (!res.data?.attempt_id || res.data.quiz_id !== activeQuiz.id) throw new Error()
+      setAttempt(res.data.attempt_id)
+    } catch {
+      toast.error("Unable to start the quiz. Check your remaining attempts.")
+    } finally {
+      setIsSubmittingQuiz(false)
+    }
+  }
 
   // 15-second heartbeat to record progress when playing
   useEffect(() => {
@@ -507,12 +428,7 @@ export default function CourseLearningWorkspacePage() {
   const transcriptCues = useMemo(() => {
     const raw = currentLesson.transcript || ""
     if (!raw) {
-      return [
-        { id: "c-0", start: 0, end: 120, time: "00:00", text: "Welcome to this lecture. Let's start with the architectural principles and core foundations." },
-        { id: "c-1", start: 120, end: 300, time: "02:00", text: "Examining runtime configuration, service isolation, and execution bounds." },
-        { id: "c-2", start: 300, end: 540, time: "05:00", text: "Deep dive into production deployment telemetry, tracing, and distributed logs." },
-        { id: "c-3", start: 540, end: 720, time: "09:00", text: "Hands-on implementation review and summary of best practices." },
-      ]
+      return []
     }
 
     const lines = raw.split("\n").filter((l) => l.trim().length > 0)
@@ -688,19 +604,7 @@ export default function CourseLearningWorkspacePage() {
   }
 
   const handleSubmitQuiz = async () => {
-    if (!activeQuiz) {
-      // Fallback evaluation for default quiz
-      const score = 85
-      setQuizResult({
-        score: 85,
-        total_marks: 100,
-        percentage: 85.0,
-        passed: true,
-      })
-      toast.success("Quiz completed! Score: 85% — Passed")
-      handleCompleteActiveLesson()
-      return
-    }
+    if (!activeQuiz || !attempt || isSubmittingQuiz) return
 
     const answersPayload = Object.entries(userQuizAnswers).map(([qId, optId]) => ({
       question_id: qId,
@@ -718,15 +622,16 @@ export default function CourseLearningWorkspacePage() {
         answers: answersPayload,
       })
       const resultData = res?.data
-      setQuizResult({
-        score: resultData?.score || 0,
-        total_marks: resultData?.total_marks || 100,
-        percentage: resultData?.percentage || 0,
-        passed: resultData?.passed ?? true,
-      })
+      if (currentQuiz.current !== activeQuiz.id) return
+      if (resultData?.attempt_id !== attempt || resultData.quiz_id !== activeQuiz.id ||
+          typeof resultData.passed !== "boolean" ||
+          ![resultData.score, resultData.total_marks, resultData.percentage].every(Number.isFinite)) {
+        throw new Error("Could not verify the quiz result.")
+      }
+      setQuizResult(resultData)
 
       if (resultData?.passed) {
-        toast.success(`Passed with ${resultData?.percentage || 100}%! Lesson completed.`)
+        toast.success(`Passed with ${resultData.percentage}%!`)
         handleCompleteActiveLesson()
       } else {
         toast.error(`Score: ${resultData?.percentage || 0}%. You can review the material and try again.`)
@@ -791,7 +696,7 @@ export default function CourseLearningWorkspacePage() {
                   {currentLesson.title}
                 </h1>
                 <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-                  {currentLesson.description || COURSE_PLAYLIST_DATA.subtitle}
+                  {currentLesson.description || ""}
                 </p>
               </div>
 
@@ -845,7 +750,7 @@ export default function CourseLearningWorkspacePage() {
                       </span>
                     ) : (
                       <span className="text-xs font-mono text-muted-foreground">
-                        {quizQuestions.length > 0 ? `${quizQuestions.length} Questions` : "3 Questions"}
+                        {quizQuestions.length} Questions
                       </span>
                     )}
                   </div>
@@ -879,6 +784,7 @@ export default function CourseLearningWorkspacePage() {
                           type="button"
                           onClick={() => {
                             setQuizResult(null)
+                            setAttempt(null)
                             setUserQuizAnswers({})
                           }}
                           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
@@ -896,41 +802,16 @@ export default function CourseLearningWorkspacePage() {
                         </button>
                       </div>
                     </div>
+                  ) : !activeQuiz || !quizQuestions.length ? (
+                    <p role="status">No quiz questions available.</p>
+                  ) : !attempt ? (
+                    <button disabled={isSubmittingQuiz} onClick={startQuiz} className="rounded-xl bg-primary p-3 text-primary-foreground">
+                      Start quiz
+                    </button>
                   ) : (
                     /* Active Quiz Question Form */
                     <div className="space-y-6">
-                      {(quizQuestions.length > 0
-                        ? quizQuestions
-                        : [
-                            {
-                              id: "q_default_1",
-                              question: "What is the primary purpose of an Autonomous Watcher Daemon in Kubernetes?",
-                              options: [
-                                { id: "opt_1_a", option_text: "To continuously poll cluster event streams and initiate remediation workflows for unhealthy pods" },
-                                { id: "opt_1_b", option_text: "To disable all cluster network egress firewalls" },
-                                { id: "opt_1_c", option_text: "To delete the master etcd database upon CPU spikes" },
-                              ],
-                            },
-                            {
-                              id: "q_default_2",
-                              question: "Why are non-deterministic LLM agents isolated using sandboxes such as gVisor or microVMs?",
-                              options: [
-                                { id: "opt_2_a", option_text: "To accelerate raw floating point computation" },
-                                { id: "opt_2_b", option_text: "To prevent unauthorized host kernel access, lateral privilege escalation, and network leaks" },
-                                { id: "opt_2_c", option_text: "To bypass Docker daemon image signing" },
-                              ],
-                            },
-                            {
-                              id: "q_default_3",
-                              question: "What safety pattern stops agent execution if hallucination or error rates exceed 5%?",
-                              options: [
-                                { id: "opt_3_a", option_text: "The Circuit Breaker Pattern" },
-                                { id: "opt_3_b", option_text: "Round-Robin Load Balancing" },
-                                { id: "opt_3_c", option_text: "Single Point of Failure" },
-                              ],
-                            },
-                          ]
-                      ).map((q: any, qIdx: number) => (
+                      {quizQuestions.map((q: any, qIdx: number) => (
                         <div key={q.id} className="rounded-xl border border-border/60 bg-secondary/20 p-4 sm:p-5 space-y-3">
                           <div className="flex items-start gap-2.5">
                             <span className="size-6 rounded-full bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-mono text-xs font-bold shrink-0">
@@ -1248,32 +1129,11 @@ export default function CourseLearningWorkspacePage() {
                         Key Lesson Takeaways
                       </h3>
                       <p className="text-xs text-muted-foreground leading-relaxed">
-                        {currentLesson.description ||
-                          "In this lesson, we explore production deployment patterns for autonomous DevOps agents with strict permission gating, structured telemetry tracing, and automated fail-safe triggers."}
+                        {currentLesson.description || "No lesson summary available."}
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                      <div className="rounded-xl border border-border/60 bg-secondary/30 p-3 space-y-1">
-                        <span className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
-                          <CheckCircle2 className="size-3.5 text-emerald-500" />
-                          RBAC Token Isolation
-                        </span>
-                        <p className="text-[10px] text-muted-foreground">
-                          Scope agent execution tokens to minimum necessary namespace roles.
-                        </p>
-                      </div>
 
-                      <div className="rounded-xl border border-border/60 bg-secondary/30 p-3 space-y-1">
-                        <span className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
-                          <CheckCircle2 className="size-3.5 text-emerald-500" />
-                          Circuit Breaker Halts
-                        </span>
-                        <p className="text-[10px] text-muted-foreground">
-                          Instant execution pause when abnormal error rate or hallucination is flagged.
-                        </p>
-                      </div>
-                    </div>
 
                     {/* Lesson Transcript Snippet */}
                     <div className="pt-3 border-t border-border/60 space-y-1.5">
@@ -1281,8 +1141,7 @@ export default function CourseLearningWorkspacePage() {
                         Live Lesson Transcript
                       </span>
                       <p className="text-xs text-muted-foreground/90 font-mono bg-secondary/20 p-3 rounded-lg leading-relaxed">
-                        {currentLesson.transcript ||
-                          `[00:00] Initializing autonomous watcher daemon... \n[02:15] Ingesting CrashLoopBackOff pod telemetry...\n[04:30] Executing RBAC permission checks for namespace 'production-services'...`}
+                        {currentLesson.transcript || "No transcript available."}
                       </p>
                     </div>
                   </div>
@@ -1528,21 +1387,8 @@ export default function CourseLearningWorkspacePage() {
                 {activeTab === "resources" && (
                   <div className="rounded-2xl border border-border/80 bg-card/60 p-5 space-y-3 animate-in fade-in-0 duration-200">
                     <h3 className="text-xs font-bold text-foreground font-sans">
-                      Attached Lab Resources & GitHub Code
+                      No additional resources available.
                     </h3>
-                    <div className="space-y-2">
-                      <button
-                        type="button"
-                        onClick={() => toast.success("Downloading autonomous-devops-agent-starter.zip...")}
-                        className="w-full flex items-center justify-between rounded-xl border border-border/60 bg-secondary/30 p-3 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors cursor-pointer text-left"
-                      >
-                        <span className="flex items-center gap-2 font-medium text-foreground">
-                          <Code className="size-3.5 text-primary" />
-                          autonomous-devops-agent-starter.zip
-                        </span>
-                        <span className="text-[10px] font-mono">1.4 MB</span>
-                      </button>
-                    </div>
                   </div>
                 )}
               </div>
@@ -1558,7 +1404,7 @@ export default function CourseLearningWorkspacePage() {
                 <div className="space-y-2 border-b border-border/60 pb-3">
                   <div className="flex items-center justify-between">
                     <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-primary font-mono uppercase">
-                      {courseDetail?.category?.name || COURSE_PLAYLIST_DATA.tag}
+                      {courseDetail?.category?.name || "Course"}
                     </span>
                     <span className="text-xs font-bold font-mono text-primary">
                       {Math.max(1, currentLessonIndex + 1)} / {Math.max(1, totalCount)}
@@ -1566,11 +1412,11 @@ export default function CourseLearningWorkspacePage() {
                   </div>
 
                   <h2 className="text-sm font-bold tracking-tight text-foreground font-sans leading-snug">
-                    {courseDetail?.title || COURSE_PLAYLIST_DATA.title}
+                    {courseDetail?.title || "Course"}
                   </h2>
 
                   <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
-                    {courseDetail?.subtitle || COURSE_PLAYLIST_DATA.subtitle}
+                    {courseDetail?.subtitle || ""}
                   </p>
 
                   {/* Playlist Progress Track */}
@@ -1701,7 +1547,7 @@ export default function CourseLearningWorkspacePage() {
           onClose={() => setIsTutorOpen(false)}
           courseId={courseId}
           institutionId={courseDetail?.institution_id}
-          courseTitle={COURSE_PLAYLIST_DATA.title}
+          courseTitle={(courseDetail?.title || "Course")}
           lessonId={activeLessonId}
           lessonTitle={currentLesson.title}
           lessonContext={currentLesson.description}
