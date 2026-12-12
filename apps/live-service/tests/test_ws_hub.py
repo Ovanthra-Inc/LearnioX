@@ -363,8 +363,9 @@ async def test_internal_client_uses_internal_key_and_caches():
     mock_http_client.__aexit__ = AsyncMock(return_value=False)
     mock_http_client.get = AsyncMock(return_value=mock_http_resp)
 
+    test_key = uuid.uuid4().hex
     with patch.object(internal_client, "_get_redis", new_callable=AsyncMock, return_value=mock_redis), \
-         patch.object(settings, "INTERNAL_API_KEY", "test_internal_key_1234567890123456"), \
+         patch.object(settings, "INTERNAL_API_KEY", test_key), \
          patch("httpx.AsyncClient", return_value=mock_http_client):
         first = await internal_client.is_module_enabled(inst_id, "classroom.live")
         second = await internal_client.is_module_enabled(inst_id, "classroom.live")
@@ -372,7 +373,7 @@ async def test_internal_client_uses_internal_key_and_caches():
     assert first is False
     assert second is False
     mock_http_client.get.assert_awaited_once()
-    assert mock_http_client.get.call_args.kwargs["headers"]["X-Internal-Key"] == "test_internal_key_1234567890123456"
+    assert mock_http_client.get.call_args.kwargs["headers"]["X-Internal-Key"] == test_key
     mock_redis.set.assert_awaited_once()
 
 

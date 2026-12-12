@@ -18,8 +18,13 @@ jobs:
     permissions:
       contents: read
 
+  security:
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+
   build-and-push:
-    needs: validate
+    needs: [validate, security]
     name: Build & Push (${{ matrix.service }})
     runs-on: ubuntu-latest
     strategy:
@@ -64,16 +69,27 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
           severity: CRITICAL,HIGH
-      - name: Push immutable image to GHCR
+      - name: Push the scanned image to GHCR
         id: push
-        uses: docker/build-push-action@v6
-        with:
-          context: ./apps/${{ matrix.service }}
-          push: true
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha_tag }}
-            ${{ startsWith(github.ref, 'refs/tags/v') && format('{0}:{1}', steps.meta.outputs.image, github.ref_name) || format('{0}:main', steps.meta.outputs.image) }}
-          cache-from: type=gha,scope=${{ matrix.service }}
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          SHA_TAG: ${{ steps.meta.outputs.sha_tag }}
+        run: |
+          set -euo pipefail
+          ref="$IMAGE:$SHA_TAG"
+          docker push "$ref"
+          digest=$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            alias_tag="$GITHUB_REF_NAME"
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            alias_tag=main
+          else
+            exit 0
+          fi
+          docker tag "$ref" "$IMAGE:$alias_tag"
+          docker push "$IMAGE:$alias_tag"
       - name: Generate SBOM (Syft)
         uses: anchore/sbom-action@v0.17.8
         with:
