@@ -4,6 +4,7 @@ Revision ID: 0001_initial_live_schema
 Revises:
 Create Date: 2026-12-02
 """
+from pathlib import Path
 from typing import Sequence, Union
 
 from alembic import op
@@ -30,6 +31,15 @@ LIVE_TABLES = [
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        existing = set(sa.inspect(bind).get_table_names())
+        sql = Path(__file__).parents[1].joinpath("baseline.sql").read_text()
+        for block in sql.split("-- table: ")[1:]:
+            table, ddl = block.split("\n", 1)
+            if table not in existing:
+                bind.exec_driver_sql(ddl.strip())
+        return
+
     from app.database.base import Base
     import app.models  # noqa: F401 - register all 10 live-service tables
 
