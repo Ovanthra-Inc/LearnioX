@@ -110,3 +110,20 @@ test('studio retries unavailable data and renders real member records @smoke', a
   await expect(page.getByText('teacher@example.test')).toBeVisible();
   expect(new URL((await courses).url()).searchParams.get('institution')).toBe('team');
 });
+
+test('mobile course search preserves empty results and clears by keyboard @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.route('**/api/v1/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/auth/me')) return route.fulfill({ status: 401, json: {} });
+    const data = path.endsWith('/courses') ? { items: [], total: 0 } : [];
+    return route.fulfill({ json: { success: true, data } });
+  });
+  await page.goto('/courses?search=algebra');
+  const search = page.getByRole('textbox', { name: 'Search courses', exact: true });
+  await expect(search).toHaveValue('algebra');
+  await page.getByRole('button', { name: 'Clear course search' }).press('Enter');
+  await expect(search).toHaveValue('');
+  await expect(page.getByText('No courses match your filter')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

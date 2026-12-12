@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useSearchParams, useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient, ApiResponse } from "@/lib/api"
-import { useCourses, Course } from "@/hooks/useCourses"
+import { useCourses } from "@/hooks/useCourses"
 import { AppSidebar } from "@/components/app-sidebar"
 import { NavUser } from "@/components/nav-user"
 import { CourseFeedItem } from "@/components/dashboard/course-feed-item"
@@ -34,130 +34,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-
-// Comprehensive course catalog data for exploration
-const CATALOG_COURSES: Course[] = [
-  {
-    id: "c1",
-    institution_id: "inst-1",
-    title: "Full-Stack Web Development & Microservices Mastery",
-    slug: "full-stack-microservices",
-    subtitle: "Build production multi-tenant architectures with Next.js 14, Python FastAPI, PostgreSQL, Redis and Docker.",
-    level: "INTERMEDIATE",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 8,
-    total_lessons: 32,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c2",
-    institution_id: "inst-1",
-    title: "Applied AI, LLMs & Retrieval Augmented Generation (RAG)",
-    slug: "applied-ai-llm-rag",
-    subtitle: "Master enterprise embeddings, vector databases, LangChain pipelines, fine-tuning and agentic AI systems.",
-    level: "ADVANCED",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 6,
-    total_lessons: 24,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c3",
-    institution_id: "inst-2",
-    title: "Distributed Systems & Cloud DevOps Engineering",
-    slug: "distributed-systems-devops",
-    subtitle: "Kubernetes orchestration, CI/CD automated deployment pipelines, Nginx ingress proxy, and observability.",
-    level: "ALL LEVELS",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 7,
-    total_lessons: 28,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c4",
-    institution_id: "inst-2",
-    title: "High Performance Database Design & Indexing",
-    slug: "high-performance-database-design",
-    subtitle: "PostgreSQL 16 optimization, async SQLAlchemy 2.0 sessions, query execution plan analysis, and caching.",
-    level: "INTERMEDIATE",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 5,
-    total_lessons: 18,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c5",
-    institution_id: "inst-1",
-    title: "Modern React & Next.js App Router Architecture",
-    slug: "modern-react-nextjs",
-    subtitle: "Deep dive into Server Components, TanStack Query, Redux Toolkit, and Tailwind CSS design systems.",
-    level: "BEGINNER",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 6,
-    total_lessons: 26,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c6",
-    institution_id: "inst-3",
-    title: "Cybersecurity & Multi-Tenant Authorization (RBAC/ABAC)",
-    slug: "cybersecurity-auth-rbac",
-    subtitle: "Implement strict HttpOnly dual-cookie JWT rotation, OAuth2 SSO, Casbin authorization, and audit logging.",
-    level: "ADVANCED",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 5,
-    total_lessons: 20,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c7",
-    institution_id: "inst-3",
-    title: "Data Structures & Algorithmic Problem Solving",
-    slug: "data-structures-algorithms",
-    subtitle: "Master graph algorithms, dynamic programming, tree traversals, and algorithmic complexity optimizations.",
-    level: "INTERMEDIATE",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 8,
-    total_lessons: 36,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c8",
-    institution_id: "inst-2",
-    title: "Event-Driven Microservices with Apache Kafka & Redis",
-    slug: "event-driven-microservices-kafka",
-    subtitle: "Stream processing, pub/sub topologies, consumer group scalability, and message idempotency.",
-    level: "ADVANCED",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 6,
-    total_lessons: 22,
-    created_at: new Date().toISOString(),
-  },
-]
 
 const LEVELS = ["ALL", "BEGINNER", "INTERMEDIATE", "ADVANCED"]
 
@@ -201,10 +77,12 @@ function CoursesContent() {
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
 
-  // API courses query with fallback to rich catalog
-  const { courses: apiCourses, isLoading } = useCourses({
-    search: searchQuery,
-  })
+  const [search, setSearch] = useState(initialSearch)
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchQuery.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+  const { courses: allCourses, isLoading, error } = useCourses({ search })
 
   // Dynamic course categories fetched directly from PostgreSQL database
   const { data: dbCategories = [] } = useQuery({
@@ -233,9 +111,6 @@ function CoursesContent() {
     window.history.replaceState(null, "", newPath)
   }, [searchQuery, selectedCategory, selectedLevel, selectedPrice, selectedSort])
 
-  const allCourses = useMemo(() => {
-    return apiCourses && apiCourses.length > 0 ? apiCourses : CATALOG_COURSES
-  }, [apiCourses])
 
   // Dynamic categories list with live course counts derived directly from PostgreSQL
   const categoriesList = useMemo(() => {
@@ -389,6 +264,7 @@ function CoursesContent() {
                 <Search className="size-4.5" />
               </div>
               <input
+                aria-label="Search courses"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => {
@@ -396,13 +272,14 @@ function CoursesContent() {
                   setCurrentPage(1)
                 }}
                 placeholder="Search courses, topics, tech stacks, or keywords..."
-                className="w-full bg-transparent px-3 py-2 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground outline-none font-sans"
+                className="min-w-0 w-full bg-transparent px-3 py-2 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground outline-none font-sans"
               />
               {searchQuery && (
                 <button
                   type="button"
+                  aria-label="Clear course search"
                   onClick={() => setSearchQuery("")}
-                  className="mr-2 rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                  className="mr-2 rounded-md p-3 text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
                 >
                   <X className="size-4" />
                 </button>
@@ -698,13 +575,15 @@ function CoursesContent() {
               </div>
 
               {/* Course Items List */}
-              {isLoading ? (
+              {isLoading || search !== searchQuery.trim() ? (
                 Array.from({ length: 4 }).map((_, i) => (
                   <div
                     key={i}
                     className="h-36 rounded-xl border border-border bg-card animate-pulse"
                   />
                 ))
+              ) : error ? (
+                <p role="alert">Unable to load courses. Please try again later.</p>
               ) : filteredCourses.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-border bg-card/50 p-12 text-center space-y-3">
                   <BookOpen className="mx-auto size-8 text-muted-foreground/60" />
