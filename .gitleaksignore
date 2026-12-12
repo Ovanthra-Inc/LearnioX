@@ -12,3 +12,10 @@
 4d274760545ffde64546387c46544fc51feb6838:.github/workflows/ci.yml:generic-api-key:147
 # Mocked internal key in the WebSocket test. The test now generates its own key.
 4d274760545ffde64546387c46544fc51feb6838:apps/live-service/tests/test_ws_hub.py:generic-api-key:367
+
+# Studio sample data removed in f46bd280fc97eae6cf9d80d44e190d4200e3bb37.
+# The repository owner confirmed revocation or rotation of any previously
+# active keys. Two distinct values occurred on these three historical lines.
+d6597355d6eb84e257bfbe14acc48d5893e68d53:apps/client-service/src/components/institution/studio/live-control-room-modal.tsx:generic-api-key:50
+d6597355d6eb84e257bfbe14acc48d5893e68d53:apps/client-service/src/types/studio.ts:generic-api-key:177
+d6597355d6eb84e257bfbe14acc48d5893e68d53:apps/client-service/src/types/studio.ts:generic-api-key:197
