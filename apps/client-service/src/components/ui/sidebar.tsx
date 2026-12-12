@@ -481,7 +481,7 @@ const SidebarMenuButton = React.forwardRef<
   ) => {
     const { isMobile, state } = useSidebar()
 
-    const buttonElement = asChild && React.isValidElement(children) ? (
+    const buttonElement = asChild && React.isValidElement<React.HTMLAttributes<HTMLElement>>(children) ? (
       React.cloneElement(children as React.ReactElement<any>, {
         className: cn(
           sidebarMenuButtonVariants({ variant, size }),
@@ -537,7 +537,7 @@ const SidebarMenuAction = React.forwardRef<
     showOnHover?: boolean
   }
 >(({ className, asChild = false, showOnHover = false, children, ...props }, ref) => {
-  if (asChild && React.isValidElement(children)) {
+  if (asChild && React.isValidElement<React.HTMLAttributes<HTMLElement>>(children)) {
     return React.cloneElement(children as React.ReactElement<any>, {
       className: cn(
         "absolute right-1 top-1.5 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground outline-none transition-transform hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
@@ -601,7 +601,7 @@ const SidebarMenuSubButton = React.forwardRef<
     isActive?: boolean
   }
 >(({ asChild = false, size = "md", isActive, className, children, ...props }, ref) => {
-  if (asChild && React.isValidElement(children)) {
+  if (asChild && React.isValidElement<React.HTMLAttributes<HTMLElement>>(children)) {
     return React.cloneElement(children as React.ReactElement<any>, {
       className: cn(
         "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground text-xs",
