@@ -78,11 +78,16 @@ jobs:
           pip install -r requirements.txt pytest pytest-asyncio pytest-cov httpx respx ruff
       - name: Lint (fatal syntax & undefined names)
         run: ruff check app tests --select E9,F63,F7,F82
+      - name: Generate job-local test keys
+        run: |
+          for name in SECRET_KEY INTERNAL_API_KEY; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
       - name: Run pytest with coverage gate
         env:
           ENVIRONMENT: test
-          SECRET_KEY: "ci_test_secret_key_with_sufficient_length_for_validation_123456"
-          INTERNAL_API_KEY: "ci_test_internal_key_with_sufficient_length_for_validation_123"
           POSTGRES_PASSWORD: "ci_postgres_password"
           DATABASE_URL: "sqlite+aiosqlite:///./ci_test.db"
           REDIS_URL: "redis://localhost:6379/0"
@@ -119,12 +124,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r apps/server-service/requirements.txt
           pip install -r apps/live-service/requirements.txt
+      - name: Generate job-local test keys
+        run: |
+          for name in SECRET_KEY INTERNAL_API_KEY; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
       - name: Upgrade & check server-service migrations
         working-directory: apps/server-service
         env:
           ENVIRONMENT: test
-          SECRET_KEY: "ci_test_secret_key_with_sufficient_length_for_validation_123456"
-          INTERNAL_API_KEY: "ci_test_internal_key_with_sufficient_length_for_validation_123"
           POSTGRES_PASSWORD: "ci_postgres_password"
           DATABASE_URL: "postgresql+asyncpg://postgres:ci_postgres_password@localhost:5432/learniox_ci"
           DIRECT_DATABASE_URL: "postgresql+asyncpg://postgres:ci_postgres_password@localhost:5432/learniox_ci"
@@ -137,8 +147,6 @@ jobs:
         working-directory: apps/live-service
         env:
           ENVIRONMENT: test
-          SECRET_KEY: "ci_test_secret_key_with_sufficient_length_for_validation_123456"
-          INTERNAL_API_KEY: "ci_test_internal_key_with_sufficient_length_for_validation_123"
           POSTGRES_PASSWORD: "ci_postgres_password"
           DATABASE_URL: "postgresql+asyncpg://postgres:ci_postgres_password@localhost:5432/learniox_ci"
           DIRECT_DATABASE_URL: "postgresql+asyncpg://postgres:ci_postgres_password@localhost:5432/learniox_ci"

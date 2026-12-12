@@ -86,7 +86,7 @@ def user_key(user_id: Any, resource: str, *parts: str) -> str:
 def search_key(resource: str, **params: Any) -> str:
     """Build a stable search cache key from query params using a SHA-1 hash."""
     param_str = json.dumps(params, sort_keys=True, default=str)
-    param_hash = hashlib.sha1(param_str.encode()).hexdigest()[:12]
+    param_hash = hashlib.sha256(param_str.encode()).hexdigest()[:12]
     return f"search:{resource}:{param_hash}"
 
 

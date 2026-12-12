@@ -24,20 +24,27 @@ jobs:
           DEPLOY_TAG: ${{ inputs.image_tag || github.ref_name }}
           KUBECONFIG_B64: ${{ secrets.PROD_KUBECONFIG_B64 }}
         run: |
-          if [ -z "$KUBECONFIG_B64" ]; then
-            echo "PROD_KUBECONFIG_B64 not configured; skipping cluster apply."
-            exit 0
-          fi
-          echo "$KUBECONFIG_B64" | base64 -d > kubeconfig.yaml
-          export KUBECONFIG="$PWD/kubeconfig.yaml"
+          set -euo pipefail
+          : "${KUBECONFIG_B64:?Deployment requires the environment kubeconfig}"
+          KUBECONFIG=$(mktemp)
+          export KUBECONFIG
+          trap 'rm -f "$KUBECONFIG"' EXIT
+          printf '%s' "$KUBECONFIG_B64" | base64 --decode > "$KUBECONFIG"
           TAG="$DEPLOY_TAG"
+          [[ "$TAG" =~ ^(sha-[a-f0-9]{7,40}|v[0-9]+[.][0-9]+[.][0-9]+[a-zA-Z0-9_.-]*)$ ]]
           helm upgrade --install learniox deploy/helm/learniox \
             --namespace learniox-prod --create-namespace \
             --atomic --timeout 5m \
-            --set global.environment=production \
-            --set apiGateway.image.tag="${TAG}" \
-            --set serverService.image.tag="${TAG}" \
-            --set taskWorker.image.tag="${TAG}" \
-            --set aiService.image.tag="${TAG}" \
-            --set liveService.image.tag="${TAG}" \
-            --set clientService.image.tag="${TAG}"
+            --set-string global.environment=production \
+            --set-string apiGateway.image.tag="${TAG}" \
+            --set-string serverService.image.tag="${TAG}" \
+            --set-string taskWorker.image.tag="${TAG}" \
+            --set-string aiService.image.tag="${TAG}" \
+            --set-string liveService.image.tag="${TAG}" \
+            --set-string clientService.image.tag="${TAG}"
+          for component in gateway server worker ai live client; do
+            deployment="deployment/learniox-prod-$component"
+            kubectl -n learniox-prod rollout status "$deployment" --timeout=5m
+            actual=$(kubectl -n learniox-prod get "$deployment" -o jsonpath='{.spec.template.spec.containers[0].image}')
+            [[ "$actual" == *":$TAG" ]] || { echo "::error::Unexpected image tag on $deployment"; exit 1; }
+          done
