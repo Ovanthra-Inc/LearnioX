@@ -157,6 +157,18 @@ jobs:
         run: |
           export AUTO_SEED=false PAYMENT_PROVIDER=mock STORAGE_PROVIDER=local
           export UPLOAD_DIR="$RUNNER_TEMP/journey-uploads"
+          # Migrations create tables only. Load the billing catalog before any test academy.
+          python - <<'PYTHON'
+          import asyncio
+          from app.database.session import AsyncSessionLocal
+          from app.services.subscription_service import SubscriptionService
+
+          async def initialize_catalog():
+              async with AsyncSessionLocal() as db:
+                  await SubscriptionService(db).seed_default_platform_plans()
+
+          asyncio.run(initialize_catalog())
+          PYTHON
           python -m uvicorn app.main:app --host 127.0.0.1 --port 58000 --no-access-log &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
