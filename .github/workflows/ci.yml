@@ -1,8 +1,7 @@
 name: LearnioX CI
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
   pull_request:
     branches: [main]
 
@@ -20,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
+        if: github.event_name == 'pull_request'
         id: filter
         with:
           filters: |
@@ -91,7 +91,7 @@ jobs:
   alembic-postgres:
     name: Alembic Migrations (PostgreSQL 16)
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.server == 'true' || needs.changes.outputs.live == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.server == 'true' || needs.changes.outputs.live == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -152,7 +152,7 @@ jobs:
   client-service:
     name: Lint, Typecheck & Build client-service
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.client == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.client == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -176,7 +176,7 @@ jobs:
   infra-validation:
     name: Validate Compose & Helm Charts
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.infra == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.infra == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
