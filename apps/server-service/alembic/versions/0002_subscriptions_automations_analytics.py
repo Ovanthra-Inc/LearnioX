@@ -26,6 +26,10 @@ def upgrade() -> None:
     Base.metadata.create_all(bind)
 
     # 2. Add performance indexes for subscriptions, automations, and product analytics
+    # Preserve existing revision identifiers while accommodating IDs longer than 32.
+    if is_postgres:
+        op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE text")
+
     if is_postgres:
         op.execute(
             "CREATE INDEX IF NOT EXISTS idx_platform_subscriptions_inst_status "
