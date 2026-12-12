@@ -20,6 +20,9 @@ db_url = os.getenv("DIRECT_DATABASE_URL") or settings.DATABASE_URL
 if db_url.startswith("postgresql://"):
     db_url = db_url.replace("postgresql://", "postgresql+asyncpg://", 1)
 config.set_main_option("sqlalchemy.url", db_url)
+if db_url.startswith("postgresql"):
+    from migration_indexes import register_indexes
+    register_indexes(target_metadata)
 
 
 def run_migrations_offline() -> None:
