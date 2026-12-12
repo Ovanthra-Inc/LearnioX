@@ -48,7 +48,7 @@ export function LiveControlRoomModal({
     thumbnailUrl: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&auto=format&fit=crop&q=80",
     courseId: "c1",
     courseTitle: "Full-Stack Web Development & Microservices Mastery",
-    streamKey: "live_lnx_9482938a9d82138e",
+    streamKey: "",
     streamUrl: "rtmp://live.learniox.com/app",
     currentViewers: 142,
     peakViewers: 218,
@@ -293,10 +293,12 @@ export function LiveControlRoomModal({
                           type={showStreamKey ? "text" : "password"}
                           readOnly
                           value={stream.streamKey}
+                          placeholder="No stream key available"
                           className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-mono text-foreground outline-none"
                         />
                         <button
                           type="button"
+                          disabled={!stream.streamKey}
                           onClick={() => setShowStreamKey(!showStreamKey)}
                           className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground cursor-pointer"
                         >
@@ -305,6 +307,7 @@ export function LiveControlRoomModal({
                       </div>
                       <button
                         type="button"
+                        disabled={!stream.streamKey}
                         onClick={() => handleCopy(stream.streamKey, "key")}
                         className="px-3.5 py-2 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                       >

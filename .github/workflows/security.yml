@@ -1,6 +1,7 @@
 name: LearnioX Security Scan
 
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
@@ -16,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Check full history with the standalone Gitleaks CLI
+      - name: Install and verify Gitleaks
         working-directory: ${{ runner.temp }}
         run: |
           curl --fail --silent --show-error --location --retry 3 \
@@ -24,7 +25,18 @@ jobs:
             --output gitleaks.tar.gz
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum --check
           tar -xzf gitleaks.tar.gz gitleaks
-          ./gitleaks git --redact --log-opts="--all" "$GITHUB_WORKSPACE"
+      - name: Check full history with redacted output
+        run: |
+          status=0
+          report="$RUNNER_TEMP/gitleaks.json"
+          "$RUNNER_TEMP/gitleaks" git --redact --log-opts="--all" --exit-code=10 \
+            --report-format=json --report-path="$report" "$GITHUB_WORKSPACE" || status=$?
+          if [[ "$status" == 10 ]]; then
+            echo "::error::Gitleaks flagged $(jq length "$report") historical matches. Review privately and rotate confirmed credentials."
+          elif [[ "$status" != 0 ]]; then
+            echo "::error::Gitleaks could not complete (exit $status)."
+          fi
+          exit "$status"
 
   python-security:
     name: Bandit & pip-audit (${{ matrix.service }})
@@ -45,10 +57,35 @@ jobs:
       - name: Install scanners
         run: pip install bandit pip-audit
       - name: Run Bandit SAST
-        run: bandit -r apps/${{ matrix.service }}/app -ll -q
+        run: |
+          status=0
+          report="$RUNNER_TEMP/bandit.json"
+          bandit -r apps/${{ matrix.service }}/app -ll -q -f json -o "$report" || status=$?
+          if [[ -s "$report" ]]; then
+            jq -r '.results | group_by(.test_id)[] | "::error::Bandit \(.[0].test_id) flagged \(length) items"' "$report"
+            jq -r '.results[] | [.filename, .line_number, .test_id] | @tsv' "$report"
+            if jq -e '.errors | length > 0' "$report" >/dev/null; then
+              echo "::error::Bandit could not analyze every source file."
+              exit 1
+            fi
+          else
+            echo "::error::Missing Bandit report"
+            exit 1
+          fi
+          exit "$status"
       - name: Run pip-audit
         if: success() || failure()
-        run: pip-audit -r apps/${{ matrix.service }}/requirements.txt
+        run: |
+          status=0
+          report="$RUNNER_TEMP/dependencies.json"
+          pip-audit -r apps/${{ matrix.service }}/requirements.txt --format json --output "$report" || status=$?
+          if [[ -s "$report" ]]; then
+            jq -r '.dependencies[] | select(.vulns | length > 0) | "::error::Review dependency \(.name) \(.version)"' "$report"
+          else
+            echo "::error::Dependency audit failed to produce a report."
+            exit 1
+          fi
+          exit "$status"
 
   node-security:
     name: npm audit (client-service)
