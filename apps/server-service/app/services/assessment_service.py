@@ -105,7 +105,7 @@ class AssessmentService:
         module = await self.curriculum_repo.get_module_by_id(lesson.module_id)
         if not module:
             raise NotFoundException(message="Module not found", error_code="MODULE_NOT_FOUND")
-        course = await self.course_repo.get_by_id(module.course_id)
+        course = await self.course_repo.get_course_by_id(module.course_id)
         if not course:
             raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
         inst = await self.inst_repo.get_by_id(course.institution_id)

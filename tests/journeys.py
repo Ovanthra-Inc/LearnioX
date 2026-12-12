@@ -107,6 +107,24 @@ def main():
             lesson_path + "/content",
             {"file_id": file_id, "content_type": "VIDEO"},
         )
+        quiz = call(
+            teacher,
+            lesson_path + "/quizzes",
+            {"title": "Addition quiz", "passing_marks": 1, "total_marks": 1},
+        )
+        quiz_path = f"quizzes/{quiz['id']}"
+        call(
+            teacher,
+            quiz_path + "/questions",
+            {
+                "question": "What is one plus one?",
+                "options": [
+                    {"option_text": "Two", "is_correct": True},
+                    {"option_text": "Three", "is_correct": False},
+                ],
+            },
+        )
+        call(teacher, quiz_path + "/publish", {}, "PATCH")
         call(teacher, lesson_path + "/publish", {}, "PATCH")
         call(teacher, f"courses/{course['id']}/publish", {}, "PATCH")
 
@@ -136,6 +154,28 @@ def main():
                 input=preview.content,
                 check=True,
             )
+            (listed,) = call(learner, lesson_path + "/quizzes")
+            assert listed["status"] == "PUBLISHED"
+            (question,) = call(learner, quiz_path + "/questions")
+            for answer, expected in [("Three", False), ("Two", True)]:
+                attempt = call(learner, quiz_path + "/start", {})
+                option = next(
+                    item
+                    for item in question["options"]
+                    if item["option_text"] == answer
+                )
+                result = call(
+                    learner,
+                    quiz_path + "/submit",
+                    {
+                        "answers": [
+                            {"question_id": question["id"], "option_id": option["id"]}
+                        ]
+                    },
+                )
+                assert result["attempt_id"] == attempt["attempt_id"]
+                assert result["passed"] is expected
+                assert result["score"] == int(expected)
             refund = call(teacher, f"purchases/{purchase['purchase_id']}/refund", {})
             assert refund["status"] == "REFUNDED"
             assert call(learner, "users/me/purchases")[0]["status"] == "REFUNDED"
