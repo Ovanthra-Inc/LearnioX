@@ -236,27 +236,19 @@ export default function CourseLearningWorkspacePage() {
   }, [activeLessonId])
 
   const [notesList, setNotesList] = useState<{ id: string; time: string; text: string }[]>([
-    {
-      id: "n-1",
-      time: "03:45",
-      text: "RBAC token scopes must be locked down to namespace level with read-only cluster role bindings.",
-    },
-    {
-      id: "n-2",
-      time: "11:20",
-      text: "Circuit breaker pattern: if agent error rate > 5% over 1 minute window, halt autonomous executions.",
-    },
   ])
   const [newNote, setNewNote] = useState("")
 
   // Load and persist timestamped study notes per course and lesson
   useEffect(() => {
+    let cancelled = false
+    setNotesList([])
     if (!activeLessonId || activeLessonId === "empty") return
     if (!activeLessonId.startsWith("l-")) {
       apiClient
         .get(`/lessons/${activeLessonId}/bookmarks`)
         .then((res: any) => {
-          if (res?.data && res.data.length > 0) {
+          if (!cancelled && res?.data && res.data.length > 0) {
             setNotesList(
               res.data.map((b: any) => {
                 const bSecs = b.timestamp_seconds || 0
@@ -280,37 +272,24 @@ export default function CourseLearningWorkspacePage() {
         setNotesList(JSON.parse(saved))
       } catch {}
     }
+    return () => { cancelled = true }
   }, [courseId, activeLessonId])
 
   const [questionsList, setQuestionsList] = useState<
     { id: string; author: string; question: string; votes: number; answers: number; time: string }[]
   >([
-    {
-      id: "q-1",
-      author: "David K.",
-      question: "How do we prevent agent deadlocks when two remediation actions touch the same Kubernetes pod?",
-      votes: 14,
-      answers: 2,
-      time: "05:12",
-    },
-    {
-      id: "q-2",
-      author: "Elena Rostova",
-      question: "Is gVisor recommended over standard Kata Containers for agent sandboxing in production?",
-      votes: 9,
-      answers: 3,
-      time: "12:40",
-    },
   ])
   const [newQuestion, setNewQuestion] = useState("")
 
   // Real backend discussions fetching
   useEffect(() => {
+    let cancelled = false
+    setQuestionsList([])
     if (!activeLessonId || activeLessonId === "empty") return
     apiClient
       .get(`/discussions/lessons/${activeLessonId}`)
       .then((res: any) => {
-        if (res?.data?.items && res.data.items.length > 0) {
+        if (!cancelled && res?.data?.items && res.data.items.length > 0) {
           setQuestionsList(
             res.data.items.map((item: any) => ({
               id: item.id,
@@ -327,6 +306,7 @@ export default function CourseLearningWorkspacePage() {
         }
       })
       .catch(() => {})
+    return () => { cancelled = true }
   }, [activeLessonId])
 
   // Interactive Quiz State
@@ -572,21 +552,12 @@ export default function CourseLearningWorkspacePage() {
         return
       }
     } catch {
-      // Fallback
+      setNewQuestion(content)
+      toast.error("Question could not be posted.")
+      return
     }
-
-    setQuestionsList((prev) => [
-      {
-        id: `q-${Date.now()}`,
-        author: "You",
-        question: content,
-        votes: 1,
-        answers: 0,
-        time: "Just now",
-      },
-      ...prev,
-    ])
-    toast.success("Question posted to Q&A discussion board")
+    setNewQuestion(content)
+    toast.error("Select a lesson to post a question.")
   }
 
   const handleUpvoteQuestion = async (qId: string) => {
@@ -597,9 +568,7 @@ export default function CourseLearningWorkspacePage() {
       )
       toast.success("Upvoted question")
     } catch {
-      setQuestionsList((prev) =>
-        prev.map((q) => (q.id === qId ? { ...q, votes: q.votes + 1 } : q))
-      )
+      toast.error("Your vote could not be saved.")
     }
   }
 
