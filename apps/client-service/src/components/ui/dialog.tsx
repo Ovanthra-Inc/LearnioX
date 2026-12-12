@@ -56,7 +56,7 @@ function DialogTrigger({
     context?.setOpen(true)
   }
 
-  if (asChild && React.isValidElement(children)) {
+  if (asChild && React.isValidElement<React.HTMLAttributes<HTMLElement>>(children)) {
     return React.cloneElement(children as React.ReactElement<any>, {
       onClick: (e: any) => {
         children.props.onClick?.(e)
