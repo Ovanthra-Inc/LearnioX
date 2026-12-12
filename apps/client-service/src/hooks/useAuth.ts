@@ -1,12 +1,11 @@
 'use client';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api/client';
+import { apiClient, requestData } from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/api/endpoints';
 import { useAppDispatch, useAppSelector } from '@/store/store';
 import { setUser, setLoading, logout as logoutAction } from '@/store/slices/authSlice';
 import {
-  ApiResponse,
   UserProfile,
   TokenResponse,
   LoginPayload,
@@ -25,9 +24,9 @@ export function useAuth() {
   const { data: profileData, isLoading: isProfileLoading, isError, error, refetch } = useQuery({
     queryKey: ['auth', 'me'],
     queryFn: async () => {
-      const res = await apiClient.get<any, ApiResponse<UserProfile>>(API_ENDPOINTS.AUTH.ME);
-      if (!res.data?.id) throw new Error('Invalid session response');
-      return res.data;
+      const profile = await requestData<UserProfile>(API_ENDPOINTS.AUTH.ME);
+      if (!profile?.id) throw new Error('Invalid session response');
+      return profile;
     },
     retry: false,
     staleTime: 1000 * 60 * 5, // 5 minutes cache
