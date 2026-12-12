@@ -1,0 +1,33 @@
+rule_files:
+  - prometheus-slo-rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'learniox_gateway_requests_total{status="200"}'
+        values: '0+100x65'
+    promql_expr_test:
+      - expr: learniox:gateway_5xx_ratio:rate5m
+        eval_time: 65m
+        exp_samples:
+          - labels: 'learniox:gateway_5xx_ratio:rate5m{}'
+            value: 0
+      - expr: learniox:server_5xx_ratio:rate1h
+        eval_time: 65m
+        exp_samples: []
+  - interval: 1m
+    input_series:
+      - series: 'learniox_http_requests_total{status="200"}'
+        values: '0+98x65'
+      - series: 'learniox_http_requests_total{status="503"}'
+        values: '0+2x65'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: LearnioXServerHighBurnRateP0
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              tier: page
+            exp_annotations:
+              summary: "Server Service 14.4x error budget burn rate"
+              runbook_url: "docs/runbooks/README.md#sev-1-helm-rollback"

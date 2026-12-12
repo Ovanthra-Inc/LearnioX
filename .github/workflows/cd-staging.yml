@@ -35,9 +35,4 @@ jobs:
             --set-string aiService.image.tag="${TAG}" \
             --set-string liveService.image.tag="${TAG}" \
             --set-string clientService.image.tag="${TAG}"
-          for component in gateway server worker ai live client; do
-            deployment="deployment/learniox-staging-$component"
-            kubectl -n learniox-staging rollout status "$deployment" --timeout=5m
-            actual=$(kubectl -n learniox-staging get "$deployment" -o jsonpath='{.spec.template.spec.containers[0].image}')
-            [[ "$actual" == *":$TAG" ]] || { echo "::error::Unexpected image tag on $deployment"; exit 1; }
-          done
+          bash deploy/verify-staging.sh "$TAG"
