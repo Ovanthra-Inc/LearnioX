@@ -3,7 +3,7 @@ name: LearnioX CI
 on:
   workflow_call:
   pull_request:
-    branches: [main]
+    branches: [main, "codex/**"]
 
 jobs:
   changes:

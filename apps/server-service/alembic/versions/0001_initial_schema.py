@@ -24,10 +24,8 @@ def upgrade() -> None:
     if is_postgres:
         op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm;")
 
-    # 2. Synchronize all registered declarative SQLAlchemy models
-    from app.database.base import Base
-    import app.models  # Registers all models on Base.metadata
-    Base.metadata.create_all(bind)
+    from migration_baseline import create_missing
+    create_missing(bind)
 
     # 3. Create full-text search, trigram, and composite performance indexes on PostgreSQL
     if is_postgres:
@@ -49,7 +47,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    from app.database.base import Base
-    import app.models
-    bind = op.get_bind()
-    Base.metadata.drop_all(bind)
+    from migration_baseline import drop_baseline
+    drop_baseline(op.get_bind())
