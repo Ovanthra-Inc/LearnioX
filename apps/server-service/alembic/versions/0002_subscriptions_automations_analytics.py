@@ -20,17 +20,13 @@ def upgrade() -> None:
     bind = op.get_bind()
     is_postgres = bind.dialect.name == "postgresql"
 
-    # 1. Synchronize all recently registered declarative SQLAlchemy models
-    from app.database.base import Base
-    import app.models  # Registers all models on Base.metadata
-    Base.metadata.create_all(bind)
+    from migration_baseline import create_missing
+    create_missing(bind)
 
     # 2. Add performance indexes for subscriptions, automations, and product analytics
     # Preserve existing revision identifiers while accommodating IDs longer than 32.
     if is_postgres:
         op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE text")
-
-    if is_postgres:
         op.execute(
             "CREATE INDEX IF NOT EXISTS idx_platform_subscriptions_inst_status "
             "ON platform_subscriptions(institution_id, status);"
