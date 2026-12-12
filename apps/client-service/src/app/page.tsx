@@ -41,7 +41,7 @@ export default function HomePage() {
   const [heroSearch, setHeroSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
 
-  const { courses, isLoading: isCoursesLoading } = useCourses({ page: 1, pageSize: 6 });
+  const { courses, isLoading: isCoursesLoading, error: coursesError } = useCourses({ page: 1, pageSize: 6 });
 
   const handleHeroSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,128 +52,16 @@ export default function HomePage() {
     }
   };
 
-  // Curated showcase fallback if backend has no initial seed
-  const fallbackCourses = [
-    {
-      id: 'course-fullstack-devops',
-      title: 'Full-Stack Microservices & Event-Driven Systems',
-      subtitle: 'FastAPI, PostgreSQL 16, Redis, Docker Compose and Nginx ingress reverse proxying.',
-      category: 'Cloud & Architecture',
-      level: 'INTERMEDIATE',
-      price: 0,
-      access_type: 'FREE',
-      duration: '18h 45m',
-      rating: 4.9,
-      students_count: 1420,
-      thumbnail:
-        'https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=800&auto=format&fit=crop&q=80',
-      institution: 'Ovanthra Institute of Technology',
-    },
-    {
-      id: 'course-ai-rag-agents',
-      title: 'Applied Frontier AI: Agentic Workflows & RAG Systems',
-      subtitle: 'Build autonomous coding assistants, pgvector search pipelines, and multi-model SLM routers.',
-      category: 'AI & Intelligence',
-      level: 'ADVANCED',
-      price: 89,
-      access_type: 'PAID',
-      duration: '26h 10m',
-      rating: 5.0,
-      students_count: 980,
-      thumbnail:
-        'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop&q=80',
-      institution: 'Neural Systems Academy',
-    },
-    {
-      id: 'course-k8s-infra',
-      title: 'Autonomous AI DevOps & K8s Self-Healing Watchers',
-      subtitle: 'Deterministic eBPF telemetry, CrashLoopBackOff triage, and GitOps drift remediation.',
-      category: 'Cloud & Architecture',
-      level: 'ADVANCED',
-      price: 49,
-      access_type: 'PAID',
-      duration: '15h 30m',
-      rating: 4.85,
-      students_count: 750,
-      thumbnail:
-        'https://images.unsplash.com/photo-1518770660439-4636190af475?w=800&auto=format&fit=crop&q=80',
-      institution: 'Cloud Native Collective',
-    },
-    {
-      id: 'course-nextjs-perf',
-      title: 'Production Next.js 14 & Shadcn High-Performance UI',
-      subtitle: 'Zero-layout-shift SSR caching, TanStack Query v5 state sync, and Redux Toolkit auth queues.',
-      category: 'Web Engineering',
-      level: 'INTERMEDIATE',
-      price: 0,
-      access_type: 'FREE',
-      duration: '12h 20m',
-      rating: 4.95,
-      students_count: 2150,
-      thumbnail:
-        'https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?w=800&auto=format&fit=crop&q=80',
-      institution: 'Ovanthra Institute of Technology',
-    },
-    {
-      id: 'course-system-design',
-      title: 'Distributed Systems & High-Throughput DB Sharding',
-      subtitle: 'WAL logs, Raft consensus algorithms, connection pooling, and multi-region database partitions.',
-      category: 'System Design',
-      level: 'ADVANCED',
-      price: 99,
-      access_type: 'PAID',
-      duration: '30h 00m',
-      rating: 4.9,
-      students_count: 1100,
-      thumbnail:
-        'https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?w=800&auto=format&fit=crop&q=80',
-      institution: 'Distributed Systems Academy',
-    },
-    {
-      id: 'course-cyber-guardrails',
-      title: 'Enterprise AI Guardrails, Security & Dual-Cookie Auth',
-      subtitle: 'HttpOnly cookie rotation, RBAC role scopes, token replay defense, and model output red-teaming.',
-      category: 'Cybersecurity',
-      level: 'INTERMEDIATE',
-      price: 0,
-      access_type: 'FREE',
-      duration: '10h 15m',
-      rating: 4.88,
-      students_count: 860,
-      thumbnail:
-        'https://images.unsplash.com/photo-1563986768609-322da13575f3?w=800&auto=format&fit=crop&q=80',
-      institution: 'CyberOps University',
-    },
-  ];
-
-  const displayedCourses = useMemo(() => {
-    if (courses && courses.length > 0) {
-      return courses.map((c) => ({
-        id: c.id,
-        title: c.title,
-        subtitle: c.subtitle || c.description,
-        category: c.category?.name || 'Curriculum Track',
-        level: c.level || 'INTERMEDIATE',
-        price: c.price,
-        access_type: c.access_type || (c.price === 0 ? 'FREE' : 'PAID'),
-        duration: '15h 00m',
-        rating: 4.9,
-        students_count: c.enrolled_count || 120,
-        thumbnail:
-          c.thumbnail_url ||
-          'https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=800&auto=format&fit=crop&q=80',
-        institution: c.institution?.name || 'Verified Institution Academy',
-      }));
-    }
-    return fallbackCourses;
-  }, [courses]);
-
+  const displayedCourses = courses.map(c => ({
+    ...c,
+    category: c.category?.name || 'Uncategorized',
+    students_count: c.enrolled_count,
+    thumbnail: c.thumbnail_url,
+    institution: c.institution?.name,
+  }));
   const categories = [
     { id: 'ALL', label: 'All Curricula' },
-    { id: 'AI & Intelligence', label: 'AI & Machine Learning' },
-    { id: 'Cloud & Architecture', label: 'Cloud & DevOps' },
-    { id: 'Web Engineering', label: 'Full-Stack Web' },
-    { id: 'System Design', label: 'System Architecture' },
+    ...Array.from(new Set(displayedCourses.map(c => c.category))).map(label => ({ id: label, label })),
   ];
 
   const filteredCourses = useMemo(() => {
@@ -352,44 +240,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ========================================================================= */}
-      {/* 3. PLATFORM METRICS BENTO STRIP                                           */}
-      {/* ========================================================================= */}
-      <section className="border-b border-border/60 bg-sidebar/40 py-8">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-            
-            <div className="space-y-1">
-              <div className="text-2xl sm:text-3xl font-black text-foreground font-mono">100%</div>
-              <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Autonomous Studio
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <div className="text-2xl sm:text-3xl font-black text-foreground font-mono">14 Types</div>
-              <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                AI Assessment Engines
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <div className="text-2xl sm:text-3xl font-black text-foreground font-mono">Zero-Lag</div>
-              <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Cloud Video Streaming
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <div className="text-2xl sm:text-3xl font-black text-foreground font-mono">Multi-Tenant</div>
-              <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Verified Academies
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </section>
 
       {/* ========================================================================= */}
       {/* 4. DISCOVERY CATALOG & TRENDING FEEDS                                     */}
@@ -434,6 +284,9 @@ export default function HomePage() {
 
           {/* Course Cards Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {isCoursesLoading ? <p role="status">Loading courses…</p> :
+             coursesError ? <p role="alert">Courses unavailable.</p> :
+             !filteredCourses.length ? <p>No published courses available.</p> : null}
             {filteredCourses.map((c) => (
               <div
                 key={c.id}
@@ -461,13 +314,13 @@ export default function HomePage() {
                           : 'bg-primary text-primary-foreground'
                       )}
                     >
-                      {c.access_type === 'FREE' ? 'Free Preview' : `$${c.price}`}
+                      {c.access_type === 'FREE' ? 'Free Preview' : `${c.currency} ${c.price}`}
                     </span>
                   </div>
 
                   {/* Play Video Trigger Overlay */}
                   <Link
-                    href={`/courses/${c.id}/learn`}
+                    href={`/courses/${c.id}`}
                     className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40 backdrop-blur-2xs"
                   >
                     <div className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xl transition-transform hover:scale-110">
@@ -482,7 +335,7 @@ export default function HomePage() {
                       <span>{c.institution}</span>
                     </span>
                     <span className="font-mono text-[10px] text-neutral-400 shrink-0">
-                      {c.duration}
+                      {c.total_lessons != null ? `${c.total_lessons} lessons` : ""}
                     </span>
                   </div>
                 </div>
@@ -505,14 +358,14 @@ export default function HomePage() {
                   <div className="pt-3 border-t border-border/60 flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
                       <Users className="size-3.5 text-primary" />
-                      <span>{c.students_count} learners</span>
+                      {c.students_count != null && <span>{c.students_count} learners</span>}
                     </div>
 
                     <Link
-                      href={`/courses/${c.id}/learn`}
+                      href={`/courses/${c.id}`}
                       className="inline-flex items-center gap-1 rounded-xl bg-secondary hover:bg-primary hover:text-primary-foreground px-3.5 py-1.5 text-xs font-bold text-foreground transition-all cursor-pointer"
                     >
-                      <span>Enter Track</span>
+                      <span>View course</span>
                       <ArrowRight className="size-3.5" />
                     </Link>
                   </div>
