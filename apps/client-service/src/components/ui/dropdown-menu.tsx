@@ -74,14 +74,14 @@ function DropdownMenuTrigger({
     context?.setOpen((prev) => !prev)
   }
 
-  if (asChild && React.isValidElement(children)) {
+  if (asChild && React.isValidElement<React.HTMLAttributes<HTMLElement>>(children)) {
     return React.cloneElement(children as React.ReactElement<any>, {
       onClick: (e: any) => {
         children.props.onClick?.(e)
         context?.setOpen((prev) => !prev)
       },
       "data-state": context?.open ? "open" : "closed",
-      className: cn((children.props as any).className, className),
+      className: cn(children.props.className, className),
     })
   }
 
@@ -168,7 +168,7 @@ function DropdownMenuItem({
     context?.setOpen(false)
   }
 
-  if (asChild && React.isValidElement(children)) {
+  if (asChild && React.isValidElement<React.HTMLAttributes<HTMLElement>>(children)) {
     return React.cloneElement(children as React.ReactElement<any>, {
       onClick: (e: any) => {
         children.props?.onClick?.(e)
