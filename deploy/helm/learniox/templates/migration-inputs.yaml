@@ -1,0 +1,14 @@
+{{/* Pre-install runs before normal chart resources. Use temporary copies
+     of this revision's config and any chart-managed secret for migrations. */}}
+{{- $annotations := dict "helm.sh/hook" "pre-install,pre-upgrade" "helm.sh/hook-weight" "-10" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded,hook-failed" -}}
+{{- $config := include (print $.Template.BasePath "/configmap.yaml") . | fromYaml -}}
+{{- $_ := set $config.metadata "name" (printf "%s-migration-config" (include "learniox.fullname" .)) -}}
+{{- $_ := set $config.metadata "annotations" $annotations -}}
+{{ toYaml $config }}
+{{- if .Values.secrets.create }}
+---
+{{ $secret := include (print $.Template.BasePath "/secrets.yaml") . | fromYaml -}}
+{{- $_ := set $secret.metadata "name" (printf "%s-migration-secrets" (include "learniox.fullname" .)) -}}
+{{- $_ := set $secret.metadata "annotations" $annotations -}}
+{{ toYaml $secret }}
+{{- end }}
