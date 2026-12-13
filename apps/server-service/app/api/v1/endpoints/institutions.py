@@ -2,7 +2,7 @@ from typing import List, Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import get_current_active_user, get_optional_user, get_institution_service, require_permission
+from app.api.deps import require_platform_admin, get_current_active_user, get_optional_user, get_institution_service, require_permission
 from app.core.response import APIResponse
 from app.models.user import User
 from app.schemas.institution import (
@@ -172,10 +172,8 @@ async def list_institutions(
     current_user: Optional[User] = Depends(get_optional_user),
     service: InstitutionService = Depends(get_institution_service),
 ):
-    # Enforce safe defaults for unauthenticated requests.
-    # Only authenticated users (potential institution admins) may override these
-    # filters to view drafts, private, or suspended institutions.
-    if current_user is None:
+    # The public directory is shared by visitors and signed-in learners.
+    if not current_user or not current_user.is_superuser:
         status_filter = "ACTIVE"
         visibility_filter = "PUBLIC"
     else:
@@ -248,6 +246,16 @@ async def publish_institution(
 ):
     result = await service.publish(institution_id=id, user_id=current_user.id)
     return APIResponse.ok(data=result, message="Institution published successfully")
+
+
+@router.patch("/{id}/suspend", response_model=APIResponse[InstitutionResponse])
+async def suspend_institution(
+    id: UUID,
+    current_user: User = Depends(require_platform_admin),
+    service: InstitutionService = Depends(get_institution_service),
+):
+    result = await service.suspend(institution_id=id, user_id=current_user.id)
+    return APIResponse.ok(data=result, message="Institution suspended")
 
 
 @router.patch(

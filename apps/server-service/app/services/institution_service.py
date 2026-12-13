@@ -171,23 +171,25 @@ class InstitutionService:
         return await self._to_response(inst)
 
     async def _is_platform_superadmin(self, user_id: UUID) -> bool:
-        from sqlalchemy import select
         from app.models.user import User
-        from app.core.config import settings
+        user = await self.repo.db.get(User, user_id)
+        return bool(user and user.is_superuser)
 
-        res = await self.repo.db.execute(
-            select(User.is_superadmin, User.email).where(User.id == user_id)
-        )
-        row = res.first()
-        if not row:
-            return False
-        return bool(row[0] or (row[1] in settings.SUPERADMIN_EMAILS))
+    async def suspend(self, institution_id: UUID, user_id: UUID) -> InstitutionResponse:
+        if not await self._is_platform_superadmin(user_id):
+            raise ForbiddenException(message="Platform admin required", error_code="FORBIDDEN")
+        updated = await self.repo.set_status(institution_id, InstitutionStatus.SUSPENDED)
+        if not updated:
+            raise NotFoundException(message="Institution not found", error_code="INSTITUTION_NOT_FOUND")
+        from app.cache.redis_client import invalidate_institution_profile
+        await invalidate_institution_profile(institution_id)
+        return await self._to_response(updated)
 
     async def publish(self, institution_id: UUID, user_id: UUID) -> InstitutionResponse:
         inst = await self.repo.get_by_id(institution_id)
         if not inst:
             raise NotFoundException(message="Institution not found", error_code="INSTITUTION_NOT_FOUND")
-        if inst.owner_id != user_id and not await self._is_platform_superadmin(user_id):
+        if (inst.status == InstitutionStatus.SUSPENDED or inst.owner_id != user_id) and not await self._is_platform_superadmin(user_id):
             raise ForbiddenException(message="Permission denied", error_code="FORBIDDEN")
 
         updated = await self.repo.set_status(institution_id, InstitutionStatus.ACTIVE)
@@ -199,7 +201,7 @@ class InstitutionService:
         inst = await self.repo.get_by_id(institution_id)
         if not inst:
             raise NotFoundException(message="Institution not found", error_code="INSTITUTION_NOT_FOUND")
-        if inst.owner_id != user_id and not await self._is_platform_superadmin(user_id):
+        if (inst.status == InstitutionStatus.SUSPENDED or inst.owner_id != user_id) and not await self._is_platform_superadmin(user_id):
             raise ForbiddenException(message="Permission denied", error_code="FORBIDDEN")
 
         updated = await self.repo.set_status(institution_id, InstitutionStatus.ARCHIVED)
