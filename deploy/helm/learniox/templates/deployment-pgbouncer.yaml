@@ -38,6 +38,8 @@ spec:
               value: {{ .Values.externalDependencies.postgres.host | quote }}
             - name: DB_PORT
               value: {{ .Values.externalDependencies.postgres.port | quote }}
+            - name: LISTEN_PORT
+              value: {{ .Values.pgbouncer.port | quote }}
             - name: POOL_MODE
               value: {{ .Values.pgbouncer.poolMode | quote }}
             - name: MAX_CLIENT_CONN

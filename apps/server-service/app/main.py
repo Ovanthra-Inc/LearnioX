@@ -78,9 +78,10 @@ async def lifespan(app: FastAPI):
     # ── 1. Initialize Redis Connection Pool ───────────────────────────────────
     logger.info("Initializing Redis connection pool...")
     try:
+        from app.worker import _mask_redis_url
         pool = create_redis_pool()
         set_redis_pool(pool)
-        logger.info("Redis connection pool initialized.", extra={"url": settings.REDIS_URL})
+        logger.info("Redis connection pool initialized.", extra={"url": _mask_redis_url(settings.REDIS_URL)})
     except Exception as e:
         logger.warning("Redis pool initialization failed — caching will be disabled.", extra={"error": str(e)})
 
