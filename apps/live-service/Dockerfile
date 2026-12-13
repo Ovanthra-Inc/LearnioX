@@ -24,6 +24,7 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
 
 # ── Stage 2: Hardened Minimal Runtime ─────────────────────────────────────────
 FROM python:3.11-slim AS runner
+RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel
 
 WORKDIR /app
 
@@ -32,7 +33,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     HOME=/app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libpq5 \
     curl \
     && rm -rf /var/lib/apt/lists/*

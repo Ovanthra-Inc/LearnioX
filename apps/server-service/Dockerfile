@@ -27,6 +27,7 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
 
 # ── Stage 2: Hardened Minimal Runtime ─────────────────────────────────────────
 FROM python:3.11-slim AS runner
+RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel
 
 WORKDIR /app
 
@@ -36,7 +37,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HOME=/app
 
 # Install ONLY runtime shared libraries (no compilers or build headers)
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libpq5 \
     curl \
     libpango-1.0-0 \
