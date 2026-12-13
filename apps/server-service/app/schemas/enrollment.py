@@ -18,6 +18,8 @@ class EnrollmentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     enrollment_id: UUID
+    course_title: Optional[str] = None
+    progress_percentage: float = 0
     course_id: UUID
     user_id: UUID
     status: str

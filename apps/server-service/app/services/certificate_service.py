@@ -78,7 +78,7 @@ class CertificateService:
 
         year = datetime.now(timezone.utc).year
         cert_num = f"LX-{year}-{uuid.uuid4().hex[:8].upper()}"
-        base_url = settings.CERTIFICATE_BASE_URL.rstrip("/") if settings.CERTIFICATE_BASE_URL else "http://localhost:3000/cert"
+        base_url = settings.CERTIFICATE_BASE_URL.rstrip("/") if settings.CERTIFICATE_BASE_URL else settings.FRONTEND_URL.rstrip("/") + "/cert"
         verify_url = f"{base_url}/{cert_num}"
 
         cert = Certificate(
@@ -93,6 +93,14 @@ class CertificateService:
         self.db.add(cert)
         await self.db.flush()
         await self.db.refresh(cert)
+
+        from app.services.notification_service import NotificationService
+        await NotificationService(self.db).create_notification(
+            user_id=user_id,
+            title="Course certificate issued",
+            message=f"Your certificate for {course.title} is ready.",
+            link=f"/cert/{cert_num}",
+        )
 
         return CertificateResponse(
             id=cert.id,

@@ -176,6 +176,43 @@ def main():
                 assert result["attempt_id"] == attempt["attempt_id"]
                 assert result["passed"] is expected
                 assert result["score"] == int(expected)
+            claim = f"certificates/courses/{course['id']}/claim"
+            denied = learner.post(
+                claim, headers={"X-CSRF-Token": learner.cookies["csrf_token"]}
+            )
+            assert denied.status_code == 403
+            call(learner, lesson_path + "/start", {})
+            call(
+                learner,
+                lesson_path + "/progress",
+                {"progress_percentage": 50, "last_position": 1},
+                "PATCH",
+            )
+            assert call(learner, lesson_path + "/progress")["last_position"] == 1
+            call(learner, lesson_path + "/complete", {})
+            progress = call(learner, f"courses/{course['id']}/progress")
+            assert progress["progress_percentage"] == 100
+            (completed,) = call(learner, "users/me/enrollments")["items"]
+            assert completed["course_title"] == course["title"]
+            assert completed["progress_percentage"] == 100
+            certificate = call(learner, claim, {})
+            assert call(learner, claim, {})["id"] == certificate["id"]
+            number = certificate["certificate_number"]
+            with httpx.Client(base_url=url) as guest:
+                assert call(guest, "certificates/verify/" + number)["valid"]
+            (notice,) = [
+                item
+                for item in call(learner, "notifications")["items"]
+                if item["link"] == f"/cert/{number}"
+            ]
+            assert not notice["is_read"]
+            assert call(learner, f"notifications/{notice['id']}/read", {}, "PATCH")[
+                "is_read"
+            ]
+            assert not any(
+                item["id"] == notice["id"]
+                for item in call(learner, "notifications?unread_only=true")["items"]
+            )
             refund = call(teacher, f"purchases/{purchase['purchase_id']}/refund", {})
             assert refund["status"] == "REFUNDED"
             assert call(learner, "users/me/purchases")[0]["status"] == "REFUNDED"

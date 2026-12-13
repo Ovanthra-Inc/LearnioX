@@ -116,26 +116,12 @@ export interface Certificate {
 export function useCourseCertificate(courseId: string) {
   const queryClient = useQueryClient();
 
-  const certificateQuery = useQuery({
-    queryKey: ['course-certificate', courseId],
-    queryFn: async () => {
-      if (!courseId) return null;
-      try {
-        const res = await apiClient.get<any, ApiResponse<Certificate>>(
-          `/courses/${courseId}/certificate`
-        );
-        return res.data;
-      } catch {
-        return null; // Not yet earned
-      }
-    },
-    enabled: Boolean(courseId),
-  });
+  const certificateQuery = useMyCertificates();
 
   const generateMutation = useMutation({
     mutationFn: async () => {
       const res = await apiClient.post<any, ApiResponse<Certificate>>(
-        `/courses/${courseId}/certificate/generate`
+        `/certificates/courses/${courseId}/claim`
       );
       return res.data;
     },
@@ -146,7 +132,7 @@ export function useCourseCertificate(courseId: string) {
   });
 
   return {
-    certificate: certificateQuery.data,
+    certificate: certificateQuery.data?.find(cert => cert.course_id === courseId),
     isLoading: certificateQuery.isLoading,
     generateCertificate: generateMutation.mutateAsync,
     isGenerating: generateMutation.isPending,
@@ -161,14 +147,12 @@ export function useMyCertificates() {
   return useQuery({
     queryKey: ['my-certificates'],
     queryFn: async () => {
-      try {
-        const res = await apiClient.get<any, ApiResponse<{ items: Certificate[]; total: number }>>(
-          '/users/me/certificates'
-        );
-        return res.data?.items || [];
-      } catch {
-        return [];
-      }
+      const res = await apiClient.get<unknown, ApiResponse<(Certificate & {certificate_number: string})[]>>('/certificates/me');
+      return res.data.map(cert => ({
+        ...cert,
+        certificate_url: new URL('/cert/' + encodeURIComponent(cert.certificate_number), window.location.origin).href,
+        verification_code: cert.certificate_number,
+      }));
     },
   });
 }

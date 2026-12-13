@@ -146,9 +146,24 @@ class EnrollmentService:
             user_id=user_id, page=page, limit=limit, status=status
         )
         pages = (total + limit - 1) // limit if total > 0 else 1
+        from sqlalchemy import select
+        from app.models.course import Course
+        from app.models.enrollment import CourseProgress
+
+        details = {}
+        if items:
+            rows = await self.db.execute(
+                select(Course.id, Course.title, CourseProgress.progress_percentage)
+                .outerjoin(CourseProgress, (CourseProgress.course_id == Course.id)
+                           & (CourseProgress.user_id == user_id))
+                .where(Course.id.in_([item.course_id for item in items]))
+            )
+            details = {row.id: (row.title, row.progress_percentage or 0) for row in rows}
         resp_items = [
             EnrollmentResponse(
                 enrollment_id=e.id,
+                course_title=details.get(e.course_id, (None, 0))[0],
+                progress_percentage=details.get(e.course_id, (None, 0))[1],
                 course_id=e.course_id,
                 user_id=e.user_id,
                 status=e.status.value if hasattr(e.status, "value") else str(e.status),
