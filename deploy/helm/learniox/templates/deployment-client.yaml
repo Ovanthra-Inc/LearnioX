@@ -19,6 +19,7 @@ spec:
       serviceAccountName: {{ include "learniox.fullname" . }}-sa
       securityContext:
         runAsNonRoot: true
+        runAsUser: 1001
         seccompProfile:
           type: RuntimeDefault
       containers:

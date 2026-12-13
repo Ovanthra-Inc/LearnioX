@@ -25,6 +25,7 @@ spec:
       serviceAccountName: {{ include "learniox.fullname" . }}-sa
       securityContext:
         runAsNonRoot: true
+        runAsUser: 1001
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -48,5 +49,9 @@ spec:
               mountPath: /app/uploads
       volumes:
         - name: storage-volume
+          {{- if .Values.serverService.persistence.enabled }}
           persistentVolumeClaim:
             claimName: {{ include "learniox.fullname" . }}-uploads-pvc
+          {{- else }}
+          emptyDir: {}
+          {{- end }}

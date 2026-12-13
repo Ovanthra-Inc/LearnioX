@@ -16,10 +16,11 @@ spec:
         {{- include "learniox.labels" . | nindent 8 }}
         app.kubernetes.io/component: db-migrate
     spec:
-      serviceAccountName: {{ include "learniox.fullname" . }}-sa
+      automountServiceAccountToken: false
       restartPolicy: Never
       securityContext:
         runAsNonRoot: true
+        runAsUser: 1001
         seccompProfile:
           type: RuntimeDefault
       initContainers:
@@ -33,9 +34,9 @@ spec:
               drop: ["ALL"]
           envFrom:
             - configMapRef:
-                name: {{ include "learniox.fullname" . }}-config
+                name: {{ include "learniox.fullname" . }}-migration-config
             - secretRef:
-                name: {{ include "learniox.secretName" . }}
+                name: {{ if .Values.secrets.create }}{{ include "learniox.fullname" . }}-migration-secrets{{ else }}{{ include "learniox.secretName" . }}{{ end }}
       containers:
         - name: migrate-live-service
           image: "{{ .Values.liveService.image.repository }}:{{ .Values.liveService.image.tag }}"
@@ -47,6 +48,6 @@ spec:
               drop: ["ALL"]
           envFrom:
             - configMapRef:
-                name: {{ include "learniox.fullname" . }}-config
+                name: {{ include "learniox.fullname" . }}-migration-config
             - secretRef:
-                name: {{ include "learniox.secretName" . }}
+                name: {{ if .Values.secrets.create }}{{ include "learniox.fullname" . }}-migration-secrets{{ else }}{{ include "learniox.secretName" . }}{{ end }}
