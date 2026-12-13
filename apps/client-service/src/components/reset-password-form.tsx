@@ -52,6 +52,7 @@ export function ResetPasswordForm({
         new_password: password,
       })
       setIsSuccess(true)
+      window.history.replaceState(window.history.state, "", window.location.pathname)
       toast.success("Password updated successfully!", { id: toastId })
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || "Failed to reset password"
@@ -59,7 +60,7 @@ export function ResetPasswordForm({
     }
   }
 
-  if (!token) {
+  if (!token && !isSuccess) {
     return (
       <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 shadow-sm text-center space-y-4">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
