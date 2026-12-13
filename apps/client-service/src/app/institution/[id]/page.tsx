@@ -73,7 +73,7 @@ function InstitutionAdminContent() {
       : (isSetupAgentRequested ? 'courses' : 'overview')
   );
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState('STUDENT');
+  const [inviteLink, setInviteLink] = useState('');
   const [isInviteOpen, setIsInviteOpen] = useState(false);
 
   useEffect(() => {
@@ -158,7 +158,7 @@ function InstitutionAdminContent() {
 
   // Invite Member Mutation
   const inviteMutation = useMutation({
-    mutationFn: async (payload: { email: string; role?: string }) => {
+    mutationFn: async (payload: { email: string }) => {
       const res = await apiClient.post<any, ApiResponse<any>>(
         `/institutions/${institutionId}/members/invite`,
         {
@@ -166,16 +166,15 @@ function InstitutionAdminContent() {
           message: `Join ${instData?.name || 'our institution'} team on LearnioX`,
         }
       );
-      return res.data;
+      if (!res.data?.invite_token) throw new Error('Invitation link unavailable');
+      return res.data.invite_token;
     },
-    onSuccess: () => {
-      toast.success(`Invitation sent to ${inviteEmail}`);
+    onSuccess: token => {
+      setInviteLink(`${window.location.origin}/join-team#${token}`);
       setInviteEmail('');
-      setIsInviteOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['institution-members', institutionId] });
     },
     onError: (err: any) => {
-      const msg = err?.response?.data?.message || err?.message || 'Failed to send invitation';
+      const msg = err?.response?.data?.message || err?.message || 'Failed to create invitation';
       toast.error(`Invitation failed: ${msg}`);
     },
   });
@@ -272,7 +271,7 @@ function InstitutionAdminContent() {
           }}
           activeTabTitle={getTabTitle()}
           isAdminOrOwner={isAdminOrOwner}
-          onInviteClick={() => setIsInviteOpen(true)}
+          onInviteClick={() => { setInviteLink(''); setIsInviteOpen(true); }}
         />
 
         {/* Content Area */}
@@ -490,7 +489,7 @@ function InstitutionAdminContent() {
                   {isAdminOrOwner && (
                     <button
                       type="button"
-                      onClick={() => setIsInviteOpen(true)}
+                      onClick={() => { setInviteLink(''); setIsInviteOpen(true); }}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 transition-colors cursor-pointer"
                     >
                       <UserPlus className="size-3.5" />
@@ -634,7 +633,7 @@ function InstitutionAdminContent() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-foreground font-sans">Invite Team Member</h3>
-                  <p className="text-xs text-muted-foreground">Add an instructor, TA, or administrator to {inst.name}</p>
+                  <p className="text-xs text-muted-foreground">Invite a member to {inst.name}. No teaching or admin permissions are granted.</p>
                 </div>
               </div>
 
@@ -650,19 +649,12 @@ function InstitutionAdminContent() {
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="font-bold text-foreground">Role</label>
-                  <select
-                    value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value)}
-                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground outline-none focus:border-primary font-sans cursor-pointer"
-                  >
-                    <option value="INSTRUCTOR">Instructor (Course Authoring & Grading)</option>
-                    <option value="TA">Teaching Assistant (Doubt Solving & Labs)</option>
-                    <option value="ADMIN">Administrator (Full User Management)</option>
-                    <option value="STUDENT">Student (Course Access)</option>
-                  </select>
-                </div>
+                {inviteLink && (
+                  <label className="block">Share this private link with the invited person
+                    <input className="mt-2 w-full rounded border bg-background p-2" readOnly
+                      value={inviteLink} onFocus={e => e.target.select()} />
+                  </label>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">
@@ -671,15 +663,15 @@ function InstitutionAdminContent() {
                   onClick={() => setIsInviteOpen(false)}
                   className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-foreground hover:bg-secondary cursor-pointer"
                 >
-                  Cancel
+                  {inviteLink ? "Done" : "Cancel"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => inviteMutation.mutate({ email: inviteEmail, role: inviteRole })}
-                  disabled={!inviteEmail.trim() || inviteMutation.isPending}
+                  onClick={() => inviteMutation.mutate({ email: inviteEmail })}
+                  disabled={!!inviteLink || !inviteEmail.trim() || inviteMutation.isPending}
                   className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 cursor-pointer disabled:opacity-40"
                 >
-                  {inviteMutation.isPending ? 'Sending...' : 'Send Invitation'}
+                  {inviteMutation.isPending ? 'Creating…' : 'Create invitation link'}
                 </button>
               </div>
             </div>
