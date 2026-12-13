@@ -2,7 +2,7 @@
 # LearnioX Client-Service (Next.js 15) Multi-Stage Dockerfile
 # ==============================================================================
 
-FROM node:20-alpine AS base
+FROM node:22-alpine AS base
 
 # ── Stage 1: Dependencies ─────────────────────────────────────────────────────
 FROM base AS deps
@@ -33,7 +33,7 @@ ENV PORT 3000
 ENV HOSTNAME "0.0.0.0"
 
 # Install curl for container healthchecking
-RUN apk add --no-cache curl
+RUN apk upgrade --no-cache && apk add --no-cache curl && npm uninstall -g npm
 
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs

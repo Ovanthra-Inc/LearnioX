@@ -1,0 +1,34 @@
+name: Check runtime images
+on:
+  pull_request:
+    paths:
+      - 'apps/*/Dockerfile'
+      - '.github/workflows/image-check.yml'
+      - '.github/workflows/build-and-push.yml'
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api-gateway, server-service, ai-service, live-service, client-service, nginx]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build locally without publishing
+        run: docker build --pull -t learniox-${{ matrix.service }}:check apps/${{ matrix.service }}
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: learniox-${{ matrix.service }}:check
+          format: json
+          output: trivy.json
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+      - name: Report affected packages
+        if: failure()
+        run: |
+          if [[ -s trivy.json ]]; then
+            jq -r '[.Results[]?.Vulnerabilities[]? | .PkgName] | unique | .[:40] | join(", ") | "::error::Affected packages " + .' trivy.json
+          fi

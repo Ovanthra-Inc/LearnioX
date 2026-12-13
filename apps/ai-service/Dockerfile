@@ -23,6 +23,7 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
 
 # ── Stage 2: Hardened Minimal Runtime ─────────────────────────────────────────
 FROM python:3.11-slim AS runner
+RUN python -m pip uninstall -y setuptools wheel pip
 
 WORKDIR /app
 
@@ -32,12 +33,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HOME=/app
 
 # Install runtime media processing tools and healthcheck utilities
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     ffmpeg \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /opt/venv /opt/venv
+# Runtime uses the installed application only. Keep build tools in the builder.
+RUN /opt/venv/bin/python -m pip uninstall -y setuptools wheel pip
 
 RUN addgroup --system --gid 1001 appgroup && \
     adduser --system --uid 1001 --ingroup appgroup appuser
