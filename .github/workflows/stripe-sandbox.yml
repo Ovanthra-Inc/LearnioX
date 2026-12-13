@@ -1,0 +1,21 @@
+name: Stripe sandbox verification
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: payment-sandbox
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install "$(grep '^stripe>=' apps/server-service/requirements.txt)"
+      - name: Verify test payment and refund
+        working-directory: apps/server-service
+        env:
+          STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: python -m scripts.stripe_sandbox
