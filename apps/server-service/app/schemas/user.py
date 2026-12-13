@@ -17,6 +17,7 @@ class UserResponse(BaseModel):
     last_login_method: Optional[str] = None
     is_active: bool = True
     is_verified: bool = False
+    is_superuser: bool = False
     language: Optional[str] = "en"
     theme: Optional[str] = "light"
     created_at: Optional[datetime] = None

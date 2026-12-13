@@ -45,7 +45,7 @@ class User(Base, TimestampMixin):
     def is_superuser(self) -> bool:
         from app.core.config import settings
         superadmin_emails = getattr(settings, "SUPERADMIN_EMAILS", [])
-        return bool(self.email and self.email.lower() in [e.lower() for e in superadmin_emails])
+        return bool(self.is_active and self.is_verified and self.email and self.email.lower() in [e.lower() for e in superadmin_emails])
 
     @is_superuser.setter
     def is_superuser(self, value: bool) -> None:

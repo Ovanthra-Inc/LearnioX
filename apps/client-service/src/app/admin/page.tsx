@@ -41,7 +41,7 @@ interface AdminInstitution {
   name: string
   slug: string
   owner_email?: string
-  status: "ACTIVE" | "PENDING_VERIFICATION" | "SUSPENDED"
+  status: "ACTIVE" | "DRAFT" | "SUSPENDED" | "ARCHIVED"
   total_courses?: number
   total_students?: number
   created_at: string
@@ -70,8 +70,10 @@ export default function AdminConsolePage() {
   // Institution State & Live Query
   const [institutionSearch, setInstitutionSearch] = useState("")
 
+  const isAdminUser = isAuthenticated && user?.is_superuser === true
   const { data: institutionsData, isLoading: isLoadingInstitutions, isError: institutionError } = useQuery({
     queryKey: ["admin-institutions", institutionSearch],
+    enabled: isAdminUser,
     queryFn: async () => {
       const queryParams = new URLSearchParams({ limit: "50" })
       if (institutionSearch.trim()) {
@@ -91,7 +93,7 @@ export default function AdminConsolePage() {
           name: inst.name,
           slug: inst.slug,
           owner_email: inst.owner?.email || inst.owner_email || "",
-          status: (inst.status || "ACTIVE") as "ACTIVE" | "PENDING_VERIFICATION" | "SUSPENDED",
+          status: (inst.status || "DRAFT") as "ACTIVE" | "DRAFT" | "SUSPENDED" | "ARCHIVED",
           total_courses: inst.total_courses ?? 0,
           total_students: inst.total_students ?? 0,
           created_at: inst.created_at || new Date().toISOString(),
@@ -115,6 +117,7 @@ export default function AdminConsolePage() {
   // Fetch Categories
   const { data: categories = [], isLoading: isLoadingCategories, isError: categoryError } = useQuery({
     queryKey: ["admin-categories"],
+    enabled: isAdminUser,
     queryFn: async () => {
         const res = await apiClient.get<any, ApiResponse<AdminCategory[]>>("/categories")
         return res.data || []
@@ -124,6 +127,7 @@ export default function AdminConsolePage() {
   // Fetch Tags
   const { data: tags = [], isLoading: isLoadingTags, isError: tagError } = useQuery({
     queryKey: ["admin-tags"],
+    enabled: isAdminUser,
     queryFn: async () => {
         const res = await apiClient.get<any, ApiResponse<AdminTag[]>>("/tags")
         return res.data || []
@@ -179,7 +183,7 @@ export default function AdminConsolePage() {
     try {
       await apiClient.patch(`/institutions/${id}/publish`)
       queryClient.invalidateQueries({ queryKey: ["admin-institutions"] })
-      toast.success(`Institution "${name}" verified and approved for public discovery!`)
+      toast.success(`Institution "${name}" activated.`)
     } catch (err: any) {
       toast.error(err?.response?.data?.message || `Failed to approve "${name}" on server`)
     }
@@ -187,18 +191,13 @@ export default function AdminConsolePage() {
 
   const handleSuspendInstitution = async (id: string, name: string) => {
     try {
-      await apiClient.patch(`/institutions/${id}/archive`)
+      await apiClient.patch(`/institutions/${id}/suspend`)
       queryClient.invalidateQueries({ queryKey: ["admin-institutions"] })
       toast.warning(`Institution "${name}" has been suspended.`)
     } catch (err: any) {
       toast.error(err?.response?.data?.message || `Failed to suspend "${name}" on server`)
     }
   }
-
-  const isAdminUser =
-    isAuthenticated &&
-    (Boolean(user?.is_superuser) ||
-      ["SUPER_ADMIN", "ADMIN"].includes((user?.role || "").toUpperCase()))
 
   if (isAuthLoading) {
     return (
@@ -283,7 +282,7 @@ export default function AdminConsolePage() {
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="rounded-2xl border border-border/80 bg-card p-5 space-y-2 shadow-xs">
               <div className="flex items-center justify-between text-muted-foreground">
-                <span className="text-xs font-semibold">Verified Academies</span>
+                <span className="text-xs font-semibold">Active Academies</span>
                 <Building2 className="size-4 text-primary" />
               </div>
               <p className="text-2xl sm:text-3xl font-black text-foreground">
@@ -307,11 +306,11 @@ export default function AdminConsolePage() {
 
             <div className="rounded-2xl border border-border/80 bg-card p-5 space-y-2 shadow-xs">
               <div className="flex items-center justify-between text-muted-foreground">
-                <span className="text-xs font-semibold">Pending Verifications</span>
+                <span className="text-xs font-semibold">Draft Academies</span>
                 <AlertTriangle className="size-4 text-rose-400" />
               </div>
               <p className="text-2xl sm:text-3xl font-black text-foreground">
-                {institutionsList.filter((i) => i.status === "PENDING_VERIFICATION").length}
+                {institutionsList.filter((i) => i.status === "DRAFT").length}
               </p>
               <p className="text-[11px] text-muted-foreground">Institutions awaiting audit</p>
             </div>
@@ -405,7 +404,7 @@ export default function AdminConsolePage() {
                                 "inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border",
                                 inst.status === "ACTIVE"
                                   ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                                  : inst.status === "PENDING_VERIFICATION"
+                                  : inst.status === "DRAFT"
                                   ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
                                   : "bg-rose-500/10 text-rose-500 border-rose-500/20"
                               )}
@@ -422,14 +421,14 @@ export default function AdminConsolePage() {
                                 <span>Inspect</span>
                                 <ExternalLink className="size-3" />
                               </Link>
-                              {inst.status !== "ACTIVE" && (
+                              {(inst.status === "DRAFT" || inst.status === "SUSPENDED") && (
                                 <button
                                   type="button"
                                   onClick={() => handleVerifyInstitution(inst.id, inst.name)}
                                   className="inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer"
                                 >
                                   <CheckCircle2 className="size-3" />
-                                  <span>Approve</span>
+                                  <span>{inst.status === "SUSPENDED" ? "Reactivate" : "Publish"}</span>
                                 </button>
                               )}
                               {inst.status === "ACTIVE" && (

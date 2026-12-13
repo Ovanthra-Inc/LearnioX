@@ -151,7 +151,7 @@ async def test_replace_role_permissions(role_service):
 
 
 @pytest.mark.asyncio
-async def test_platform_admin_authorization_allows_superadmin_email():
+async def test_platform_admin_authorization_allows_superadmin_email(monkeypatch):
     """Test that user with email in settings.SUPERADMIN_EMAILS is granted platform admin access."""
     from app.core.exceptions import ForbiddenException
     from app.models.user import User
@@ -163,6 +163,11 @@ async def test_platform_admin_authorization_allows_superadmin_email():
         name="Platform Admin",
         is_active=True,
     )
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "SUPERADMIN_EMAILS", [admin_user.email.upper()])
+    with pytest.raises(ForbiddenException):
+        await require_platform_admin(current_user=admin_user)
+    admin_user.is_verified = True
     assert admin_user.is_superuser is True
     result = await require_platform_admin(current_user=admin_user)
     assert result.id == admin_user.id
