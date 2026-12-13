@@ -1,3 +1,5 @@
+from app.core.config import settings
+from app.core.exceptions import AIProviderException
 import logging
 from app.modules.assessments.types import AssessmentType
 from app.modules.assessments.schemas import (
@@ -36,9 +38,11 @@ class AssessmentGraderService:
         if self._provider.is_configured and self._provider.provider_name != "mock":
             try:
                 data = await self._provider.generate_json(prompt)
-                score = int(data.get("score", int(req.total_marks * 0.75)))
-                percentage = float(data.get("percentage", round((score / req.total_marks) * 100, 1)))
-                passed = bool(data.get("passed", percentage >= 50.0))
+                score = data["score"]
+                if type(score) is not int or not 0 <= score <= req.total_marks:
+                    raise ValueError("Invalid assessment score")
+                percentage = round(score / req.total_marks * 100, 1)
+                passed = score * 2 >= req.total_marks
 
                 rubric_criteria = []
                 for crit in data.get("rubric_breakdown", []):
@@ -50,21 +54,18 @@ class AssessmentGraderService:
                     total_marks=req.total_marks,
                     percentage=percentage,
                     passed=passed,
-                    summary_feedback=data.get(
-                        "summary_feedback",
-                        "The submission demonstrates good overall comprehension of the technical requirements.",
-                    ),
+                    summary_feedback=data.get("summary_feedback", ""),
                     rubric_breakdown=rubric_criteria,
-                    strengths=data.get("strengths", ["Solid foundational understanding shown."]),
-                    areas_for_improvement=data.get(
-                        "areas_for_improvement", ["Review edge cases and performance considerations."]
-                    ),
+                    strengths=data.get("strengths", []),
+                    areas_for_improvement=data.get("areas_for_improvement", []),
                     suggested_correction=data.get("suggested_correction"),
                 )
             except Exception as exc:
-                logger.warning(
-                    f"LLM grading failed ({exc}). Falling back to deterministic rubric simulation."
-                )
+                raise AIProviderException("Assessment response unavailable or invalid",
+                                          provider=self._provider.provider_name) from exc
+
+        if self._provider.provider_name != "mock" or settings.ENVIRONMENT.lower() not in {"test", "development"}:
+            raise AIProviderException("A configured assessment provider is required")
 
         # ── Deterministic Simulation Fallback ─────────────────────────────────
         is_blank = not req.student_submission or len(req.student_submission.strip()) < 5

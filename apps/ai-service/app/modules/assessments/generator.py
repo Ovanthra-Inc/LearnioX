@@ -1,3 +1,5 @@
+from app.core.config import settings
+from app.core.exceptions import AIProviderException
 import logging
 from typing import List
 from app.modules.assessments.types import AssessmentType
@@ -38,7 +40,7 @@ class AssessmentGeneratorService:
                 for item_dict in data.get("items", []):
                     items.append(GeneratedAssessmentItem.model_validate(item_dict))
 
-                if items:
+                if len(items) == req.count:
                     return GenerateAssessmentResponse(
                         assessment_type=req.assessment_type,
                         topic=req.topic,
@@ -47,9 +49,11 @@ class AssessmentGeneratorService:
                         items=items,
                     )
             except Exception as exc:
-                logger.warning(
-                    f"LLM generation failed ({exc}). Falling back to deterministic simulation."
-                )
+                raise AIProviderException("Assessment response unavailable or invalid",
+                                          provider=self._provider.provider_name) from exc
+
+        if self._provider.provider_name != "mock" or settings.ENVIRONMENT.lower() not in {"test", "development"}:
+            raise AIProviderException("A configured assessment provider is required")
 
         # ── Deterministic Simulation Fallback ─────────────────────────────────
         items = []
