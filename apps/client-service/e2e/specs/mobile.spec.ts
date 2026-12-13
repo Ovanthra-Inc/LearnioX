@@ -13,5 +13,5 @@ test('keyboard course discovery on a narrow phone @smoke', async ({ page }) => {
   await expect(search).toBeFocused();
   await search.fill('data science');
   await search.press('Enter');
-  await expect(page).toHaveURL(/\/courses\?search=data%20science/);
+  await expect(page).toHaveURL(url => url.pathname === '/courses' && url.searchParams.get('search') === 'data science');
 });
