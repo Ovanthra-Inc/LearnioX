@@ -86,6 +86,18 @@ jobs:
             echo "::add-mask::$value"
             echo "$name=$value" >> "$GITHUB_ENV"
           done
+      - name: Start disposable LiveKit for room integration
+        if: matrix.service == 'live-service'
+        run: |
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::$secret"
+          docker run --rm -d --name room-test -p 127.0.0.1:7880:7880 \
+            livekit/livekit-server@sha256:d8b1107d9234af8c84f5f219e02401fc176023a3564dab1550c6d14befa596de \
+            --bind 0.0.0.0 --keys "roomtest: $secret"
+          curl -fsS --retry 15 --retry-all-errors --max-time 4 --retry-delay 1 http://127.0.0.1:7880/ >/dev/null
+          echo "LIVEKIT_TEST_URL=ws://127.0.0.1:7880" >> "$GITHUB_ENV"
+          echo "LIVEKIT_TEST_KEY=roomtest" >> "$GITHUB_ENV"
+          echo "LIVEKIT_TEST_SECRET=$secret" >> "$GITHUB_ENV"
       - name: Run pytest with coverage gate
         env:
           ENVIRONMENT: test

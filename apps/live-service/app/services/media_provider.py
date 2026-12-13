@@ -98,11 +98,23 @@ class LiveKitMediaProvider(MediaProvider):
         self.server_url = server_url
 
     async def create_room(self, room_name: str, options: Optional[Dict[str, Any]] = None) -> MediaRoomInfo:
-        return MediaRoomInfo(
-            room_name=room_name,
-            server_url=self.server_url,
-            metadata=options or {},
+        import httpx
+
+        http_base = self.server_url.replace("wss://", "https://").replace("ws://", "http://").rstrip("/")
+        admin_jwt = jwt.encode(
+            {"iss": self.api_key, "exp": int(time.time()) + 120, "video": {"roomCreate": True}},
+            self.api_secret, algorithm="HS256",
         )
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.post(
+                f"{http_base}/twirp/livekit.RoomService/CreateRoom",
+                json={"name": room_name, "metadata": json.dumps(options or {})},
+                headers={"Authorization": f"Bearer {admin_jwt}"},
+            )
+            response.raise_for_status()
+            if response.json().get("name") != room_name:
+                raise RuntimeError("LiveKit did not confirm the requested room")
+        return MediaRoomInfo(room_name, self.server_url, options or {})
 
     async def generate_token(
         self,
@@ -159,7 +171,9 @@ class LiveKitMediaProvider(MediaProvider):
 
 
 def get_media_provider() -> MediaProvider:
-    if settings.MEDIA_PROVIDER == "livekit" and settings.LIVEKIT_API_KEY and settings.LIVEKIT_API_SECRET:
+    if settings.MEDIA_PROVIDER == "livekit":
+        if not settings.LIVEKIT_API_KEY or not settings.LIVEKIT_API_SECRET:
+            raise RuntimeError("LiveKit credentials are required when livekit is selected")
         return LiveKitMediaProvider(
             api_key=settings.LIVEKIT_API_KEY,
             api_secret=settings.LIVEKIT_API_SECRET,

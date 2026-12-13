@@ -269,3 +269,31 @@ async def test_azure_foundry_mocked_generation():
     assert json_result["question"] == "What is Raft?"
     assert json_result["type"] == "MCQ"
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("data", [{}, {"score": 26}, {"score": -1}, {"score": True}])
+async def test_malformed_provider_grade_never_awards_marks(data):
+    from app.core.exceptions import AIProviderException
+    from app.modules.assessments.grader import AssessmentGraderService
+    from app.modules.assessments.schemas import GradeAssessmentRequest
+
+    provider = AsyncMock(is_configured=True, provider_name="external")
+    provider.generate_json.return_value = data
+    req = GradeAssessmentRequest(assessment_type=AssessmentType.MCQ, title="Quiz",
+                                 instructions="Choose", student_submission="Answer", total_marks=25)
+    with pytest.raises(AIProviderException):
+        await AssessmentGraderService(provider).grade(req)
+
+
+@pytest.mark.asyncio
+async def test_production_rejects_simulated_assessments(monkeypatch):
+    from app.core.config import settings
+    from app.core.exceptions import AIProviderException
+    from app.modules.assessments.generator import AssessmentGeneratorService
+    from app.modules.assessments.schemas import GenerateAssessmentRequest
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    req = GenerateAssessmentRequest(assessment_type=AssessmentType.MCQ, topic="Linear algebra")
+    with pytest.raises(AIProviderException):
+        await AssessmentGeneratorService(MockLLMProvider()).generate(req)
