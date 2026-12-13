@@ -71,6 +71,7 @@ export default function HomePage() {
 
   return (
     <div className="relative min-h-screen w-full bg-background text-foreground flex flex-col selection:bg-primary/20 selection:text-primary font-sans">
+      <a href="#course-search" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-background focus:p-3">Skip to course search</a>
       <SearchModal open={isSearchOpen} onOpenChange={setIsSearchOpen} />
 
       {/* ========================================================================= */}
@@ -81,11 +82,11 @@ export default function HomePage() {
           
           {/* Brand Logo */}
           <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2 group">
+            <Link href="/" aria-label="LearnioX home" className="flex items-center gap-2 group">
               <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-black shadow-xs group-hover:scale-105 transition-transform">
                 LX
               </div>
-              <span className="text-lg font-black tracking-tight text-foreground font-sans">
+              <span className="hidden min-[420px]:inline text-lg font-black tracking-tight text-foreground font-sans">
                 Learnio<span className="text-primary">X</span>
               </span>
             </Link>
@@ -204,19 +205,21 @@ export default function HomePage() {
           </div>
 
           {/* Hero Instant Search Bar */}
-          <form onSubmit={handleHeroSearchSubmit} className="max-w-2xl mx-auto">
-            <div className="relative flex items-center rounded-2xl border border-border/90 bg-card/80 backdrop-blur-xl p-2 shadow-2xl focus-within:border-primary transition-all">
+          <form role="search" onSubmit={handleHeroSearchSubmit} className="max-w-2xl mx-auto">
+            <div className="relative flex flex-wrap items-center rounded-2xl border border-border/90 bg-card/80 backdrop-blur-xl p-2 shadow-2xl focus-within:border-primary transition-all">
               <Search className="size-5 text-muted-foreground ml-3 shrink-0" />
               <input
                 type="text"
+                id="course-search"
+                aria-label="Search courses"
                 value={heroSearch}
                 onChange={(e) => setHeroSearch(e.target.value)}
                 placeholder="What do you want to learn? (e.g. Distributed Systems, FastAPI, AI Agents...)"
-                className="flex-1 bg-transparent px-3 py-2 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground outline-none font-sans"
+                className="min-w-0 scroll-mt-24 flex-1 bg-transparent px-3 py-2 text-base focus-visible:ring-2 sm:text-sm text-foreground placeholder:text-muted-foreground outline-none font-sans"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition-transform active:scale-95 shadow-sm shrink-0 cursor-pointer"
+                className="w-full sm:w-auto min-h-11 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition-transform active:scale-95 shadow-sm shrink-0 cursor-pointer"
               >
                 Search Tracks
               </button>
@@ -267,10 +270,11 @@ export default function HomePage() {
               {categories.map((cat) => (
                 <button
                   key={cat.id}
+                  aria-pressed={selectedCategory === cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
                   className={cn(
-                    'rounded-xl px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer shrink-0',
+                    'min-h-11 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer shrink-0',
                     selectedCategory === cat.id
                       ? 'bg-primary text-primary-foreground shadow-xs'
                       : 'border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary'
@@ -294,11 +298,11 @@ export default function HomePage() {
               >
                 {/* Thumbnail with Level Tag and Free/Paid Badge */}
                 <div className="relative aspect-video w-full overflow-hidden bg-muted">
-                  <img
+                  {c.thumbnail && <img loading="lazy" decoding="async"
                     src={c.thumbnail}
-                    alt={c.title}
+                    alt=""
                     className="size-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
+                  />}
                   <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-transparent" />
                   
                   {/* Top Badges */}
