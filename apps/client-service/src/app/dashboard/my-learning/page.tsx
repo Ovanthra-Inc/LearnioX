@@ -5,7 +5,7 @@
  *
  * Wires:
  *   - GET /users/me/enrollments?include_progress=true → enrolled courses
- *   - GET /users/me/certificates                      → earned certificates
+ *   - GET /certificates/me                      → earned certificates
  *   - GET /users/me/continue-learning                 → resume learning
  *
  * Shows: Continue watching, enrolled courses with progress, and earned certificates.
@@ -13,10 +13,11 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { useMyEnrollments } from '@/hooks/useCourses';
-import { useMyCertificates } from '@/hooks/useBookmarks';
+import { useCourseCertificate, useMyCertificates } from '@/hooks/useBookmarks';
 import { AppSidebar } from '@/components/app-sidebar';
 import { NavUser } from '@/components/nav-user';
 import { NotificationBell } from '@/components/layout/notification-bell';
@@ -118,9 +119,9 @@ function EnrolledCourseCard({ enrollment }: { enrollment: any }) {
   const isCompleted = enrollment.status === 'COMPLETED' || progress >= 100;
   const courseId = enrollment.course_id || course.id;
 
+  const claim = useCourseCertificate(courseId);
   return (
-    <Link
-      href={`/courses/${courseId}/learn`}
+    <article
       className="group flex flex-col sm:flex-row gap-3 rounded-xl border border-border bg-card hover:border-primary/30 hover:bg-card/80 transition-all shadow-xs p-3"
     >
       {/* Thumbnail */}
@@ -152,7 +153,7 @@ function EnrolledCourseCard({ enrollment }: { enrollment: any }) {
       <div className="flex flex-col justify-between flex-1 min-w-0 py-0.5">
         <div>
           <p className="text-xs font-bold text-foreground truncate group-hover:text-primary transition-colors">
-            {course.title}
+            <Link href={`/courses/${courseId}/learn`}>{course.title || enrollment.course_title || 'View course'}</Link>
           </p>
           {course.institution?.name && (
             <p className="text-[10px] text-muted-foreground mt-0.5 truncate">
@@ -197,6 +198,12 @@ function EnrolledCourseCard({ enrollment }: { enrollment: any }) {
             <Star className="size-3 fill-amber-500" />
             <span>Rate & Review</span>
           </Link>
+          {isCompleted && !claim.certificate && !claim.isLoading && (
+            <button className="text-xs font-semibold text-primary" disabled={claim.isGenerating}
+              onClick={() => claim.generateCertificate().then(() => toast.success('Certificate ready in Certificates.')).catch(() => toast.error('Certificate unavailable.'))}>
+              Claim certificate
+            </button>
+          )}
         </div>
       </div>
 
@@ -204,7 +211,7 @@ function EnrolledCourseCard({ enrollment }: { enrollment: any }) {
       <div className="hidden sm:flex items-center self-center pr-1 text-muted-foreground group-hover:text-primary transition-colors">
         <ArrowRight className="size-4" />
       </div>
-    </Link>
+    </article>
   );
 }
 
@@ -215,7 +222,7 @@ export default function MyLearningPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const { data: enrollments = [], isLoading: isEnrollmentsLoading } = useMyEnrollments();
-  const { data: certificates = [], isLoading: isCertsLoading } = useMyCertificates();
+  const { data: certificates = [], isLoading: isCertsLoading, isError: certsError } = useMyCertificates();
   const [activeTab, setActiveTab] = useState<'all' | 'in-progress' | 'completed' | 'certificates'>('all');
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
 
@@ -354,7 +361,7 @@ export default function MyLearningPage() {
                         <div key={i} className="h-32 rounded-xl border border-border bg-card animate-pulse" />
                       ))}
                     </div>
-                  ) : certificates.length === 0 ? (
+                  ) : certsError ? <p role="alert">Unable to load certificates.</p> : certificates.length === 0 ? (
                     <div className="rounded-xl border border-border bg-card/50 py-16 text-center">
                       <div className="flex flex-col items-center gap-4">
                         <div className="flex size-14 items-center justify-center rounded-2xl bg-amber-500/10">
