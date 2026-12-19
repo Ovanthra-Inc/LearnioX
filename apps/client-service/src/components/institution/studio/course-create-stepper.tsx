@@ -347,6 +347,7 @@ export function CourseCreateStepper({
     }
 
     setIsPublishing(true)
+    let createdCourseId: string | null = null
     try {
       const matchedCat = availableTracks?.find((c: any) => c.name === category)
       const course = await createCourse({
@@ -362,6 +363,7 @@ export function CourseCreateStepper({
       })
 
       if (course?.id) {
+        createdCourseId = course.id
         for (const mod of modules) {
           const createdMod = await createModule({
             courseId: course.id,
@@ -399,7 +401,11 @@ export function CourseCreateStepper({
     } catch (err: any) {
       console.error("Failed to publish course:", err)
       const msg = err?.response?.data?.message || err?.message || "Failed to publish course"
-      toast.error(`Course publication failed: ${msg}`)
+      if (createdCourseId) {
+        toast.error(`Course setup stopped after creating draft ${createdCourseId}. It was not published. Contact support before retrying to avoid a duplicate course.`, { duration: 12000 })
+      } else {
+        toast.error(`Course publication failed: ${msg}`)
+      }
     } finally {
       setIsPublishing(false)
     }
