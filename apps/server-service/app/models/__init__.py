@@ -201,3 +201,5 @@ __all__ = [
     "InstitutionModuleInstallation",
 ]
 
+
+from app.models.course_wizard_draft import CourseWizardDraft
