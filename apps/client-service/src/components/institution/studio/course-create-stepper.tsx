@@ -227,45 +227,9 @@ export function CourseCreateStepper({
       )
 
       toast.success(`Generated ${questions.length} questions for "${lesTitle}"! ✨`, { id: toastId })
-    } catch {
-      const fallbackQuestions = [
-        {
-          question: `What is the primary architectural principle demonstrated in "${lesTitle}"?`,
-          options: [
-            "Decoupled event-driven asynchronous communication",
-            "Tight synchronous blocking orchestration",
-            "Single point of failure dependency",
-            "Unbounded memory allocation",
-          ],
-          correct_option_index: 0,
-          explanation: "Asynchronous decoupling provides resilience and fault tolerance.",
-        },
-        {
-          question: `How does the system ensure data consistency during partial failures?`,
-          options: [
-            "Ignoring downstream timeouts",
-            "Idempotency tokens and distributed compensation transactions",
-            "Restarting the entire cluster unconditionally",
-            "Dropping failed payloads silently",
-          ],
-          correct_option_index: 1,
-          explanation: "Idempotency tokens and compensation transactions ensure safe state recovery.",
-        },
-      ]
-
-      setModules((prev) =>
-        prev.map((m) => {
-          if (m.id !== modId) return m
-          return {
-            ...m,
-            lessons: m.lessons.map((l) =>
-              l.id === lesId ? { ...l, generatedQuestions: fallbackQuestions } : l
-            ),
-          }
-        })
-      )
-
-      toast.success(`Generated 2 concept checkpoint questions for "${lesTitle}"! ✨`, { id: toastId })
+    } catch (error) {
+      console.error("AI quiz generation failed:", error)
+      toast.error("AI quiz generation failed. Please retry; no placeholder questions were added.", { id: toastId })
     } finally {
       setGeneratingQuizLessonId(null)
     }
