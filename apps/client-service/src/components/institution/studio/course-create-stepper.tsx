@@ -361,6 +361,10 @@ export function CourseCreateStepper({
         category_id: matchedCat?.id,
       })
 
+      if (!course?.id) {
+        throw new Error("Course creation returned no course ID; publishing was cancelled.")
+      }
+
       if (course?.id) {
         for (const mod of modules) {
           const createdMod = await createModule({
@@ -382,6 +386,9 @@ export function CourseCreateStepper({
           }
         }
       }
+
+      // Publishing is a separate backend transition; never claim success before it completes.
+      await apiClient.patch(`/courses/${course.id}/publish`)
 
       toast.success(
         enableCommunitySync
