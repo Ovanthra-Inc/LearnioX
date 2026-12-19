@@ -36,6 +36,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useMyEnrollments } from "@/hooks/useCourses"
+import { useQueries } from "@tanstack/react-query"
+import { apiClient, ApiResponse } from "@/lib/api"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
 
 interface EnrolledCourse {
@@ -167,6 +169,21 @@ export default function RegisteredPage() {
   const router = useRouter()
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth()
   const { data: enrollments, isLoading: isEnrollmentsLoading } = useMyEnrollments()
+  const progressQueries = useQueries({
+    queries: (enrollments ?? []).map((enrollment) => ({
+      queryKey: ["course-progress", enrollment.course_id],
+      queryFn: async () => {
+        const response = await apiClient.get<any, ApiResponse<{
+          completed_lessons: number
+          total_lessons: number
+          progress_percentage: number
+        }>>("/courses/" + enrollment.course_id + "/progress")
+        return response.data
+      },
+      enabled: Boolean(enrollment.course_id),
+      staleTime: 30_000,
+    })),
+  })
   const [activeTab, setActiveTab] = useState<"ALL" | "IN_PROGRESS" | "COMPLETED" | "CERTIFICATES">("ALL")
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedCertificate, setSelectedCertificate] = useState<EnrolledCourse | null>(null)
@@ -191,6 +208,12 @@ export default function RegisteredPage() {
     if (enrollments && enrollments.length > 0) {
       return enrollments.map((enr, idx) => {
         const c = enr.course || ({} as any)
+        const progress = progressQueries[idx]?.data
+        const completedLessons = progress && Number.isFinite(progress.completed_lessons) ? progress.completed_lessons : null
+        const totalLessons = progress && Number.isFinite(progress.total_lessons) ? progress.total_lessons : null
+        const progressPercentage = completedLessons !== null && totalLessons !== null && totalLessons > 0
+          ? Math.round(Math.min(100, Math.max(0, (completedLessons / totalLessons) * 100)))
+          : null
         const isCompleted = enr.status === "COMPLETED"
         const themes = [
           {
@@ -224,10 +247,10 @@ export default function RegisteredPage() {
           level: c.level || "INTERMEDIATE",
           thumbnailTheme: th,
           totalModules: c.modules_count ?? 0,
-          totalLessons: c.lessons_count ?? 0,
+          totalLessons: totalLessons ?? 0,
           // Enrollment status does not contain lesson-level progress.
-          completedLessons: isCompleted && c.lessons_count != null ? c.lessons_count : null,
-          progressPercentage: isCompleted ? 100 : null,
+          completedLessons,
+          progressPercentage,
           lastAccessedLesson: "Active Curriculum Track",
           lastAccessedAt: "unavailable",
           status: (isCompleted ? "COMPLETED" : "IN_PROGRESS") as "IN_PROGRESS" | "COMPLETED",
@@ -239,7 +262,7 @@ export default function RegisteredPage() {
       })
     }
     return []
-  }, [enrollments])
+  }, [enrollments, progressQueries])
 
   // Metrics calculation
   const totalCourses = registeredCoursesList.length
