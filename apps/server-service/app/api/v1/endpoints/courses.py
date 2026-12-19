@@ -1,3 +1,11 @@
+from datetime import datetime, timezone
+from typing import Any
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.database.session import get_db
+from app.models.course_wizard_draft import CourseWizardDraft
 from typing import List, Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
@@ -417,3 +425,75 @@ async def get_course_statistics(
 ):
     result = await service.get_course_statistics(course_id=course_id)
     return APIResponse.ok(data=result, message="Course statistics retrieved")
+
+
+class WizardDraftPayload(BaseModel):
+    draft_data: dict[str, Any] = Field(...)
+    version: Optional[int] = None
+
+
+def _draft_response(draft: CourseWizardDraft):
+    return {"id": str(draft.id), "institution_id": str(draft.institution_id),
+            "draft_data": draft.draft_data, "version": draft.version,
+            "updated_at": draft.updated_at.isoformat() if draft.updated_at else None}
+
+
+@router.get("/wizard-drafts/{institution_id}")
+async def load_wizard_draft(
+    institution_id: UUID,
+    current_user: User = Depends(get_current_active_user),
+    service: CourseService = Depends(get_course_service),
+    db: AsyncSession = Depends(get_db),
+):
+    await service._check_institution_access(institution_id, current_user.id, "course.create")
+    draft = await db.scalar(select(CourseWizardDraft).where(
+        CourseWizardDraft.institution_id == institution_id,
+        CourseWizardDraft.created_by == current_user.id,
+    ))
+    return APIResponse.ok(data=_draft_response(draft) if draft else None)
+
+
+@router.put("/wizard-drafts/{institution_id}")
+async def save_wizard_draft(
+    institution_id: UUID,
+    body: WizardDraftPayload,
+    current_user: User = Depends(get_current_active_user),
+    service: CourseService = Depends(get_course_service),
+    db: AsyncSession = Depends(get_db),
+):
+    await service._check_institution_access(institution_id, current_user.id, "course.create")
+    draft = await db.scalar(select(CourseWizardDraft).where(
+        CourseWizardDraft.institution_id == institution_id,
+        CourseWizardDraft.created_by == current_user.id,
+    ).with_for_update())
+    if draft:
+        if body.version != draft.version:
+            raise HTTPException(status_code=409, detail="Draft changed on another device; reload before saving")
+        draft.draft_data = body.draft_data
+        draft.version += 1
+        draft.updated_at = datetime.now(timezone.utc)
+    else:
+        if body.version is not None:
+            raise HTTPException(status_code=409, detail="Draft no longer exists; reload before saving")
+        draft = CourseWizardDraft(institution_id=institution_id, created_by=current_user.id,
+                                  draft_data=body.draft_data, version=1)
+        db.add(draft)
+    await db.flush()
+    return APIResponse.ok(data=_draft_response(draft))
+
+
+@router.delete("/wizard-drafts/{institution_id}")
+async def delete_wizard_draft(
+    institution_id: UUID,
+    current_user: User = Depends(get_current_active_user),
+    service: CourseService = Depends(get_course_service),
+    db: AsyncSession = Depends(get_db),
+):
+    await service._check_institution_access(institution_id, current_user.id, "course.create")
+    draft = await db.scalar(select(CourseWizardDraft).where(
+        CourseWizardDraft.institution_id == institution_id,
+        CourseWizardDraft.created_by == current_user.id,
+    ))
+    if draft:
+        await db.delete(draft)
+    return APIResponse.ok(message="Wizard draft deleted")
