@@ -36,6 +36,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useMyEnrollments } from "@/hooks/useCourses"
+import { useQueries } from "@tanstack/react-query"
+import { apiClient, ApiResponse } from "@/lib/api"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
 
 interface EnrolledCourse {
@@ -54,8 +56,8 @@ interface EnrolledCourse {
   }
   totalModules: number
   totalLessons: number
-  completedLessons: number
-  progressPercentage: number
+  completedLessons: number | null
+  progressPercentage: number | null
   lastAccessedLesson: string
   lastAccessedAt: string
   status: "IN_PROGRESS" | "COMPLETED"
@@ -167,6 +169,21 @@ export default function RegisteredPage() {
   const router = useRouter()
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth()
   const { data: enrollments, isLoading: isEnrollmentsLoading } = useMyEnrollments()
+  const progressQueries = useQueries({
+    queries: (enrollments ?? []).map((enrollment) => ({
+      queryKey: ["course-progress", enrollment.course_id],
+      queryFn: async () => {
+        const response = await apiClient.get<any, ApiResponse<{
+          completed_lessons: number
+          total_lessons: number
+          progress_percentage: number
+        }>>("/courses/" + enrollment.course_id + "/progress")
+        return response.data
+      },
+      enabled: Boolean(enrollment.course_id),
+      staleTime: 30_000,
+    })),
+  })
   const [activeTab, setActiveTab] = useState<"ALL" | "IN_PROGRESS" | "COMPLETED" | "CERTIFICATES">("ALL")
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedCertificate, setSelectedCertificate] = useState<EnrolledCourse | null>(null)
@@ -191,6 +208,12 @@ export default function RegisteredPage() {
     if (enrollments && enrollments.length > 0) {
       return enrollments.map((enr, idx) => {
         const c = enr.course || ({} as any)
+        const progress = progressQueries[idx]?.data
+        const completedLessons = progress && Number.isFinite(progress.completed_lessons) ? progress.completed_lessons : null
+        const totalLessons = progress && Number.isFinite(progress.total_lessons) ? progress.total_lessons : null
+        const progressPercentage = completedLessons !== null && totalLessons !== null && totalLessons > 0
+          ? Math.round(Math.min(100, Math.max(0, (completedLessons / totalLessons) * 100)))
+          : null
         const isCompleted = enr.status === "COMPLETED"
         const themes = [
           {
@@ -223,28 +246,29 @@ export default function RegisteredPage() {
           institutionName: c.institution?.name || "Institution Academy",
           level: c.level || "INTERMEDIATE",
           thumbnailTheme: th,
-          totalModules: c.modules_count || 4,
-          totalLessons: c.lessons_count || 12,
-          completedLessons: isCompleted ? (c.lessons_count || 12) : 1,
-          progressPercentage: isCompleted ? 100 : 25,
+          totalModules: c.modules_count ?? 0,
+          totalLessons: totalLessons ?? 0,
+          // Enrollment status does not contain lesson-level progress.
+          completedLessons,
+          progressPercentage,
           lastAccessedLesson: "Active Curriculum Track",
-          lastAccessedAt: "Recently",
+          lastAccessedAt: "unavailable",
           status: (isCompleted ? "COMPLETED" : "IN_PROGRESS") as "IN_PROGRESS" | "COMPLETED",
-          certificateId: isCompleted ? `LX-CERT-${enr.id.slice(0, 8).toUpperCase()}` : undefined,
+          // Completion does not establish that a certificate was issued.
+          certificateId: undefined,
           certificateIssuedAt: enr.completed_at ? new Date(enr.completed_at).toLocaleDateString() : undefined,
           communityChannelId: `comm-${enr.course_id.slice(0, 8)}`,
         }
       })
     }
     return []
-  }, [enrollments])
+  }, [enrollments, progressQueries])
 
   // Metrics calculation
   const totalCourses = registeredCoursesList.length
   const inProgressCount = registeredCoursesList.filter((c) => c.status === "IN_PROGRESS").length
   const completedCount = registeredCoursesList.filter((c) => c.status === "COMPLETED").length
-  const totalHoursLearned = totalCourses > 0 ? totalCourses * 12.5 : 0
-  const streakDays = totalCourses > 0 ? 3 : 0
+  // Hours and streaks need verified activity data, not enrollment estimates.
 
   // Filter courses
   const filteredCourses = useMemo(() => {
@@ -350,10 +374,10 @@ export default function RegisteredPage() {
                 </div>
               </div>
               <div className="text-2xl sm:text-3xl font-black text-foreground font-sans">
-                {completedCount}
+                {registeredCoursesList.filter((c) => Boolean(c.certificateId)).length}
               </div>
               <p className="text-[11px] text-emerald-500 font-medium">
-                Verified & Cryptographically Signed
+                Only issued certificates are counted
               </p>
             </div>
 
@@ -366,10 +390,10 @@ export default function RegisteredPage() {
                 </div>
               </div>
               <div className="text-2xl sm:text-3xl font-black text-foreground font-sans">
-                {totalHoursLearned}h
+                —
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Interactive video & code sandboxes
+                Activity data not available
               </p>
             </div>
 
@@ -382,10 +406,10 @@ export default function RegisteredPage() {
                 </div>
               </div>
               <div className="text-2xl sm:text-3xl font-black text-foreground font-sans flex items-center gap-1.5">
-                <span>{streakDays} Days</span>
+                <span>—</span>
               </div>
               <p className="text-[11px] text-amber-500 font-medium">
-                Keep learning today to maintain streak!
+                Activity data not available
               </p>
             </div>
 
@@ -512,7 +536,7 @@ export default function RegisteredPage() {
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-md bg-primary/90 text-primary-foreground px-2 py-0.5 text-[9px] font-bold backdrop-blur-xs shadow-xs">
                           <Clock className="size-2.5" />
-                          <span>{course.progressPercentage}% Done</span>
+                          <span>{course.progressPercentage == null ? "Progress unavailable" : `${course.progressPercentage}% Done`}</span>
                         </span>
                       )}
                     </div>
@@ -549,7 +573,7 @@ export default function RegisteredPage() {
                           <span className="line-clamp-1">{course.lastAccessedLesson}</span>
                         </span>
                         <span className="text-primary font-bold shrink-0 ml-2">
-                          {course.completedLessons} / {course.totalLessons} Lessons
+                          {course.completedLessons == null ? "Lesson progress unavailable" : `${course.completedLessons} / ${course.totalLessons} Lessons`}
                         </span>
                       </div>
 
@@ -562,7 +586,7 @@ export default function RegisteredPage() {
                               ? "bg-emerald-500"
                               : "bg-primary"
                           )}
-                          style={{ width: `${course.progressPercentage}%` }}
+                          style={{ width: `${course.progressPercentage ?? 0}%` }}
                         />
                       </div>
                     </div>
@@ -570,7 +594,7 @@ export default function RegisteredPage() {
                     {/* Bottom Row: Actions */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <span className="text-[11px] text-muted-foreground">
-                        Last active {course.lastAccessedAt}
+                        Last activity: {course.lastAccessedAt}
                       </span>
 
                       <div className="flex items-center gap-2">
