@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useRef } from "react"
 import {
   ArrowLeft,
   Check,
@@ -124,47 +124,92 @@ export function CourseCreateStepper({
   const [hasPendingDraft, setHasPendingDraft] = useState(false)
   const [pendingDraftData, setPendingDraftData] = useState<any>(null)
 
-  // Check for unsaved drafts on mount
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(DRAFT_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (parsed && (parsed.title || parsed.modules?.length > 1)) {
-          setPendingDraftData(parsed)
-          setHasPendingDraft(true)
-        }
-      }
-    } catch (e) {
-      console.warn("Failed to read course draft:", e)
-    }
-  }, [DRAFT_KEY])
+  const draftEndpoint = `/courses/wizard-drafts/${institutionId}`
+  const draftVersion = useRef<number | null>(null)
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  const [draftReady, setDraftReady] = useState(false)
+  const [draftStatus, setDraftStatus] = useState("Loading draft")
+  const blocked = useRef(false)
+  const stopped = useRef(false)
 
-  // Periodic Auto-Save
   useEffect(() => {
-    if (!title.trim() && modules.length <= 1) return
-    const draft = {
-      title,
-      tagline,
-      description,
-      category,
-      level,
-      thumbnailUrl,
-      enableCommunitySync,
-      modules,
-      isFree,
-      price,
-      enableCertificate,
-      objectives,
-      visibility,
-      savedAt: new Date().toISOString(),
-    }
+    let active = true
+    setDraftReady(false)
+    blocked.current = false
+    stopped.current = false
+    draftVersion.current = null
+    setHasPendingDraft(false)
+    setPendingDraftData(null)
+    apiClient.get<any, any>(draftEndpoint).then(res => {
+      if (!active) return
+      const server = res.data
+      draftVersion.current = server?.version ?? null
+      if (server) {
+        setPendingDraftData(server.draft_data)
+        setHasPendingDraft(true)
+      }
+      setDraftStatus(server ? "Draft available" : "No saved draft")
+      setDraftReady(true)
+    }).catch(() => {
+      if (!active) return
+      blocked.current = true
+      setDraftStatus("Draft load failed; reopen to retry")
+    })
+    return () => { active = false; stopped.current = true }
+  }, [draftEndpoint])
+
+  const snapshot = () => ({
+    title, tagline, description, category, level, thumbnailUrl,
+    enableCommunitySync, modules, isFree, price, enableCertificate,
+    objectives, visibility, step, savedAt: new Date().toISOString(),
+  })
+
+  const saveDraft = (draft: ReturnType<typeof snapshot>, manual = false) => {
+    saveQueue.current = saveQueue.current.then(async () => {
+      if (stopped.current || blocked.current || !draftReady || hasPendingDraft) {
+        if (manual) toast.error("Resolve or reload the existing draft before saving.")
+        return
+      }
+      setDraftStatus("Saving…")
+      try {
+        const res = await apiClient.put<any, any>(draftEndpoint, {
+          draft_data: draft, version: draftVersion.current,
+        })
+        draftVersion.current = res.data.version
+        setDraftStatus("Saved")
+        if (manual) toast.success("Draft saved successfully!")
+      } catch (error: any) {
+        if (error?.response?.status === 409) blocked.current = true
+        setDraftStatus(blocked.current ? "Draft conflict; reopen to reload" : "Save failed; retry")
+        if (manual || blocked.current) toast.error("Draft not saved to server. Keep this page open to preserve your edits.")
+      }
+    })
+    return saveQueue.current
+  }
+
+  useEffect(() => {
+    if (!draftReady || hasPendingDraft || isPublishing || (!title.trim() && modules.length <= 1)) return
+    const timer = setTimeout(() => { void saveDraft(snapshot()) }, 2000)
+    return () => clearTimeout(timer)
+  }, [title, tagline, description, category, level, thumbnailUrl, enableCommunitySync, modules, isFree, price, enableCertificate, objectives, visibility, step, draftReady, hasPendingDraft, isPublishing, draftEndpoint])
+
+  const clearServerDraft = async () => {
+    stopped.current = true
+    await saveQueue.current
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
-    } catch (e) {
-      console.warn("Failed to auto-save draft:", e)
+      if (draftVersion.current !== null) {
+        await apiClient.delete(draftEndpoint, { params: { version: draftVersion.current } })
+      }
+      draftVersion.current = null
+      localStorage.removeItem(DRAFT_KEY)
+      return true
+    } catch {
+      toast.error("Server draft could not be cleared. Reopen to review it.")
+      return false
+    } finally {
+      stopped.current = false
     }
-  }, [title, tagline, description, category, level, thumbnailUrl, enableCommunitySync, modules, isFree, price, enableCertificate, objectives, visibility, DRAFT_KEY])
+  }
 
   // AI Quiz Generation & Thumbnail Upload States
   const [generatingQuizLessonId, setGeneratingQuizLessonId] = useState<string | null>(null)
@@ -363,7 +408,7 @@ export function CourseCreateStepper({
       )
       // Clean up draft after successful publishing
       try {
-        localStorage.removeItem(DRAFT_KEY)
+        await clearServerDraft()
       } catch (e) {
         console.warn("Failed to clear draft:", e)
       }
@@ -418,34 +463,12 @@ export function CourseCreateStepper({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => {
-              const draft = {
-                title,
-                tagline,
-                description,
-                category,
-                level,
-                thumbnailUrl,
-                enableCommunitySync,
-                modules,
-                isFree,
-                price,
-                enableCertificate,
-                objectives,
-                visibility,
-                savedAt: new Date().toISOString(),
-              }
-              try {
-                localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
-                toast.success("Draft saved successfully!")
-              } catch {
-                toast.error("Failed to save draft.")
-              }
-            }}
+            onClick={() => { void saveDraft(snapshot(), true) }}
+            disabled={!draftReady || hasPendingDraft || isPublishing}
             className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 px-3.5 py-1.5 text-xs font-semibold text-foreground transition-colors cursor-pointer"
           >
             <Save className="size-3.5" />
-            <span>Save Draft</span>
+            <span>Save Draft · {draftStatus}</span>
           </button>
 
           {step < 4 ? (
@@ -514,6 +537,9 @@ export function CourseCreateStepper({
                   if (pendingDraftData.price) setPrice(pendingDraftData.price)
                   if (pendingDraftData.objectives) setObjectives(pendingDraftData.objectives)
                   if (pendingDraftData.visibility) setVisibility(pendingDraftData.visibility)
+                  if (typeof pendingDraftData.enableCommunitySync === "boolean") setEnableCommunitySync(pendingDraftData.enableCommunitySync)
+                  if (typeof pendingDraftData.enableCertificate === "boolean") setEnableCertificate(pendingDraftData.enableCertificate)
+                  if ([1, 2, 3, 4].includes(pendingDraftData.step)) setStep(pendingDraftData.step)
                   toast.success("Course draft restored successfully!")
                 }
                 setHasPendingDraft(false)
@@ -524,8 +550,8 @@ export function CourseCreateStepper({
             </button>
             <button
               type="button"
-              onClick={() => {
-                localStorage.removeItem(DRAFT_KEY)
+              onClick={async () => {
+                if (!(await clearServerDraft())) return
                 setHasPendingDraft(false)
                 setPendingDraftData(null)
                 toast.info("Draft discarded.")
