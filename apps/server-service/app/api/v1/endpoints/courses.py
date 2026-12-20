@@ -3,6 +3,7 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database.session import get_db
 from app.models.course_wizard_draft import CourseWizardDraft
@@ -475,9 +476,13 @@ async def save_wizard_draft(
     else:
         if body.version is not None:
             raise HTTPException(status_code=409, detail="Draft no longer exists; reload before saving")
-        draft = CourseWizardDraft(institution_id=institution_id, created_by=current_user.id,
-                                  draft_data=body.draft_data, version=1)
-        db.add(draft)
+        statement = insert(CourseWizardDraft).values(
+            institution_id=institution_id, created_by=current_user.id,
+            draft_data=body.draft_data, version=1,
+        ).on_conflict_do_nothing(constraint="uq_course_wizard_draft_owner").returning(CourseWizardDraft)
+        draft = (await db.execute(statement)).scalar_one_or_none()
+        if draft is None:
+            raise HTTPException(status_code=409, detail="Draft created on another device; reload before saving")
     await db.flush()
     return APIResponse.ok(data=_draft_response(draft))
 
@@ -485,6 +490,7 @@ async def save_wizard_draft(
 @router.delete("/wizard-drafts/{institution_id}")
 async def delete_wizard_draft(
     institution_id: UUID,
+    version: int = Query(..., ge=1),
     current_user: User = Depends(get_current_active_user),
     service: CourseService = Depends(get_course_service),
     db: AsyncSession = Depends(get_db),
@@ -493,7 +499,9 @@ async def delete_wizard_draft(
     draft = await db.scalar(select(CourseWizardDraft).where(
         CourseWizardDraft.institution_id == institution_id,
         CourseWizardDraft.created_by == current_user.id,
-    ))
+    ).with_for_update())
     if draft:
+        if version != draft.version:
+            raise HTTPException(status_code=409, detail="Draft changed on another device; reload before deleting")
         await db.delete(draft)
     return APIResponse.ok(message="Wizard draft deleted")
