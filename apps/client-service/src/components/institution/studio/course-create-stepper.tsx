@@ -148,7 +148,21 @@ export function CourseCreateStepper({
         setPendingDraftData(server.draft_data)
         setHasPendingDraft(true)
       }
-      setDraftStatus(server ? "Draft available" : "No saved draft")
+      if (!server) {
+        try {
+          const legacy = localStorage.getItem(DRAFT_KEY)
+          if (legacy) {
+            const parsed = JSON.parse(legacy)
+            if (parsed && (parsed.title || parsed.modules?.length > 1)) {
+              setPendingDraftData(parsed)
+              setHasPendingDraft(true)
+            }
+          }
+        } catch {
+          toast.error("Existing local draft could not be read.")
+        }
+      }
+      setDraftStatus(server ? "Draft available" : "Ready to restore or save")
       setDraftReady(true)
     }).catch(() => {
       if (!active) return
@@ -156,7 +170,7 @@ export function CourseCreateStepper({
       setDraftStatus("Draft load failed; reopen to retry")
     })
     return () => { active = false; stopped.current = true }
-  }, [draftEndpoint])
+  }, [draftEndpoint, DRAFT_KEY])
 
   const snapshot = () => ({
     title, tagline, description, category, level, thumbnailUrl,
@@ -177,6 +191,7 @@ export function CourseCreateStepper({
         })
         draftVersion.current = res.data.version
         setDraftStatus("Saved")
+        // Retain legacy recovery data until a successful explicit cleanup.
         if (manual) toast.success("Draft saved successfully!")
       } catch (error: any) {
         if (error?.response?.status === 409) blocked.current = true
