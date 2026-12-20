@@ -125,6 +125,7 @@ export function CourseCreateStepper({
   const [pendingDraftData, setPendingDraftData] = useState<any>(null)
 
   const draftEndpoint = `/courses/wizard-drafts/${institutionId}`
+  const [legacyConflict, setLegacyConflict] = useState<any>(null)
   const draftVersion = useRef<number | null>(null)
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
   const [draftReady, setDraftReady] = useState(false)
@@ -140,6 +141,7 @@ export function CourseCreateStepper({
     draftVersion.current = null
     setHasPendingDraft(false)
     setPendingDraftData(null)
+    setLegacyConflict(null)
     apiClient.get<any, any>(draftEndpoint).then(res => {
       if (!active) return
       const server = res.data
@@ -148,13 +150,14 @@ export function CourseCreateStepper({
         setPendingDraftData(server.draft_data)
         setHasPendingDraft(true)
       }
-      if (!server) {
+      {
         try {
           const legacy = localStorage.getItem(DRAFT_KEY)
           if (legacy) {
             const parsed = JSON.parse(legacy)
             if (parsed && (parsed.title || parsed.modules?.length > 1)) {
-              setPendingDraftData(parsed)
+              if (server) setLegacyConflict(parsed)
+              else setPendingDraftData(parsed)
               setHasPendingDraft(true)
             }
           }
@@ -537,6 +540,14 @@ export function CourseCreateStepper({
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {legacyConflict && (
+              <button type="button" onClick={() => {
+                setPendingDraftData(legacyConflict)
+                setLegacyConflict(null)
+              }} className="px-2.5 py-1 rounded-lg bg-secondary font-semibold">
+                Select local draft ({legacyConflict.title || "Untitled"})
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -557,15 +568,20 @@ export function CourseCreateStepper({
                   if ([1, 2, 3, 4].includes(pendingDraftData.step)) setStep(pendingDraftData.step)
                   toast.success("Course draft restored successfully!")
                 }
+                setLegacyConflict(null)
                 setHasPendingDraft(false)
               }}
               className="px-2.5 py-1 rounded-lg bg-primary text-primary-foreground font-bold hover:bg-primary/90 cursor-pointer"
             >
-              Restore Draft
+              {legacyConflict ? "Restore server draft" : "Restore selected draft"}
             </button>
             <button
               type="button"
               onClick={async () => {
+                if (legacyConflict) {
+                  toast.error("Choose which draft to restore before discarding.")
+                  return
+                }
                 if (!(await clearServerDraft())) return
                 setHasPendingDraft(false)
                 setPendingDraftData(null)
