@@ -65,7 +65,7 @@ async def download_certificate(
     service: CertificateService = Depends(get_certificate_service),
 ):
     cert = await service.verify_certificate(certificate_number=certificate_number)
-    safe_name = html.escape(cert.student_name or "Learner")
+    safe_name = html.escape(cert.recipient_name or "Learner")
     safe_course = html.escape(cert.course_title or "Course")
     safe_inst = html.escape(cert.institution_name or "LearnioX")
     safe_num = html.escape(cert.certificate_number)
