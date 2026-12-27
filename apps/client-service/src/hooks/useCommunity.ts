@@ -111,9 +111,11 @@ export function useCommunity(
   useEffect(() => {
     if (!activeChannelId || typeof window === "undefined") return
 
+    const configuredWsBase = process.env.NEXT_PUBLIC_LIVE_WS_URL?.replace(/\/$/, "")
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
     const host = window.location.port === "3000" ? window.location.hostname : window.location.host
-    const wsUrl = `${protocol}//${host}/api/v1/live/ws/community/${activeChannelId}`
+    const wsBase = configuredWsBase || `${protocol}//${host}/api/v1/live/ws`
+    const wsUrl = `${wsBase}/community/${activeChannelId}`
 
     let isSubscribed = true
     let pingInterval: NodeJS.Timeout | null = null

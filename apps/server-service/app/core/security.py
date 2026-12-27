@@ -98,6 +98,10 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _cookie_secure_flag() -> bool:
+    return settings.is_production or settings.FRONTEND_URL.lower().startswith("https://")
+
+
 def set_auth_cookies(
     response: Any,
     access_token: str,
@@ -110,13 +114,14 @@ def set_auth_cookies(
     """
     if refresh_token_days is None:
         refresh_token_days = settings.REFRESH_TOKEN_EXPIRE_DAYS
+    secure_cookie = _cookie_secure_flag()
     response.set_cookie(
         key="access_token",
         value=access_token,
         max_age=access_token_expires_in,
         expires=access_token_expires_in,
         httponly=True,
-        secure=settings.is_production,
+        secure=secure_cookie,
         samesite="lax",
         path="/",
     )
@@ -127,7 +132,7 @@ def set_auth_cookies(
         max_age=refresh_max_age,
         expires=refresh_max_age,
         httponly=True,
-        secure=settings.is_production,
+        secure=secure_cookie,
         samesite="lax",
         path="/",
     )
@@ -137,7 +142,7 @@ def set_auth_cookies(
         max_age=refresh_max_age,
         expires=refresh_max_age,
         httponly=False,
-        secure=settings.is_production,
+        secure=secure_cookie,
         samesite="lax",
         path="/",
     )
@@ -147,7 +152,8 @@ def clear_auth_cookies(response: Any) -> None:
     """
     Clears access_token, refresh_token, and csrf_token cookies.
     """
-    response.delete_cookie(key="access_token", path="/", httponly=True, samesite="lax", secure=settings.is_production)
-    response.delete_cookie(key="refresh_token", path="/", httponly=True, samesite="lax", secure=settings.is_production)
-    response.delete_cookie(key="csrf_token", path="/", httponly=False, samesite="lax", secure=settings.is_production)
+    secure_cookie = _cookie_secure_flag()
+    response.delete_cookie(key="access_token", path="/", httponly=True, samesite="lax", secure=secure_cookie)
+    response.delete_cookie(key="refresh_token", path="/", httponly=True, samesite="lax", secure=secure_cookie)
+    response.delete_cookie(key="csrf_token", path="/", httponly=False, samesite="lax", secure=secure_cookie)
 

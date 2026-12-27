@@ -141,6 +141,8 @@ class Settings(BaseSettings):
 
     # CORS Origins
     CORS_ORIGINS: List[str] = [
+        "https://localhost",
+        "http://localhost",
         "http://localhost:3000",
         "http://localhost:5173",
         "http://localhost:8000",
