@@ -426,13 +426,7 @@ export default function CourseDetailPage() {
                   <span className="text-foreground font-semibold">{Number(courseData.studentsCount || 0).toLocaleString()} students enrolled</span>
                   <span className="text-muted-foreground">•</span>
                   <Link
-                    href={`/community?channel=${
-                      courseId === "c2"
-                        ? "comm-ai-rag"
-                        : courseId === "c3"
-                        ? "comm-dist-sys"
-                        : "comm-fullstack"
-                    }`}
+                    href={`/community?course=${encodeURIComponent(courseId)}`}
                     className="inline-flex items-center gap-1 text-primary font-bold hover:underline"
                   >
                     <MessagesSquare className="size-3" />
