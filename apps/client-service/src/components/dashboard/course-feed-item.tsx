@@ -25,7 +25,6 @@ interface CourseFeedItemProps {
 }
 
 export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
-  const router = useRouter()
   const [isBookmarked, setIsBookmarked] = React.useState<boolean>(false)
 
   React.useEffect(() => {
@@ -96,10 +95,7 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
       : "comm-fullstack"
 
   return (
-    <Link
-      href={`/courses/${course.id}`}
-      className="group relative flex flex-col sm:flex-row items-stretch overflow-hidden rounded-xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs transition-all duration-200 hover:border-primary/50 hover:shadow-md cursor-pointer gap-4 sm:gap-5"
-    >
+    <article className="group relative flex flex-col sm:flex-row items-stretch overflow-hidden rounded-xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs transition-all duration-200 hover:border-primary/50 hover:shadow-md gap-4 sm:gap-5">
       {/* LEFT: Course Thumbnail Section */}
       <div
         className={cn(
@@ -139,12 +135,17 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
                 Verified Curriculum
               </span>
               <h3 className="text-sm sm:text-base font-bold tracking-tight text-foreground font-sans group-hover:text-primary transition-colors line-clamp-1">
-                {course.title}
+                <Link
+                  href={`/courses/${course.id}`}
+                  className="after:absolute after:inset-0 after:z-0 focus:outline-none"
+                >
+                  {course.title}
+                </Link>
               </h3>
             </div>
 
             {/* Actions: Bookmark & Verified Badge */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="relative z-10 flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={toggleBookmark}
@@ -195,18 +196,14 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
           {/* Action CTAs: Community Connect + Explore */}
           <div className="flex items-center gap-2">
             {/* Community Connect Icon Button */}
-            <span
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                router.push(`/community?channel=${communityChannelId}`)
-              }}
+            <Link
+              href={`/community?channel=${communityChannelId}`}
               title="Connect to Course Community Channel"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary shadow-2xs hover:bg-primary hover:text-primary-foreground transition-all cursor-pointer"
+              className="relative z-10 inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary shadow-2xs hover:bg-primary hover:text-primary-foreground transition-all cursor-pointer"
             >
               <MessagesSquare className="size-3.5" />
               <span>Community Connect</span>
-            </span>
+            </Link>
 
             {/* Explore Course CTA */}
             <div className="inline-flex items-center gap-1 font-semibold text-foreground group-hover:text-primary transition-colors text-xs">
@@ -216,6 +213,6 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
           </div>
         </div>
       </div>
-    </Link>
+    </article>
   )
 }

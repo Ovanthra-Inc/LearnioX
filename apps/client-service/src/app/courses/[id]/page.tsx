@@ -145,8 +145,49 @@ export default function CourseDetailPage() {
     toast.info("Coupon removed.")
   }
 
-  if (loadingCourse) return <main role="status">Loading course…</main>
-  if (!apiCourse) return <main role="alert">Course unavailable. <Link href="/courses">Browse courses</Link></main>
+  if (loadingCourse) {
+    return (
+      <SidebarProvider defaultOpen={true}>
+        <AppSidebar />
+        <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground">
+          <AppTopBar title="Course Details" />
+          <main role="status" aria-label="Loading course" className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-16 space-y-6">
+            <div className="h-8 w-40 rounded-lg bg-muted animate-pulse" />
+            <div className="flex flex-col lg:flex-row gap-10 items-start">
+              <div className="w-full lg:w-2/3 space-y-6">
+                <div className="h-12 w-3/4 rounded-xl bg-muted animate-pulse" />
+                <div className="h-24 w-full rounded-xl bg-muted animate-pulse" />
+                <div className="h-64 w-full rounded-2xl bg-card border border-border/60 animate-pulse" />
+              </div>
+              <div className="w-full lg:w-1/3 h-96 rounded-2xl bg-card border border-border/60 animate-pulse" />
+            </div>
+          </main>
+        </SidebarInset>
+      </SidebarProvider>
+    )
+  }
+
+  if (!apiCourse) {
+    return (
+      <SidebarProvider defaultOpen={true}>
+        <AppSidebar />
+        <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground">
+          <AppTopBar title="Course Details" />
+          <main role="alert" className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center space-y-4">
+            <h1 className="text-2xl font-bold text-foreground">Course unavailable</h1>
+            <p className="text-sm text-muted-foreground">This course could not be found or is no longer published.</p>
+            <Link
+              href="/courses"
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              <ArrowLeft className="size-3.5" />
+              <span>Browse courses</span>
+            </Link>
+          </main>
+        </SidebarInset>
+      </SidebarProvider>
+    )
+  }
 
   const courseData = {
     title: apiCourse.title,
