@@ -103,7 +103,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
               subtitle: inst.headline || "Verified Academy Workspace",
               category: "Navigation",
               icon: Building2,
-              url: `/institution/${inst.id}`,
+              url: inst.slug ? `/institution/slug/${inst.slug}` : `/institution/${inst.id}`,
             })
           })
         }

@@ -85,7 +85,7 @@ export default function PricingPage() {
           </div>
           <div className="flex items-center gap-4">
             <Link
-              href="/institution/create"
+              href="/institution?action=create"
               className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
             >
               Start Academy
@@ -275,7 +275,7 @@ export default function PricingPage() {
 
               <div className="mt-8">
                 <Link
-                  href="/institution/create?tier=PRO"
+                  href="/institution?action=create&tier=PRO"
                   className="w-full inline-flex justify-center items-center gap-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm"
                 >
                   Choose Creator Pro
@@ -357,7 +357,7 @@ export default function PricingPage() {
 
               <div className="mt-8">
                 <Link
-                  href="/institution/create?tier=SCALE"
+                  href="/institution?action=create&tier=SCALE"
                   className="w-full inline-flex justify-center items-center gap-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-lg"
                 >
                   Scale My Academy
@@ -423,7 +423,7 @@ export default function PricingPage() {
 
               <div className="mt-8">
                 <Link
-                  href="/institution/create?tier=ENTERPRISE"
+                  href="/institution?action=create&tier=ENTERPRISE"
                   className="w-full inline-flex justify-center items-center gap-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider border border-border hover:bg-accent transition-colors"
                 >
                   Contact Sales
@@ -519,7 +519,7 @@ export default function PricingPage() {
                   </div>
                 </div>
                 <Link
-                  href="/institution/create?tier=SCALE"
+                  href="/institution?action=create&tier=SCALE"
                   className="px-4 py-2 text-xs font-bold uppercase tracking-wider bg-emerald-500 text-black hover:bg-emerald-400 transition-colors"
                 >
                   Start Saving Now
@@ -714,7 +714,7 @@ export default function PricingPage() {
           </p>
           <div className="mt-8 flex justify-center gap-4">
             <Link
-              href="/institution/create"
+              href="/institution?action=create"
               className="px-6 py-3 text-xs font-semibold uppercase tracking-wider bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-lg"
             >
               Create Institution Workspace

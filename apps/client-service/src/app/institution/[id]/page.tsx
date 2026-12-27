@@ -66,6 +66,8 @@ function InstitutionAdminContent() {
 
   const tabParam = searchParams.get('tab') as 'overview' | 'analytics' | 'members' | 'courses' | 'community' | 'settings' | null;
   const isSetupAgentRequested = searchParams.get('setupAgent') === 'true';
+  const studioTabParam = searchParams.get('studioTab');
+  const requestedTier = searchParams.get('tier');
 
   const [activeTab, setActiveTab] = useState<'overview' | 'analytics' | 'members' | 'courses' | 'community' | 'settings'>(
     tabParam && ['overview', 'analytics', 'members', 'courses', 'community', 'settings'].includes(tabParam)
@@ -98,6 +100,11 @@ function InstitutionAdminContent() {
     enabled: isAuthenticated && Boolean(institutionId),
     retry: false,
   });
+
+  useEffect(() => {
+    if (!instData || studioTabParam !== 'billing' || !requestedTier) return;
+    router.replace(`/institution/${institutionId}?tab=courses`);
+  }, [instData, studioTabParam, requestedTier, router, institutionId]);
 
   const institutionModulesQuery = useQuery({
     queryKey: ['institution-modules', institutionId],
@@ -473,6 +480,8 @@ function InstitutionAdminContent() {
                 }}
                 courses={courses}
                 initialOpenSetupAgent={isSetupAgentRequested}
+                initialStudioTab={studioTabParam === 'billing' ? 'billing' : undefined}
+                initialPlanCode={requestedTier ?? undefined}
               />
             )}
 

@@ -84,7 +84,7 @@ const SECTOR_FILTERS = [
 function InstitutionDiscoveryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSector, setSelectedSector] = useState('All Sectors');
@@ -100,7 +100,16 @@ function InstitutionDiscoveryContent() {
     if (tab === 'my-orgs') {
       setActiveTab('my-orgs');
     }
-  }, [searchParams]);
+    if (searchParams.get('action') === 'create') {
+      if (!isAuthLoading && !isAuthenticated) {
+        const tier = searchParams.get('tier');
+        const target = tier ? `/institution?action=create&tier=${encodeURIComponent(tier)}` : '/institution?action=create';
+        router.replace(`/login?redirect=${encodeURIComponent(target)}`);
+      } else if (isAuthenticated) {
+        setIsCreateOpen(true);
+      }
+    }
+  }, [searchParams, isAuthenticated, isAuthLoading, router]);
 
   // Form state for creating a new institution
   const [instName, setInstName] = useState('');
@@ -142,12 +151,19 @@ function InstitutionDiscoveryContent() {
         throw err;
       }
     },
-    onSuccess: () => {
+    onSuccess: (createdInstitution) => {
       setInstName('');
       setInstTagline('');
       setIsCreateOpen(false);
       queryClient.invalidateQueries({ queryKey: ['my-institutions'] });
       queryClient.invalidateQueries({ queryKey: ['public-institutions'] });
+
+      const requestedTier = searchParams.get('tier');
+      if (requestedTier && createdInstitution?.id) {
+        router.replace(
+          `/institution/${createdInstitution.id}?tab=courses&studioTab=billing&tier=${encodeURIComponent(requestedTier)}`
+        );
+      }
     },
   });
 

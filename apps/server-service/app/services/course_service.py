@@ -246,6 +246,10 @@ class CourseService:
             await self._check_institution_access(
                 institution_id, user_id, permission_code="course.update"
             )
+            if status == "ALL":
+                status = None
+            if visibility == "ALL":
+                visibility = None
         else:
             status = "PUBLISHED"
             visibility = "PUBLIC"

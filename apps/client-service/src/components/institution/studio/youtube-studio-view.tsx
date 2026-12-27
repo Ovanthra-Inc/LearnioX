@@ -72,16 +72,20 @@ interface YouTubeStudioViewProps {
   }
   courses: { id: string; title: string; level?: string }[]
   initialOpenSetupAgent?: boolean
+  initialStudioTab?: "lectures" | "live" | "courses" | "tracks" | "promotions" | "memberships" | "automations" | "billing"
+  initialPlanCode?: string
 }
 
 export function YouTubeStudioView({
   institution,
   courses,
   initialOpenSetupAgent = false,
+  initialStudioTab,
+  initialPlanCode,
 }: YouTubeStudioViewProps) {
   const [activeTab, setActiveTab] = useState<
     "lectures" | "live" | "courses" | "tracks" | "promotions" | "memberships" | "automations" | "billing"
-  >("lectures")
+  >(initialStudioTab || "lectures")
   const [isCreatingCourse, setIsCreatingCourse] = useState(false)
   const [localLectures, setLocalLectures] = useState<StudioLecture[]>([])
   const [searchQuery, setSearchQuery] = useState("")
@@ -588,6 +592,7 @@ export function YouTubeStudioView({
         <SubscriptionBillingView
           institutionId={institution.id}
           institutionName={institution.name}
+          initialPlanCode={initialPlanCode}
         />
       )}
 

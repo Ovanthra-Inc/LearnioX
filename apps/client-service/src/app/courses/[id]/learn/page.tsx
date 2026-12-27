@@ -109,7 +109,13 @@ export default function CourseLearningWorkspacePage() {
             description: l.description,
             transcript: l.content?.text_content || undefined,
             videoUrl: videoUrl || undefined,
-            contentType: l.content?.content_type || l.lesson_type,
+            contentType:
+              l.lesson_type === "QUIZ" || l.lesson_type === "LIVE"
+                ? l.lesson_type
+                : (l.content?.content_type || l.lesson_type),
+            liveHref: l.content?.external_url?.includes("/live/")
+              ? l.content.external_url
+              : null,
           }
         }),
       }))
@@ -685,13 +691,19 @@ export default function CourseLearningWorkspacePage() {
                   <p className="text-xs text-neutral-400 max-w-md mb-6 font-mono">
                     This lesson takes place in the LearnioX Virtual Classroom with live audio/video, screen sharing, interactive polls, collaborative whiteboard, and real-time Q&A.
                   </p>
-                  <Link
-                    href={`/live/${currentLesson.id}`}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-none bg-rose-600 hover:bg-rose-500 text-white font-mono text-xs font-bold uppercase tracking-wider transition-colors shadow-lg shadow-rose-600/20 cursor-pointer"
-                  >
-                    <Radio className="size-4 animate-pulse" />
-                    Enter Live Classroom
-                  </Link>
+                  {(currentLesson as any).liveHref ? (
+                    <Link
+                      href={(currentLesson as any).liveHref}
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-none bg-rose-600 hover:bg-rose-500 text-white font-mono text-xs font-bold uppercase tracking-wider transition-colors shadow-lg shadow-rose-600/20 cursor-pointer"
+                    >
+                      <Radio className="size-4 animate-pulse" />
+                      Enter Live Classroom
+                    </Link>
+                  ) : (
+                    <p role="status" className="text-xs text-neutral-400">
+                      This live classroom has not been scheduled yet.
+                    </p>
+                  )}
                 </div>
               ) : currentLesson?.contentType === "QUIZ" || currentLesson?.title.toLowerCase().includes("quiz") ? (
                 <div className="w-full rounded-2xl border border-border/80 bg-card p-6 sm:p-8 shadow-2xl flex flex-col space-y-6">

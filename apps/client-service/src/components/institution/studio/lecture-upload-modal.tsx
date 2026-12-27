@@ -109,7 +109,7 @@ export function LectureUploadModal({
         const uploadRes = await apiClient.post<any, ApiResponse<{ id: string; url: string }>>(
           "/storage/upload/video",
           formData,
-          { headers: { "Content-Type": "multipart/form-data" } }
+          { headers: { "Content-Type": "multipart/form-data" }, timeout: 300000 }
         )
         fileId = uploadRes.data?.id
       }
@@ -140,12 +140,21 @@ export function LectureUploadModal({
         is_preview: visibility === "PUBLIC",
       })
 
-      if (fileId && createdLesson?.id) {
-        await attachLessonContent({
-          lessonId: createdLesson.id,
-          fileId: fileId,
-          contentType: "VIDEO",
-        })
+      if (createdLesson?.id) {
+        if (fileId) {
+          await attachLessonContent({
+            lessonId: createdLesson.id,
+            fileId: fileId,
+            contentType: "VIDEO",
+          })
+        } else {
+          await attachLessonContent({
+            lessonId: createdLesson.id,
+            textContent: description.trim() || title.trim(),
+            contentType: "TEXT",
+          })
+        }
+        await apiClient.patch(`/lessons/${createdLesson.id}/publish`)
       }
 
       const chosenCourse = courses.find((c) => c.id === targetCourseId)
