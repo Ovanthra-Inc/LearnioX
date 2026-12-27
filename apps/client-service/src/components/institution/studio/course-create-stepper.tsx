@@ -1019,7 +1019,7 @@ export function CourseCreateStepper({
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-lg bg-card border border-border/80 gap-2 text-xs">
                           <div className="flex items-center gap-2 flex-1">
                             {les.type === "VIDEO" && <Video className="size-3.5 text-primary shrink-0" />}
-                            {(les.type === "ASSIGNMENT" || les.type === "PDF" || les.type === "LIVE" || les.type === "LINK") && <Code className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />}
+                            {(les.type === "ASSIGNMENT" || les.type === "PDF" || les.type === "LIVE" || les.type === "LINK") && <Code className="size-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />}
                             {les.type === "QUIZ" && <HelpCircle className="size-3.5 text-purple-600 dark:text-purple-400 shrink-0" />}
                             <input
                               type="text"
