@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Radio,
@@ -37,7 +38,8 @@ export default function LiveClassroomPage() {
   const params = useParams();
   const router = useRouter();
   const classId = params.classId as string;
-  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const queryClient = useQueryClient();
+  const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
   useEffect(() => {
     if (!isAuthLoading && !isAuthenticated) {
@@ -61,11 +63,16 @@ export default function LiveClassroomPage() {
   const media = useClassroomMedia();
 
   const sessionId = ticketData?.session_id || classroom?.active_session_id || '';
+  const isInClass = joinState === 'in-class';
+  const isHostUser =
+    ticketData?.role === 'HOST' ||
+    ticketData?.role === 'INSTRUCTOR' ||
+    Boolean(classroom?.instructor_id && user?.id && String(classroom.instructor_id) === String(user.id));
 
-  const { data: participantsData } = useSessionParticipants(sessionId);
-  const { data: chatData } = useSessionChat(sessionId);
-  const { data: pollsData } = useSessionPolls(sessionId);
-  const { data: qnaData } = useSessionQnA(sessionId);
+  const { data: participantsData } = useSessionParticipants(sessionId, isInClass && isHostUser);
+  const { data: chatData } = useSessionChat(sessionId, isInClass);
+  const { data: pollsData } = useSessionPolls(sessionId, isInClass);
+  const { data: qnaData } = useSessionQnA(sessionId, isInClass);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [participants, setParticipants] = useState<ClassroomParticipant[]>([]);
@@ -95,7 +102,7 @@ export default function LiveClassroomPage() {
       try {
         const ticket = await mutations.createJoinTicket.mutateAsync({
           classroomId: classId,
-          displayName: undefined,
+          displayName: user?.name || undefined,
         });
         if (cancelled) return;
         setTicketData(ticket);
@@ -145,10 +152,28 @@ export default function LiveClassroomPage() {
       setParticipants((prev) => prev.filter((p) => String(p.user_id) !== String(user.user_id)));
     },
     onChatMessage: (msg) => {
-      setMessages((prev) => [...prev, msg]);
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
       if (activePanel !== 'chat') {
         setUnreadChatCount((c) => c + 1);
       }
+    },
+    onPollLaunched: () => {
+      queryClient.invalidateQueries({ queryKey: ['live-polls', sessionId] });
+    },
+    onPollClosed: () => {
+      queryClient.invalidateQueries({ queryKey: ['live-polls', sessionId] });
+    },
+    onPollVoteCast: () => {
+      queryClient.invalidateQueries({ queryKey: ['live-polls', sessionId] });
+    },
+    onQnANew: () => {
+      queryClient.invalidateQueries({ queryKey: ['live-qna', sessionId] });
+    },
+    onQnAUpvoted: () => {
+      queryClient.invalidateQueries({ queryKey: ['live-qna', sessionId] });
+    },
+    onQnAAnswered: () => {
+      queryClient.invalidateQueries({ queryKey: ['live-qna', sessionId] });
     },
     onReactionBatch: (counts) => {
       setReactionCounts(counts);
@@ -186,7 +211,7 @@ export default function LiveClassroomPage() {
     try {
       const ticket = await mutations.createJoinTicket.mutateAsync({
         classroomId: classId,
-        displayName: undefined,
+        displayName: user?.name || undefined,
       });
       setTicketData(ticket);
 

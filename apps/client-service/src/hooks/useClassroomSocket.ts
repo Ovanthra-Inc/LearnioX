@@ -50,8 +50,44 @@ export function useClassroomSocket({
   const pingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const retryCountRef = useRef(0);
 
+  // Keep latest handlers in a ref so inline callbacks never tear down & reconnect the WS
+  const handlersRef = useRef({
+    onUserJoined,
+    onUserLeft,
+    onChatMessage,
+    onReactionBatch,
+    onHandRaiseUpdate,
+    onPollLaunched,
+    onPollClosed,
+    onPollVoteCast,
+    onQnANew,
+    onQnAUpvoted,
+    onQnAAnswered,
+    onWhiteboardSync,
+    onWhiteboardStroke,
+    onAdmissionUpdate,
+    onSessionEnded,
+  });
+  handlersRef.current = {
+    onUserJoined,
+    onUserLeft,
+    onChatMessage,
+    onReactionBatch,
+    onHandRaiseUpdate,
+    onPollLaunched,
+    onPollClosed,
+    onPollVoteCast,
+    onQnANew,
+    onQnAUpvoted,
+    onQnAAnswered,
+    onWhiteboardSync,
+    onWhiteboardStroke,
+    onAdmissionUpdate,
+    onSessionEnded,
+  };
+
   const connect = useCallback(() => {
-    if (!sessionId || typeof window === 'undefined') return;
+    if (!sessionId || !ticket || typeof window === 'undefined') return;
 
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
       return;
@@ -61,7 +97,7 @@ export function useClassroomSocket({
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.port === '3000' ? `${window.location.hostname}:80` : window.location.host;
-    const ticketParam = ticket ? `?ticket=${encodeURIComponent(ticket)}` : '';
+    const ticketParam = `?ticket=${encodeURIComponent(ticket)}`;
     const wsUrl = `${protocol}//${host}/api/v1/live/ws/${sessionId}${ticketParam}`;
 
     const ws = new WebSocket(wsUrl);
@@ -83,59 +119,60 @@ export function useClassroomSocket({
       try {
         const msg = JSON.parse(event.data);
         const type = msg.type;
+        const h = handlersRef.current;
 
         if (type === 'PONG') return;
 
         switch (type) {
           case 'USER_JOINED':
-            onUserJoined?.(msg);
+            h.onUserJoined?.(msg);
             break;
           case 'USER_LEFT':
-            onUserLeft?.(msg);
+            h.onUserLeft?.(msg);
             break;
           case 'CHAT_MESSAGE':
-            onChatMessage?.(msg.message);
+            h.onChatMessage?.(msg.message);
             break;
           case 'REACTION_BATCH':
-            onReactionBatch?.(msg.counts);
+            h.onReactionBatch?.(msg.counts);
             break;
           case 'HAND_RAISE_UPDATE':
-            onHandRaiseUpdate?.({
+            h.onHandRaiseUpdate?.({
               userId: msg.user_id,
               displayName: msg.display_name,
               raised: msg.raised,
             });
             break;
           case 'POLL_LAUNCHED':
-            onPollLaunched?.(msg.poll);
+            h.onPollLaunched?.(msg.poll);
             toast.info(`New Poll Launched: ${msg.poll.question}`);
             break;
           case 'POLL_CLOSED':
-            onPollClosed?.(msg);
+            h.onPollClosed?.(msg);
             break;
           case 'POLL_VOTE_CAST':
-            onPollVoteCast?.(msg);
+            h.onPollVoteCast?.(msg);
             break;
           case 'QNA_NEW':
-            onQnANew?.(msg.question);
+            h.onQnANew?.(msg.question);
             break;
           case 'QNA_UPVOTED':
-            onQnAUpvoted?.(msg);
+            h.onQnAUpvoted?.(msg);
             break;
           case 'QNA_ANSWERED':
-            onQnAAnswered?.(msg);
+            h.onQnAAnswered?.(msg);
             break;
           case 'WHITEBOARD_SYNC':
-            onWhiteboardSync?.(msg);
+            h.onWhiteboardSync?.(msg);
             break;
           case 'WHITEBOARD_STROKE':
-            onWhiteboardStroke?.(msg.stroke);
+            h.onWhiteboardStroke?.(msg.stroke);
             break;
           case 'ADMISSION_UPDATE':
-            onAdmissionUpdate?.(msg);
+            h.onAdmissionUpdate?.(msg);
             break;
           case 'SESSION_ENDED':
-            onSessionEnded?.();
+            h.onSessionEnded?.();
             toast.warning('The live class has been ended by the host.');
             break;
           default:
@@ -150,7 +187,7 @@ export function useClassroomSocket({
       setStatus('DISCONNECTED');
       if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
 
-      if (event.code === 4003) {
+      if (event.code === 4003 || event.code === 4001) {
         toast.error('Session authentication expired. Please re-enter the classroom.');
         return;
       }
@@ -168,25 +205,7 @@ export function useClassroomSocket({
     ws.onerror = () => {
       // ws.onclose handles retry
     };
-  }, [
-    sessionId,
-    ticket,
-    onUserJoined,
-    onUserLeft,
-    onChatMessage,
-    onReactionBatch,
-    onHandRaiseUpdate,
-    onPollLaunched,
-    onPollClosed,
-    onPollVoteCast,
-    onQnANew,
-    onQnAUpvoted,
-    onQnAAnswered,
-    onWhiteboardSync,
-    onWhiteboardStroke,
-    onAdmissionUpdate,
-    onSessionEnded,
-  ]);
+  }, [sessionId, ticket]);
 
   useEffect(() => {
     connect();

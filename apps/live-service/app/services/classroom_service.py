@@ -316,11 +316,13 @@ class ClassroomService:
         if role in (ParticipantRole.HOST, ParticipantRole.INSTRUCTOR, ParticipantRole.CO_HOST):
             admission_status = AdmissionStatus.ADMITTED
         elif waiting_room_enabled:
-            # Check if student was previously admitted
+            # Check existing participant admission status (preserve ADMITTED and DENIED on polls)
             if user_id:
                 p = await self.repo.get_participant(session.id, user_id)
                 if p and p.admission_status == AdmissionStatus.ADMITTED:
                     admission_status = AdmissionStatus.ADMITTED
+                elif p and p.admission_status == AdmissionStatus.DENIED:
+                    admission_status = AdmissionStatus.DENIED
                 else:
                     admission_status = AdmissionStatus.WAITING
             else:
