@@ -54,7 +54,7 @@ import {
   SidebarProvider,
 } from "@/components/ui/sidebar"
 import { useAuth } from "@/hooks/useAuth"
-import { useTheme } from "@/providers/ThemeProvider"
+import { ColorScheme, useTheme } from "@/providers/ThemeProvider"
 import { apiClient } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -551,7 +551,7 @@ function SettingsContent() {
   const searchParams = useSearchParams()
   const catParam = searchParams.get("cat")
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth()
-  const { setTheme } = useTheme()
+  const { setColorScheme } = useTheme()
 
   React.useEffect(() => {
     if (!isAuthLoading && !isAuthenticated) {
@@ -625,14 +625,7 @@ function SettingsContent() {
 
     // 1. Live Theme Synchronization
     if (id === "workbench.colorTheme") {
-      const themeMap: Record<string, "dark" | "light"> = {
-        "dark-modern": "dark",
-        "midnight-navy": "dark",
-        "cyber-emerald": "dark",
-        "light-modern": "light",
-      }
-      const targetTheme = themeMap[value] || "dark"
-      setTheme(targetTheme)
+      setColorScheme((value as ColorScheme) || "dark-modern")
     }
 
     // 2. Database Synchronization for Authenticated Users
