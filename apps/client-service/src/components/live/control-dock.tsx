@@ -142,7 +142,7 @@ export function ControlDock({
           type="button"
           className={`p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             isHandRaised
-              ? 'bg-amber-500/15 border-amber-500/50 text-amber-600 dark:text-amber-300 ring-1 ring-amber-500'
+              ? 'bg-amber-500/15 border-amber-500/50 text-amber-700 dark:text-amber-300 ring-1 ring-amber-500'
               : 'bg-secondary border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           }`}
           title={isHandRaised ? 'Lower Hand' : 'Raise Hand'}
@@ -172,7 +172,7 @@ export function ControlDock({
           type="button"
           className={`p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             activePanel === 'whiteboard'
-              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-300'
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
               : 'bg-secondary border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           }`}
           title="Interactive Whiteboard"
