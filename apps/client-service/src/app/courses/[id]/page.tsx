@@ -110,8 +110,8 @@ export default function CourseDetailPage() {
 
   const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase()
-    if (!code) {
-      toast.error("Please enter a coupon code.")
+    if (code.length < 3) {
+      toast.error("Please enter a valid coupon code (minimum 3 characters).")
       return
     }
     try {
@@ -120,10 +120,20 @@ export default function CourseDetailPage() {
         course_id: courseId,
       })
       const payload = res?.data || res
-      const pct = Number(payload?.discount_percentage ?? payload?.discount_value ?? 0)
-      setAppliedCoupon(code)
+      if (!payload?.valid) {
+        toast.error(payload?.message || "Invalid or expired coupon code.")
+        return
+      }
+      const listPrice = Number(apiCourse?.price || 0)
+      let pct = 0
+      if (listPrice > 0 && payload?.final_amount != null) {
+        pct = Math.max(0, Math.min(100,
+          Math.round(((listPrice - Number(payload.final_amount)) / listPrice) * 10000) / 100
+        ))
+      }
+      setAppliedCoupon(payload?.code || code)
       setCouponDiscount(pct)
-      toast.success(`Coupon "${code}" applied!`)
+      toast.success(`Coupon "${payload?.code || code}" applied!`)
     } catch (err: any) {
       toast.error(err?.message || "Invalid or expired coupon code.")
     }
@@ -263,7 +273,7 @@ export default function CourseDetailPage() {
                 toast.success("Payment verified! Welcome to the course.", { id: verifyToast })
                 router.push(`/courses/${courseId}/learn`)
               } catch (verifyErr: any) {
-                const msg = verifyErr?.response?.data?.message || "Payment verification failed. Please contact support."
+                const msg = verifyErr?.response?.data?.message || verifyErr?.message || "Payment verification failed. Please contact support."
                 toast.error(msg, { id: verifyToast })
               }
             },

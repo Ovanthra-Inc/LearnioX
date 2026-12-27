@@ -48,7 +48,7 @@ async def list_platform_plans(
 async def get_institution_subscription(
     institution_id: UUID,
     service: SubscriptionService = Depends(get_subscription_service),
-    _: bool = Depends(require_permission("institution:manage")),
+    _: bool = Depends(require_permission("institution.settings")),
 ):
     """
     Retrieves the current active platform subscription, tier quotas,
@@ -69,7 +69,7 @@ async def checkout_subscription(
     payload: SubscriptionCheckoutRequest,
     current_user: User = Depends(get_current_active_user),
     service: SubscriptionService = Depends(get_subscription_service),
-    _: bool = Depends(require_permission("institution:manage")),
+    _: bool = Depends(require_permission("institution.settings")),
 ):
     """
     Initiates plan upgrade or renewal. Supports immediate activation
@@ -92,7 +92,7 @@ async def cancel_subscription(
     institution_id: UUID,
     payload: SubscriptionCancelRequest,
     service: SubscriptionService = Depends(get_subscription_service),
-    _: bool = Depends(require_permission("institution:manage")),
+    _: bool = Depends(require_permission("institution.settings")),
 ):
     """
     Schedules cancellation at the end of the current billing period or cancels immediately.
@@ -110,7 +110,7 @@ async def record_usage(
     institution_id: UUID,
     payload: RecordUsageRequest,
     service: SubscriptionService = Depends(get_subscription_service),
-    _: bool = Depends(require_permission("institution:manage")),
+    _: bool = Depends(require_permission("institution.settings")),
 ):
     """
     Records consumption of a metered capability (e.g. AI assessment generations,
