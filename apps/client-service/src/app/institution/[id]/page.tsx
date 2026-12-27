@@ -88,11 +88,6 @@ function InstitutionAdminContent() {
 
 
   useEffect(() => {
-    if (studioTabParam !== 'billing' || !requestedTier) return;
-    router.replace(`/institution/${institutionId}?tab=courses`);
-  }, [studioTabParam, requestedTier, router, institutionId]);
-
-  useEffect(() => {
     if (!isAuthLoading && !isAuthenticated) {
       router.replace(`/login?redirect=${encodeURIComponent(`/institution/${institutionId}`)}`);
     }
@@ -105,6 +100,11 @@ function InstitutionAdminContent() {
     enabled: isAuthenticated && Boolean(institutionId),
     retry: false,
   });
+
+  useEffect(() => {
+    if (!instData || studioTabParam !== 'billing' || !requestedTier) return;
+    router.replace(`/institution/${institutionId}?tab=courses`);
+  }, [instData, studioTabParam, requestedTier, router, institutionId]);
 
   const institutionModulesQuery = useQuery({
     queryKey: ['institution-modules', institutionId],
