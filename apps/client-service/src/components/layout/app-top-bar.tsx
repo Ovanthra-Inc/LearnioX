@@ -11,6 +11,7 @@ interface AppTopBarProps {
   left?: React.ReactNode
   actions?: React.ReactNode
   showNotifications?: boolean
+  showDesktopTrigger?: boolean
   className?: string
 }
 
@@ -19,6 +20,7 @@ export function AppTopBar({
   left,
   actions,
   showNotifications = true,
+  showDesktopTrigger = false,
   className,
 }: AppTopBarProps) {
   return (
@@ -29,9 +31,19 @@ export function AppTopBar({
       )}
     >
       <div className="flex min-w-0 items-center gap-2.5">
-        <SidebarTrigger className="-ml-1 size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer" />
+        <SidebarTrigger
+          className={cn(
+            "-ml-1 size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer",
+            !showDesktopTrigger && "md:hidden"
+          )}
+        />
         {(title || left) && (
-          <div className="hidden sm:block h-4 w-px shrink-0 bg-border/80" />
+          <div
+            className={cn(
+              "hidden sm:block h-4 w-px shrink-0 bg-border/80",
+              !showDesktopTrigger && "md:hidden"
+            )}
+          />
         )}
         {left}
         {!left && title && (
