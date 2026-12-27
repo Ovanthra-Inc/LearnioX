@@ -36,6 +36,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useMyEnrollments } from "@/hooks/useCourses"
+import { useMyCertificates } from "@/hooks/useBookmarks"
 import { useQueries } from "@tanstack/react-query"
 import { apiClient, ApiResponse } from "@/lib/api"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
@@ -169,6 +170,7 @@ export default function RegisteredPage() {
   const router = useRouter()
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth()
   const { data: enrollments, isLoading: isEnrollmentsLoading } = useMyEnrollments()
+  const { data: certificates = [] } = useMyCertificates()
   const progressQueries = useQueries({
     queries: (enrollments ?? []).map((enrollment) => ({
       queryKey: ["course-progress", enrollment.course_id],
@@ -208,6 +210,7 @@ export default function RegisteredPage() {
     if (enrollments && enrollments.length > 0) {
       return enrollments.map((enr, idx) => {
         const c = enr.course || ({} as any)
+        const certificate = certificates.find((cert) => cert.course_id === enr.course_id)
         const progress = progressQueries[idx]?.data
         const completedLessons = progress && Number.isFinite(progress.completed_lessons) ? progress.completed_lessons : null
         const totalLessons = progress && Number.isFinite(progress.total_lessons) ? progress.total_lessons : null
@@ -254,15 +257,14 @@ export default function RegisteredPage() {
           lastAccessedLesson: "Active Curriculum Track",
           lastAccessedAt: "unavailable",
           status: (isCompleted ? "COMPLETED" : "IN_PROGRESS") as "IN_PROGRESS" | "COMPLETED",
-          // Completion does not establish that a certificate was issued.
-          certificateId: undefined,
-          certificateIssuedAt: enr.completed_at ? new Date(enr.completed_at).toLocaleDateString() : undefined,
+          certificateId: certificate?.verification_code,
+          certificateIssuedAt: certificate?.issued_at ? new Date(certificate.issued_at).toLocaleDateString() : undefined,
           communityChannelId: `comm-${enr.course_id.slice(0, 8)}`,
         }
       })
     }
     return []
-  }, [enrollments, progressQueries])
+  }, [enrollments, progressQueries, certificates])
 
   // Metrics calculation
   const totalCourses = registeredCoursesList.length
