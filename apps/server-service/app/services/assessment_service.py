@@ -1069,7 +1069,7 @@ class AssessmentService:
                 generated_item = None
                 try:
                     inst_id = await self._resolve_institution_id_for_lesson(
-                        lesson, curriculum_repo=curr_repo, course_repo=CourseRepository(session)
+                        lesson, curriculum_repo=curriculum_repo, course_repo=CourseRepository(session)
                     )
                     client = get_http_client()
                     res = await client.post(
