@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient, ApiResponse } from "@/lib/api";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
@@ -29,6 +30,7 @@ interface NotificationListResponse {
 }
 
 export function NotificationBell() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
 
@@ -125,7 +127,14 @@ export function NotificationBell() {
                 key={notif.id}
                 onClick={() => {
                   if (!notif.is_read) markReadMutation.mutate(notif.id);
-                  if (notif.link) window.location.href = notif.link;
+                  if (notif.link) {
+                    setOpen(false);
+                    if (notif.link.startsWith("/")) {
+                      router.push(notif.link);
+                    } else {
+                      window.location.assign(notif.link);
+                    }
+                  }
                 }}
                 className={cn(
                   "p-3 text-xs transition-colors hover:bg-muted/50 cursor-pointer flex flex-col gap-1",

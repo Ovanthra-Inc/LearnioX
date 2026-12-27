@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useMemo, useEffect, Suspense } from "react"
+import React, { useState, useMemo, useEffect, useRef, Suspense } from "react"
 import Link from "next/link"
 import { useSearchParams, useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
@@ -97,19 +97,59 @@ function CoursesContent() {
     },
   })
 
-  // Keep URL parameters in sync smoothly without full page refresh
+  // Sync local filter state when URL searchParams change externally (e.g. Link click, Back/Forward)
+  const currentSearchParamsStr = searchParams.toString()
+  const pendingUrlRef = useRef<string | null>(null)
+  const isFirstMountRef = useRef(true)
+  const syncingFromUrlRef = useRef(false)
+
   useEffect(() => {
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false
+      return
+    }
+    if (pendingUrlRef.current === currentSearchParamsStr) {
+      pendingUrlRef.current = null
+      return
+    }
+    pendingUrlRef.current = null
+    syncingFromUrlRef.current = true
+    const params = new URLSearchParams(currentSearchParamsStr)
+    const nextSearch = params.get("search") || ""
+    const nextTrack = params.get("track")
+    const nextTrackCat = nextTrack && TRACK_MAP[nextTrack] ? TRACK_MAP[nextTrack].category : null
+    setSearchQuery(nextSearch)
+    setSearch(nextSearch.trim())
+    setSelectedCategory(params.get("category") || nextTrackCat || "all")
+    setSelectedLevel(params.get("level")?.toUpperCase() || "ALL")
+    setSelectedPrice((params.get("price") as any) || "ALL")
+    setSelectedSort((params.get("sort") as any) || "POPULAR")
+    setCurrentPage(1)
+  }, [currentSearchParamsStr])
+
+  // Keep URL parameters in sync via Next.js router without breaking history state
+  useEffect(() => {
+    if (syncingFromUrlRef.current) {
+      syncingFromUrlRef.current = false
+      return
+    }
+    if (search !== searchQuery.trim()) return
     const params = new URLSearchParams()
-    if (searchQuery.trim()) params.set("search", searchQuery.trim())
+    if (search) params.set("search", search)
     if (selectedCategory !== "all") params.set("category", selectedCategory)
+    if (trackParam && TRACK_MAP[trackParam]?.category === selectedCategory) {
+      params.set("track", trackParam)
+    }
     if (selectedLevel !== "ALL") params.set("level", selectedLevel)
     if (selectedPrice !== "ALL") params.set("price", selectedPrice)
     if (selectedSort !== "POPULAR") params.set("sort", selectedSort)
 
-    const queryString = params.toString()
-    const newPath = queryString ? `/courses?${queryString}` : "/courses"
-    window.history.replaceState(null, "", newPath)
-  }, [searchQuery, selectedCategory, selectedLevel, selectedPrice, selectedSort])
+    const nextQuery = params.toString()
+    if (nextQuery !== currentSearchParamsStr) {
+      pendingUrlRef.current = nextQuery
+      router.replace(nextQuery ? `/courses?${nextQuery}` : "/courses", { scroll: false })
+    }
+  }, [search, searchQuery, selectedCategory, selectedLevel, selectedPrice, selectedSort, trackParam, currentSearchParamsStr, router])
 
 
   // Dynamic categories list with live course counts derived directly from PostgreSQL
