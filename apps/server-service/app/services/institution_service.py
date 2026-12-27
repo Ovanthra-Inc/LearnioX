@@ -145,6 +145,16 @@ class InstitutionService:
             raise ForbiddenException(message="Permission denied", error_code="FORBIDDEN")
 
         update_dict = payload.model_dump(exclude_unset=True)
+        if "slug" in update_dict:
+            slug = slugify(update_dict["slug"] or "")
+            if not slug:
+                raise ValidationException(message="Invalid slug string", error_code="INVALID_SLUG")
+            existing = await self.repo.get_by_slug(slug, include_deleted=True)
+            if existing and existing.id != institution_id:
+                raise ConflictException(
+                    message=f"Slug '{slug}' is already registered", error_code="SLUG_EXISTS"
+                )
+            update_dict["slug"] = slug
         if "website" in update_dict and update_dict["website"]:
             update_dict["website"] = str(update_dict["website"])
 

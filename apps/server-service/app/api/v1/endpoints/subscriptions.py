@@ -18,6 +18,7 @@ from app.schemas.subscription import (
     SubscriptionCheckoutResponse,
     TenantSubscriptionOverviewResponse,
 )
+from app.schemas.payment import PaymentVerifyRequest
 from app.services.subscription_service import SubscriptionService
 
 router = APIRouter(tags=["Platform Subscriptions & Entitlements"])
@@ -79,6 +80,26 @@ async def checkout_subscription(
         institution_id=institution_id,
         user_id=current_user.id,
         request=payload,
+    )
+    return APIResponse.ok(data=result, message=result.message)
+
+
+@router.post(
+    "/institutions/{institution_id}/subscription/verify",
+    summary="Verify Subscription Payment and Activate Plan",
+    response_model=APIResponse[SubscriptionCheckoutResponse],
+)
+async def verify_subscription_payment(
+    institution_id: UUID,
+    payload: PaymentVerifyRequest,
+    current_user: User = Depends(get_current_active_user),
+    service: SubscriptionService = Depends(get_subscription_service),
+    _: bool = Depends(require_permission("institution.settings")),
+):
+    result = await service.verify_subscription_payment(
+        institution_id=institution_id,
+        user_id=current_user.id,
+        payload=payload,
     )
     return APIResponse.ok(data=result, message=result.message)
 

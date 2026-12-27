@@ -983,6 +983,7 @@ class PaymentService:
             return {"status": "ok", "received": True, "message": "Unmatched order ignored"}
 
         meta = json.loads(payment.metadata_json or "{}")
+        payment_kind = meta.get("kind")
         course_id_str = meta.get("course_id")
         plan_id_str = meta.get("plan_id")
         user_id_str = meta.get("user_id")
@@ -1012,6 +1013,14 @@ class PaymentService:
                 await self.repo.update_purchase_status_by_payment(payment.id, PaymentStatus.REFUNDED)
                 if course_id and user_id:
                     await self.enrollment_repo.cancel_enrollment(user_id, course_id)
+                elif payment_kind == "PLATFORM_SUBSCRIPTION" and meta.get("institution_id"):
+                    from app.repositories.subscription_repository import SubscriptionRepository
+
+                    subscription_repo = SubscriptionRepository(self.db)
+                    institution_id = UUID(meta["institution_id"])
+                    subscription = await subscription_repo.get_subscription_by_institution(institution_id)
+                    if subscription and str(subscription.plan_id) == str(meta.get("plan_id")):
+                        await subscription_repo.cancel_subscription(institution_id, immediate=True)
                 elif user_id and plan_id:
                     course_ids = await self.repo.get_plan_course_ids(plan_id)
                     for cid in course_ids:
@@ -1027,6 +1036,82 @@ class PaymentService:
                 "idempotent": True,
                 "payment_id": str(payment.id),
                 "message": "already_succeeded",
+            }
+
+        if payment_kind == "PLATFORM_SUBSCRIPTION":
+            success_events = {
+                "RAZORPAY": {"payment.captured"},
+                "STRIPE": {"payment_intent.succeeded"},
+            }
+            if event_name not in success_events.get(payment.provider, set()):
+                return {
+                    "status": "ok",
+                    "received": True,
+                    "action": "ignored_non_success_subscription_event",
+                    "payment_id": str(payment.id),
+                }
+
+            if not provider_payment_id:
+                raise ValidationException(
+                    message="Subscription success webhook is missing its provider payment ID",
+                    error_code="INVALID_WEBHOOK_PAYMENT",
+                )
+            provider_payment = await provider_instance.retrieve_payment(provider_payment_id)
+            if (
+                provider_payment.get("status") not in {"captured", "succeeded"}
+                or Decimal(str(provider_payment.get("amount", "-1"))).quantize(Decimal("0.01"))
+                != Decimal(str(payment.amount)).quantize(Decimal("0.01"))
+                or str(provider_payment.get("currency", "")).upper() != payment.currency.upper()
+            ):
+                raise ValidationException(
+                    message="Provider payment does not match the stored subscription order",
+                    error_code="PAYMENT_DETAILS_MISMATCH",
+                )
+            if payment.provider == "RAZORPAY" and provider_payment.get("order_id") != payment.provider_order_id:
+                raise ValidationException(
+                    message="Provider payment belongs to a different subscription order",
+                    error_code="PAYMENT_ORDER_MISMATCH",
+                )
+
+            try:
+                institution_id = UUID(meta["institution_id"])
+                subscription_plan_id = UUID(meta["plan_id"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValidationException(
+                    message="Subscription payment metadata is incomplete",
+                    error_code="INVALID_PAYMENT_METADATA",
+                ) from exc
+            billing_cycle = meta.get("billing_cycle", "MONTHLY")
+            if billing_cycle not in {"MONTHLY", "YEARLY"}:
+                raise ValidationException(
+                    message="Subscription billing cycle is invalid",
+                    error_code="INVALID_PAYMENT_METADATA",
+                )
+
+            from app.models.subscription import PlatformSubscriptionStatus
+            from app.repositories.subscription_repository import SubscriptionRepository
+
+            now = datetime.now(timezone.utc)
+            period_days = 365 if billing_cycle == "YEARLY" else 30
+            async with _atomic_transaction(self.db):
+                await self.repo.confirm_payment(payment.id, provider_payment_id=provider_payment_id)
+                await SubscriptionRepository(self.db).create_or_update_subscription(
+                    institution_id=institution_id,
+                    plan_id=subscription_plan_id,
+                    status=PlatformSubscriptionStatus.ACTIVE,
+                    billing_cycle=billing_cycle,
+                    current_period_start=now,
+                    current_period_end=now + timedelta(days=period_days),
+                    provider=payment.provider,
+                    provider_subscription_id=None,
+                )
+            return {
+                "status": "ok",
+                "received": True,
+                "action": "subscription_activated",
+                "payment_id": str(payment.id),
+                "institution_id": str(institution_id),
+                "plan_id": str(subscription_plan_id),
             }
 
         # 4. Atomic Database Reconciliation for Purchases

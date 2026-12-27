@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import UUID
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
@@ -20,6 +21,7 @@ from app.models.curriculum import (
     LessonVisibility,
 )
 from app.models.course import CourseStatus, CourseVisibility
+from app.models.assessment import Quiz, QuizQuestion, QuizStatus
 from app.models.member import MemberStatus
 from app.repositories.course_repository import CourseRepository
 from app.repositories.curriculum_repository import CurriculumRepository
@@ -44,6 +46,7 @@ from app.schemas.curriculum import (
     UpdateLessonRequest,
     UpdateModuleRequest,
 )
+from app.utils.url_validation import is_http_url
 
 
 class CurriculumService:
@@ -280,6 +283,49 @@ class CurriculumService:
         if not content:
             raise ValidationException(
                 message="Cannot publish lesson without content attached",
+                error_code="PUBLISH_VALIDATION_FAILED",
+            )
+
+        content_is_usable = False
+        if lesson.lesson_type == LessonType.VIDEO:
+            content_is_usable = content.content_type == ContentType.VIDEO and bool(content.file_id)
+        elif lesson.lesson_type == LessonType.PDF:
+            content_is_usable = content.content_type == ContentType.PDF and bool(content.file_id)
+        elif lesson.lesson_type == LessonType.LINK:
+            content_is_usable = content.content_type == ContentType.LINK and is_http_url(content.external_url)
+        elif lesson.lesson_type == LessonType.QUIZ:
+            quiz_id = await self.db.scalar(
+                select(Quiz.id).where(
+                    Quiz.lesson_id == lesson.id,
+                    Quiz.status == QuizStatus.PUBLISHED,
+                )
+            )
+            question_count = 0
+            if quiz_id:
+                question_count = await self.db.scalar(
+                    select(func.count(QuizQuestion.id)).where(QuizQuestion.quiz_id == quiz_id)
+                ) or 0
+            content_is_usable = (
+                content.content_type == ContentType.TEXT and bool(quiz_id and question_count > 0)
+            )
+        elif lesson.lesson_type in {LessonType.ASSIGNMENT, LessonType.LIVE}:
+            content_is_usable = bool(
+                (content.text_content and content.text_content.strip())
+                or is_http_url(content.external_url)
+                or content.file_id
+            )
+
+        if not content_is_usable:
+            expected_content = {
+                LessonType.VIDEO: "a video file",
+                LessonType.PDF: "a PDF file",
+                LessonType.LINK: "a valid external link",
+                LessonType.QUIZ: "a published quiz with at least one question",
+                LessonType.ASSIGNMENT: "assignment instructions, a file, or a link",
+                LessonType.LIVE: "a meeting link or live-session instructions",
+            }.get(lesson.lesson_type, "usable lesson content")
+            raise ValidationException(
+                message=f"Cannot publish this {lesson.lesson_type.value.lower()} lesson without {expected_content}.",
                 error_code="PUBLISH_VALIDATION_FAILED",
             )
 

@@ -96,9 +96,38 @@ function InstitutionAdminContent() {
   // 1. Fetch Institution Details
   const { data: instData, isLoading: isInstLoading, refetch: retryInstitution } = useQuery({
     queryKey: ['institution-detail', institutionId, user?.id],
-    queryFn: () => requestData<{ id: string; name: string; slug: string; owner_id: string; user_role?: string; role?: string; logo_url?: string; description?: string }>(`/institutions/${institutionId}`),
+    queryFn: () => requestData<{ id: string; name: string; slug: string; owner_id: string; user_role?: string; role?: string; logo_url?: string; description?: string; tagline?: string }>(`/institutions/${institutionId}`),
     enabled: isAuthenticated && Boolean(institutionId),
     retry: false,
+  });
+
+  const [profileName, setProfileName] = useState('');
+  const [profileSlug, setProfileSlug] = useState('');
+  const [profileDescription, setProfileDescription] = useState('');
+
+  useEffect(() => {
+    if (!instData) return;
+    setProfileName(instData.name || '');
+    setProfileSlug(instData.slug || '');
+    setProfileDescription(instData.description || '');
+  }, [instData]);
+
+  const updateInstitutionProfileMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiClient.patch<any, ApiResponse<any>>(`/institutions/${institutionId}`, {
+        name: profileName.trim(),
+        slug: profileSlug.trim(),
+        description: profileDescription.trim(),
+      });
+      return response.data;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['institution-detail', institutionId, user?.id] });
+      toast.success('Institution profile saved.');
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || error?.message || 'Could not save institution profile.');
+    },
   });
 
   useEffect(() => {
@@ -153,7 +182,7 @@ function InstitutionAdminContent() {
   // 4. Fetch Courses
   const { data: coursesData, isError: coursesFailed } = useQuery({
     queryKey: ['institution-courses', institutionId, user?.id],
-    queryFn: () => requestData<{ items: any[] }>(`/courses?institution=${institutionId}&page=1&limit=50`),
+    queryFn: () => requestData<{ items: any[] }>(`/courses?institution=${institutionId}&page=1&limit=50&status=ALL&visibility=ALL`),
     enabled: isAuthenticated && Boolean(institutionId),
     retry: false,
   });
@@ -479,6 +508,7 @@ function InstitutionAdminContent() {
                   role: currentUserRole,
                 }}
                 courses={courses}
+                onCoursesChanged={() => queryClient.invalidateQueries({ queryKey: ['institution-courses', institutionId, user?.id] })}
                 initialOpenSetupAgent={isSetupAgentRequested}
                 initialStudioTab={studioTabParam === 'billing' ? 'billing' : undefined}
                 initialPlanCode={requestedTier ?? undefined}
@@ -589,7 +619,9 @@ function InstitutionAdminContent() {
                       <label className="font-bold text-foreground">Institution Name</label>
                       <input
                         type="text"
-                        defaultValue={inst.name}
+                        value={profileName}
+                        onChange={(event) => setProfileName(event.target.value)}
+                        disabled={user?.id !== inst.owner_id}
                         className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground outline-none focus:border-primary"
                       />
                     </div>
@@ -598,7 +630,9 @@ function InstitutionAdminContent() {
                       <label className="font-bold text-foreground">Custom Subdomain / Slug</label>
                       <input
                         type="text"
-                        defaultValue={inst.slug}
+                        value={profileSlug}
+                        onChange={(event) => setProfileSlug(event.target.value)}
+                        disabled={user?.id !== inst.owner_id}
                         className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground font-mono outline-none focus:border-primary"
                       />
                     </div>
@@ -607,18 +641,23 @@ function InstitutionAdminContent() {
                       <label className="font-bold text-foreground">Description & Tagline</label>
                       <textarea
                         rows={3}
-                        defaultValue={inst.description}
+                        value={profileDescription}
+                        onChange={(event) => setProfileDescription(event.target.value)}
+                        disabled={user?.id !== inst.owner_id}
                         className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground outline-none focus:border-primary"
                       />
                     </div>
 
+                    {user?.id !== inst.owner_id && <p className="text-xs text-muted-foreground">Only the institution owner can update its profile.</p>}
+
                     <div className="pt-2">
                       <button
                         type="button"
-                        onClick={() => toast.success('Institution profile settings saved!')}
-                        className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 cursor-pointer"
+                        onClick={() => updateInstitutionProfileMutation.mutate()}
+                        disabled={user?.id !== inst.owner_id || updateInstitutionProfileMutation.isPending || !profileName.trim() || !profileSlug.trim()}
+                        className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 cursor-pointer disabled:opacity-50"
                       >
-                        Save Changes
+                        {updateInstitutionProfileMutation.isPending ? 'Saving…' : 'Save Changes'}
                       </button>
                     </div>
                   </div>

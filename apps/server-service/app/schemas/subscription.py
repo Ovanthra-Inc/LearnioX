@@ -24,6 +24,7 @@ class PlatformPlanResponse(BaseModel):
     description: Optional[str] = None
     monthly_price: Decimal
     yearly_price: Decimal
+    currency: str = "USD"
     transaction_fee_percent: Decimal
     is_active: bool
     sort_order: int
@@ -66,7 +67,7 @@ class TenantSubscriptionOverviewResponse(BaseModel):
 class SubscriptionCheckoutRequest(BaseModel):
     plan_code: str = Field(..., description="Target plan code: STARTER, PRO, SCALE, ENTERPRISE")
     billing_cycle: str = Field("MONTHLY", description="MONTHLY or YEARLY")
-    provider: str = Field("MOCK", description="Payment provider: MOCK, STRIPE, RAZORPAY")
+    provider: Optional[str] = Field(None, description="Optional provider override; must match server configuration")
     success_url: Optional[str] = None
     cancel_url: Optional[str] = None
 
@@ -75,6 +76,13 @@ class SubscriptionCheckoutResponse(BaseModel):
     subscription: Optional[PlatformSubscriptionResponse] = None
     checkout_url: Optional[str] = None
     session_id: Optional[str] = None
+    payment_id: Optional[UUID] = None
+    order_id: Optional[str] = None
+    provider: Optional[str] = None
+    key_id: Optional[str] = None
+    client_secret: Optional[str] = None
+    amount: Optional[Decimal] = None
+    currency: Optional[str] = None
     status: str
     message: str
 

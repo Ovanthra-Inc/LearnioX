@@ -26,9 +26,11 @@ import {
   useInstitutionSubscription,
   usePlatformPlans,
   useCheckoutSubscription,
+  useVerifySubscriptionPayment,
   useCancelSubscription,
 } from "@/hooks/useSubscription"
-import { PlatformPlanCode } from "@/types/subscription"
+import { PlatformPlanCode, SubscriptionCheckoutResponse } from "@/types/subscription"
+import { StripeCard } from "@/app/courses/[id]/stripe-card"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
@@ -51,6 +53,8 @@ export function SubscriptionBillingView({
   const [selectedPlanCode, setSelectedPlanCode] = useState<PlatformPlanCode>(
     isPlatformPlanCode(initialPlanCode) ? initialPlanCode : "SCALE"
   )
+  const [pendingCheckout, setPendingCheckout] = useState<SubscriptionCheckoutResponse | null>(null)
+  const [paymentBusy, setPaymentBusy] = useState(false)
 
   useEffect(() => {
     if (!isPlatformPlanCode(initialPlanCode)) return
@@ -67,6 +71,7 @@ export function SubscriptionBillingView({
   const { data: plans = [], isLoading: isLoadingPlans } = usePlatformPlans()
 
   const checkoutMutation = useCheckoutSubscription(institutionId)
+  const verifyPaymentMutation = useVerifySubscriptionPayment(institutionId)
   const cancelMutation = useCancelSubscription(institutionId)
 
   const currentPlan = overview?.plan
@@ -74,18 +79,101 @@ export function SubscriptionBillingView({
   const metrics = overview?.metrics ?? []
   const features = overview?.features ?? {}
 
+  const formatMoney = (amount: number, currency = "USD") =>
+    new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(amount)
+
+  const handleVerifyPayment = async (
+    providerPaymentId: string,
+    providerOrderId?: string,
+    signature?: string,
+  ) => {
+    if (!pendingCheckout?.payment_id) throw new Error("Subscription checkout is missing its payment reference.")
+    const result = await verifyPaymentMutation.mutateAsync({
+      payment_id: pendingCheckout.payment_id,
+      provider_payment_id: providerPaymentId,
+      provider_order_id: providerOrderId,
+      signature,
+    })
+    toast.success(result.message || "Payment verified. Your plan is active.")
+    setPendingCheckout(null)
+    setIsUpgradeModalOpen(false)
+    await refetchOverview()
+  }
+
   const handleUpgrade = async (code: PlatformPlanCode) => {
+    setSelectedPlanCode(code)
     try {
       const res = await checkoutMutation.mutateAsync({
         plan_code: code,
         billing_cycle: selectedCycle,
-        provider: "MOCK",
       })
-      toast.success(res.message || `Successfully activated plan ${code}`)
-      setIsUpgradeModalOpen(false)
-      refetchOverview()
+      if (res.status === "ACTIVE") {
+        toast.success(res.message || `Successfully activated plan ${code}`)
+        setIsUpgradeModalOpen(false)
+        await refetchOverview()
+        return
+      }
+      if (res.status === "PENDING" && res.payment_id && res.provider) {
+        setPendingCheckout(res)
+        setIsUpgradeModalOpen(false)
+        return
+      }
+      throw new Error("The provider did not return a payable checkout.")
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || "Upgrade failed")
+    }
+  }
+
+  const loadRazorpayScript = () => new Promise<boolean>((resolve) => {
+    if (typeof window !== "undefined" && (window as any).Razorpay) return resolve(true)
+    const script = document.createElement("script")
+    script.src = "https://checkout.razorpay.com/v1/checkout.js"
+    script.onload = () => resolve(true)
+    script.onerror = () => resolve(false)
+    document.body.appendChild(script)
+  })
+
+  const openRazorpayCheckout = async () => {
+    if (!pendingCheckout?.order_id || !pendingCheckout.key_id || !pendingCheckout.amount || !pendingCheckout.currency) {
+      toast.error("The Razorpay checkout response is incomplete.")
+      return
+    }
+    setPaymentBusy(true)
+    try {
+      if (!(await loadRazorpayScript())) throw new Error("Could not load Razorpay checkout.")
+      const checkout = new (window as any).Razorpay({
+        key: pendingCheckout.key_id,
+        amount: Math.round(pendingCheckout.amount * 100),
+        currency: pendingCheckout.currency,
+        name: institutionName,
+        description: `Institution plan (${selectedCycle.toLowerCase()})`,
+        order_id: pendingCheckout.order_id,
+        handler: async (response: any) => {
+          try {
+            await handleVerifyPayment(
+              response.razorpay_payment_id,
+              response.razorpay_order_id,
+              response.razorpay_signature,
+            )
+          } catch (err: any) {
+            toast.error(err?.response?.data?.message || err?.message || "Payment verification failed.")
+          }
+        },
+        theme: { color: "#2563eb" },
+        modal: { ondismiss: () => setPaymentBusy(false) },
+      })
+      checkout.on("payment.failed", (event: any) => {
+        toast.error(event?.error?.description || "Razorpay payment failed.")
+      })
+      checkout.open()
+    } catch (err: any) {
+      toast.error(err?.message || "Could not open Razorpay checkout.")
+    } finally {
+      setPaymentBusy(false)
     }
   }
 
@@ -177,7 +265,7 @@ export function SubscriptionBillingView({
           <div>
             <div className="text-muted-foreground text-[10px] uppercase">Plan Rate</div>
             <div className="text-base font-bold text-foreground mt-0.5">
-              ${currentPlan?.monthly_price ?? 0}
+              {formatMoney(Number(currentPlan?.monthly_price ?? 0), currentPlan?.currency)}
               <span className="text-[10px] font-normal text-muted-foreground">/mo</span>
             </div>
           </div>
@@ -422,13 +510,7 @@ export function SubscriptionBillingView({
                 const isCurrent = currentPlan?.code === p.code
                 const price =
                   selectedCycle === "YEARLY"
-                    ? p.code === "PRO"
-                      ? 39
-                      : p.code === "SCALE"
-                      ? 159
-                      : p.code === "ENTERPRISE"
-                      ? 499
-                      : 0
+                    ? Number(p.yearly_price) / 12
                     : p.monthly_price
 
                 return (
@@ -453,7 +535,7 @@ export function SubscriptionBillingView({
                         )}
                       </div>
                       <div className="text-2xl font-black mt-2 font-mono">
-                        ${price}
+                        {formatMoney(Number(price), p.currency)}
                         <span className="text-xs text-muted-foreground font-normal">/mo</span>
                       </div>
                       <div className="text-[11px] text-muted-foreground mt-2 leading-tight">
@@ -485,6 +567,64 @@ export function SubscriptionBillingView({
                 )
               })}
             </div>
+            <p className="text-center text-[11px] text-muted-foreground">
+              Annual plan selections are charged once at the listed annual total.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {pendingCheckout && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+          <div role="dialog" aria-modal="true" aria-labelledby="subscription-payment-title" className="w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 id="subscription-payment-title" className="text-lg font-bold text-foreground">Complete plan payment</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {selectedPlanCode} remains inactive until the payment provider confirms the charge.
+                </p>
+              </div>
+              <button type="button" onClick={() => setPendingCheckout(null)} className="rounded-md p-1 text-muted-foreground hover:text-foreground" aria-label="Close payment dialog">
+                ✕
+              </button>
+            </div>
+            {pendingCheckout.amount !== undefined && pendingCheckout.currency && (
+              <div className="rounded-xl border border-border bg-background p-3 text-sm">
+                <span className="text-muted-foreground">Due now</span>
+                <span className="float-right font-bold text-foreground">
+                  {formatMoney(Number(pendingCheckout.amount), pendingCheckout.currency)}
+                </span>
+              </div>
+            )}
+            {pendingCheckout.provider === "STRIPE" && pendingCheckout.client_secret && pendingCheckout.key_id && pendingCheckout.order_id ? (
+              <StripeCard
+                publishableKey={pendingCheckout.key_id}
+                secret={pendingCheckout.client_secret}
+                orderId={pendingCheckout.order_id}
+                label="Pay securely with Stripe"
+                verify={(paymentIntentId) => handleVerifyPayment(paymentIntentId)}
+                busy={paymentBusy || verifyPaymentMutation.isPending}
+                setBusy={setPaymentBusy}
+              />
+            ) : pendingCheckout.provider === "RAZORPAY" ? (
+              <button
+                type="button"
+                onClick={() => void openRazorpayCheckout()}
+                disabled={paymentBusy || verifyPaymentMutation.isPending}
+                className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              >
+                {paymentBusy ? "Opening secure checkout…" : "Continue with Razorpay"}
+              </button>
+            ) : pendingCheckout.checkout_url ? (
+              <a href={pendingCheckout.checkout_url} className="block rounded-lg bg-primary px-4 py-2.5 text-center text-sm font-bold text-primary-foreground">
+                Continue to secure checkout
+              </a>
+            ) : (
+              <p role="alert" className="text-sm text-destructive">The payment provider did not return a usable checkout.</p>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              Closing this window leaves the checkout pending. Your current plan stays active until verification succeeds.
+            </p>
           </div>
         </div>
       )}

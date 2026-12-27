@@ -148,8 +148,7 @@ class SubscriptionRepository:
             sub.cancel_at_period_end = False
             sub.cancelled_at = None
             sub.provider = provider
-            if provider_subscription_id:
-                sub.provider_subscription_id = provider_subscription_id
+            sub.provider_subscription_id = provider_subscription_id
             if provider_customer_id:
                 sub.provider_customer_id = provider_customer_id
         else:

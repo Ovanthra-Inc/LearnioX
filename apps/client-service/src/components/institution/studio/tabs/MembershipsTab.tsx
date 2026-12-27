@@ -160,7 +160,7 @@ export function MembershipsTab({
           </div>
           <h4 className="text-sm font-bold text-foreground">No membership tiers configured</h4>
           <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            Offer monthly or yearly subscription access to unlock steady recurring revenue for your academy.
+            Offer monthly or yearly membership access plans for students at your academy.
           </p>
           {isOwnerOrAdmin && (
             <button
