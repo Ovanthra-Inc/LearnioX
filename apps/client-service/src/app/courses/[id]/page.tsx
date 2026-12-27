@@ -126,10 +126,10 @@ export default function CourseDetailPage() {
       }
       const listPrice = Number(apiCourse?.price || 0)
       let pct = 0
-      if (String(payload?.discount_type || "").toUpperCase() === "PERCENTAGE") {
-        pct = Number(payload?.discount ?? 0)
-      } else if (listPrice > 0 && payload?.final_amount != null) {
-        pct = Math.max(0, Math.min(100, Math.round(((listPrice - Number(payload.final_amount)) / listPrice) * 100)))
+      if (listPrice > 0 && payload?.final_amount != null) {
+        pct = Math.max(0, Math.min(100,
+          Math.round(((listPrice - Number(payload.final_amount)) / listPrice) * 10000) / 100
+        ))
       }
       setAppliedCoupon(payload?.code || code)
       setCouponDiscount(pct)
