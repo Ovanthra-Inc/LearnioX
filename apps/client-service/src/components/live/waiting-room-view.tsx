@@ -20,7 +20,7 @@ export function WaitingRoomView({
     <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="max-w-md w-full rounded-xl bg-card border border-border p-6 space-y-6 text-center shadow-xl">
         {/* Animated Pulse Icon */}
-        <div className="mx-auto w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
+        <div className="mx-auto w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-700 dark:text-amber-400">
           <Clock className="w-8 h-8 animate-pulse" />
         </div>
 
