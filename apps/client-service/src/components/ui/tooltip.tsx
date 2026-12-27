@@ -76,70 +76,35 @@ function TooltipContent({
   hidden?: boolean
 }) {
   const context = React.useContext(TooltipContext)
-  const [coords, setCoords] = React.useState<{
-    top: number
-    left: number
-    transform: string
-  } | null>(null)
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  const [coords, setCoords] = React.useState<{ top: number; left: number } | null>(null)
+  const open = context?.open
+  const triggerRef = context?.triggerRef
 
   React.useLayoutEffect(() => {
-    if (!context?.open || hidden || !context.triggerRef.current) {
+    if (!open || hidden || !triggerRef?.current) {
       setCoords(null)
       return
     }
 
     const updatePosition = () => {
-      const el = context.triggerRef.current
-      if (!el) return
+      const el = triggerRef.current
+      const content = contentRef.current
+      if (!el || !content) return
       const rect = el.getBoundingClientRect()
       const gap = 8
       const pad = 8
-      const vw = window.innerWidth
-
-      if (side === "right") {
-        setCoords({
-          top: rect.top + rect.height / 2,
-          left: Math.min(vw - pad, rect.right + gap),
-          transform: "translateY(-50%)",
-        })
-        return
+      const width = content.offsetWidth
+      const height = content.offsetHeight
+      let left = align === "start" ? rect.left : align === "end" ? rect.right - width : rect.left + (rect.width - width) / 2
+      let top = side === "bottom" ? rect.bottom + gap : rect.top - gap - height
+      if (side === "left" || side === "right") {
+        left = side === "right" ? rect.right + gap : rect.left - gap - width
+        top = rect.top + (rect.height - height) / 2
       }
-      if (side === "left") {
-        setCoords({
-          top: rect.top + rect.height / 2,
-          left: Math.max(pad, rect.left - gap),
-          transform: "translate(-100%, -50%)",
-        })
-        return
-      }
-
-      const centerX =
-        align === "start"
-          ? rect.left
-          : align === "end"
-            ? rect.right
-            : rect.left + rect.width / 2
-      const clampTransform =
-        align === "start"
-          ? "translateX(0)"
-          : align === "end"
-            ? "translateX(-100%)"
-            : centerX < 72
-              ? "translateX(0)"
-              : centerX > vw - 72
-                ? "translateX(-100%)"
-                : "translateX(-50%)"
-      const clampedLeft =
-        clampTransform === "translateX(0)"
-          ? Math.max(pad, rect.left)
-          : clampTransform === "translateX(-100%)"
-            ? Math.min(vw - pad, rect.right)
-            : centerX
-
       setCoords({
-        top: side === "bottom" ? rect.bottom + gap : rect.top - gap,
-        left: clampedLeft,
-        transform: side === "bottom" ? clampTransform : `${clampTransform} translateY(-100%)`,
+        left: Math.max(pad, Math.min(left, window.innerWidth - width - pad)),
+        top: Math.max(pad, Math.min(top, window.innerHeight - height - pad)),
       })
     }
 
@@ -150,25 +115,27 @@ function TooltipContent({
       window.removeEventListener("scroll", updatePosition, true)
       window.removeEventListener("resize", updatePosition)
     }
-  }, [context, hidden, side, align])
+  }, [open, triggerRef, hidden, side, align])
 
-  if (!context?.open || hidden || !coords || typeof document === "undefined") {
+  if (!open || hidden || typeof document === "undefined") {
     return null
   }
 
   return createPortal(
     <div
+      ref={contentRef}
       role="tooltip"
       data-slot="tooltip-content"
       style={{
         position: "fixed",
-        top: coords.top,
-        left: coords.left,
-        transform: coords.transform,
+        top: coords?.top ?? 0,
+        left: coords?.left ?? 0,
+        visibility: coords ? "visible" : "hidden",
+        maxWidth: "calc(100vw - 16px)",
         ...style,
       }}
       className={cn(
-        "z-50 overflow-hidden rounded-md border border-border/80 bg-popover px-2.5 py-1 text-xs font-medium text-popover-foreground animate-in fade-in-0 zoom-in-95 pointer-events-none whitespace-nowrap shadow-md",
+        "z-50 overflow-hidden rounded-md border border-border/80 bg-popover px-2.5 py-1 text-xs font-medium text-popover-foreground animate-in fade-in-0 zoom-in-95 pointer-events-none break-words shadow-md",
         className
       )}
       {...props}
