@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { Loader2, AlertCircle } from 'lucide-react';
@@ -16,6 +16,7 @@ function CallbackContent() {
 
   const { loginWithCode } = useAuth();
   const [errorMessage, setErrorMessage] = useState('');
+  const processedCodeRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (error) {
@@ -29,32 +30,27 @@ function CallbackContent() {
       return;
     }
 
-    let isMounted = true;
+    if (processedCodeRef.current === code) {
+      return;
+    }
+    processedCodeRef.current = code;
 
     async function processCallback() {
       try {
         await loginWithCode({ code: code as string, state: state || undefined });
-        if (isMounted) {
-          toast.success('Successfully authenticated!');
-          router.replace('/dashboard');
-        }
+        toast.success('Successfully authenticated!');
+        router.replace('/dashboard');
       } catch (err: any) {
-        if (isMounted) {
-          const msg =
-            err?.response?.data?.message ||
-            err?.message ||
-            'Failed to authenticate with server';
-          setErrorMessage(msg);
-          toast.error(msg);
-        }
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          'Failed to authenticate with server';
+        setErrorMessage(msg);
+        toast.error(msg);
       }
     }
 
     processCallback();
-
-    return () => {
-      isMounted = false;
-    };
   }, [code, state, error, loginWithCode, router]);
 
   if (errorMessage) {

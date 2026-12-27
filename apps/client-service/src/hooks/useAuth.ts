@@ -5,6 +5,7 @@ import { apiClient, requestData } from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/api/endpoints';
 import { useAppDispatch, useAppSelector } from '@/store/store';
 import { setUser, setLoading, logout as logoutAction } from '@/store/slices/authSlice';
+import { clearInstitutions } from '@/store/slices/institutionSlice';
 import {
   UserProfile,
   TokenResponse,
@@ -35,7 +36,15 @@ export function useAuth() {
   const status = (error as any)?.response?.status ?? (error as any)?.status;
   useEffect(() => {
     if (isError) {
-      dispatch(status === 401 ? logoutAction() : setLoading(false));
+      if (status === 401) {
+        dispatch(logoutAction());
+        dispatch(clearInstitutions());
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('learniox_active_institution_id');
+        }
+      } else {
+        dispatch(setLoading(false));
+      }
     } else if (profileData) {
       dispatch(setUser({ user: profileData }));
     }
@@ -152,6 +161,10 @@ export function useAuth() {
     },
     onSettled: () => {
       dispatch(logoutAction());
+      dispatch(clearInstitutions());
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('learniox_active_institution_id');
+      }
       queryClient.clear();
     },
   });

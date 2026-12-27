@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import { useSearchParams, useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
@@ -24,22 +24,23 @@ export function VerifyEmailView({
   const [errorMessage, setErrorMessage] = useState("")
   const [resendEmail, setResendEmail] = useState("")
   const [resendSent, setResendSent] = useState(false)
+  const attemptedTokenRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (token) {
-      setStatus("loading")
-      verifyEmail(token)
-        .then(() => {
-          setStatus("success")
-          toast.success("Email verified successfully!")
-        })
-        .catch((err: any) => {
-          setStatus("error")
-          const msg = err?.response?.data?.message || err?.message || "Verification link is invalid or expired."
-          setErrorMessage(msg)
-          toast.error(msg)
-        })
-    }
+    if (!token || attemptedTokenRef.current === token) return
+    attemptedTokenRef.current = token
+    setStatus("loading")
+    verifyEmail(token)
+      .then(() => {
+        setStatus("success")
+        toast.success("Email verified successfully!")
+      })
+      .catch((err: any) => {
+        setStatus("error")
+        const msg = err?.response?.data?.message || err?.message || "Verification link is invalid or expired."
+        setErrorMessage(msg)
+        toast.error(msg)
+      })
   }, [token, verifyEmail])
 
   const handleResend = async (e: React.FormEvent) => {
