@@ -157,6 +157,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 _CSRF_EXEMPT_PREFIXES = (
     "/api/v1/auth/login",
     "/api/v1/auth/signup",
+    "/api/v1/auth/google/callback",
     "/api/v1/payments/webhook",
     "/api/v1/webhooks",
     "/api/v1/internal",

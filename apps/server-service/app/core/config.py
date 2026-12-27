@@ -213,6 +213,9 @@ class Settings(BaseSettings):
 
             if not self.INTERNAL_API_KEY:
                 raise ValueError("INTERNAL_API_KEY must be set in production environment.")
+
+            if bool(self.GOOGLE_CLIENT_ID) != bool(self.GOOGLE_CLIENT_SECRET):
+                raise ValueError("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set when Google OAuth is enabled.")
         return self
 
     def verify_webhook_signature(self, payload: bytes, signature: str) -> bool:

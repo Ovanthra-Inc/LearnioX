@@ -116,17 +116,42 @@ export function LoginForm({
     }
   }
 
+  const generatePkceChallenge = async (): Promise<{ codeVerifier: string; codeChallenge: string } | null> => {
+    if (typeof window === "undefined" || !window.crypto?.getRandomValues || !window.crypto?.subtle) {
+      return null
+    }
+    const bytes = new Uint8Array(32)
+    window.crypto.getRandomValues(bytes)
+    const toBase64Url = (arr: Uint8Array) =>
+      btoa(String.fromCharCode(...arr))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "")
+    const codeVerifier = toBase64Url(bytes)
+    const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(codeVerifier))
+    const codeChallenge = toBase64Url(new Uint8Array(digest))
+    return { codeVerifier, codeChallenge }
+  }
+
   const handleGoogleAuth = async () => {
     if (isGoogleLoading) return
     setIsGoogleLoading(true)
     const toastId = toast.loading("Connecting to Google OAuth...")
     try {
+      const pkce = await generatePkceChallenge().catch(() => null)
       try {
         window.sessionStorage.setItem("learniox_auth_redirect", redirectTarget)
+        if (pkce?.codeVerifier) {
+          window.sessionStorage.setItem("learniox_pkce_verifier", pkce.codeVerifier)
+        } else {
+          window.sessionStorage.removeItem("learniox_pkce_verifier")
+        }
       } catch {
         // Continue OAuth even if session storage is unavailable.
       }
-      const authUrl = await fetchGoogleAuthUrl()
+      const authUrl = await fetchGoogleAuthUrl(
+        pkce ? { codeChallenge: pkce.codeChallenge, codeChallengeMethod: "S256" } : undefined
+      )
       if (authUrl) {
         toast.success("Redirecting to Google...", { id: toastId })
         window.location.href = authUrl
@@ -135,7 +160,7 @@ export function LoginForm({
       }
     } catch (err: any) {
       setIsGoogleLoading(false)
-      const msg = err?.response?.data?.message || err?.message || "Failed to initiate Google authentication"
+      const msg = err?.message || err?.response?.data?.message || "Failed to initiate Google authentication"
       toast.error(msg, { id: toastId })
     }
   }
