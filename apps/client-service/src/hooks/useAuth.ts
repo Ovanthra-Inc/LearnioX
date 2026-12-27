@@ -51,8 +51,17 @@ export function useAuth() {
   }, [profileData, isError, status, dispatch]);
 
   // Google OAuth URL fetcher
-  const fetchGoogleAuthUrl = async () => {
-    const res: any = await apiClient.get(API_ENDPOINTS.AUTH.GOOGLE_AUTH);
+  const fetchGoogleAuthUrl = async (options?: {
+    codeChallenge?: string;
+    codeChallengeMethod?: string;
+  }) => {
+    const params = new URLSearchParams();
+    if (options?.codeChallenge) {
+      params.set('code_challenge', options.codeChallenge);
+      params.set('code_challenge_method', options.codeChallengeMethod || 'S256');
+    }
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res: any = await apiClient.get(`${API_ENDPOINTS.AUTH.GOOGLE_AUTH}${qs}`);
     const url = res?.data?.url || res?.url || (typeof res === 'string' ? res : null);
     if (!url) {
       throw new Error(res?.message || 'Server did not return a valid Google authentication URL');
@@ -60,15 +69,19 @@ export function useAuth() {
     return url;
   };
 
-  // Google Callback code exchange mutation
+  // Google Callback code exchange mutation (POST body keeps code/verifier out of URL logs)
   const loginWithCodeMutation = useMutation({
-    mutationFn: async (input: string | { code: string; state?: string }) => {
+    mutationFn: async (
+      input: string | { code: string; state?: string; codeVerifier?: string }
+    ) => {
       const code = typeof input === 'string' ? input : input.code;
       const state = typeof input === 'string' ? undefined : input.state;
-      const stateParam = state ? `&state=${encodeURIComponent(state)}` : '';
-      const res: any = await apiClient.get(
-        `${API_ENDPOINTS.AUTH.GOOGLE_CALLBACK}?code=${encodeURIComponent(code)}${stateParam}`
-      );
+      const codeVerifier = typeof input === 'string' ? undefined : input.codeVerifier;
+      const res: any = await apiClient.post(API_ENDPOINTS.AUTH.GOOGLE_CALLBACK, {
+        code,
+        state: state || undefined,
+        code_verifier: codeVerifier || undefined,
+      });
       const payload = res?.data || res;
       if (!payload?.access_token) {
         throw new Error(res?.message || 'Failed to exchange authorization code for session tokens');

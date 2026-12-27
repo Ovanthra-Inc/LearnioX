@@ -230,25 +230,66 @@ async def reset_password(
     response_model=APIResponse[GoogleAuthUrlResponse],
 )
 async def get_google_auth(
+    response: Response,
     redirect: bool = Query(False, description="If True, performs HTTP 302 redirect to Google"),
     state: Optional[str] = Query(None, description="Optional CSRF state parameter"),
     code_challenge: Optional[str] = Query(None, description="Optional PKCE code challenge"),
     code_challenge_method: Optional[str] = Query("S256", description="PKCE code challenge method"),
     service: AuthService = Depends(get_auth_service),
 ):
+    from urllib.parse import parse_qs, urlparse
+    from app.core.config import settings
     from app.oauth.manager import oauth_manager
+
     google_provider = oauth_manager.get_provider("google")
     auth_url = google_provider.get_authorization_url(
         state=state,
         code_challenge=code_challenge,
         code_challenge_method=code_challenge_method,
     )
+    issued_state = (parse_qs(urlparse(auth_url).query).get("state") or [""])[0]
+    secure_cookie = settings.is_production or settings.FRONTEND_URL.lower().startswith("https://")
+    target_response: Response = RedirectResponse(url=auth_url, status_code=status.HTTP_302_FOUND) if redirect else response
+    if issued_state:
+        target_response.set_cookie(
+            key="oauth_state",
+            value=issued_state,
+            max_age=900,
+            expires=900,
+            httponly=True,
+            secure=secure_cookie,
+            samesite="lax",
+            path="/",
+        )
     if redirect:
-        return RedirectResponse(url=auth_url, status_code=status.HTTP_302_FOUND)
+        return target_response
     return APIResponse.ok(
         data=GoogleAuthUrlResponse(url=auth_url),
         message="Google authorization URL generated successfully",
     )
+
+
+async def _validate_oauth_callback_state(request: Request, state: Optional[str]) -> None:
+    import hmac
+    from app.core.exceptions import ForbiddenException
+    from app.utils.oauth import consume_oauth_state_once
+
+    if not state or not verify_signed_state(state):
+        raise ForbiddenException(
+            message="Invalid or expired OAuth state parameter — CSRF protection triggered",
+            error_code="INVALID_OAUTH_STATE",
+        )
+    cookie_state = request.cookies.get("oauth_state")
+    if cookie_state is not None and not hmac.compare_digest(cookie_state, state):
+        raise ForbiddenException(
+            message="OAuth state does not match initiating browser session",
+            error_code="INVALID_OAUTH_STATE",
+        )
+    if not await consume_oauth_state_once(state):
+        raise ForbiddenException(
+            message="OAuth state parameter has already been used",
+            error_code="INVALID_OAUTH_STATE",
+        )
 
 
 @router.get(
@@ -267,18 +308,20 @@ async def google_callback_get(
 ):
     from app.core.config import settings
     from app.core.exceptions import ForbiddenException
-    if settings.is_production and (not state or not verify_signed_state(state)):
-        raise ForbiddenException(
-            message="Invalid or expired OAuth state parameter — CSRF protection triggered",
-            error_code="INVALID_OAUTH_STATE",
-        )
+
     accept = request.headers.get("accept", "")
     if "text/html" in accept:
+        if settings.is_production and (not state or not verify_signed_state(state)):
+            raise ForbiddenException(
+                message="Invalid or expired OAuth state parameter — CSRF protection triggered",
+                error_code="INVALID_OAUTH_STATE",
+            )
         from urllib.parse import quote
         state_param = f"&state={quote(state, safe='')}" if state else ""
         frontend_url = f"/auth/callback/google?code={quote(code, safe='')}{state_param}"
         return RedirectResponse(url=frontend_url, status_code=status.HTTP_302_FOUND)
 
+    await _validate_oauth_callback_state(request, state)
     device_ip = request.client.host if request.client else None
     user_agent = request.headers.get("User-Agent")
 
@@ -288,6 +331,7 @@ async def google_callback_get(
         user_agent=user_agent,
         code_verifier=code_verifier,
     )
+    response.delete_cookie(key="oauth_state", path="/")
     set_auth_cookies(
         response=response,
         access_token=tokens.access_token,
@@ -309,13 +353,7 @@ async def google_callback_post(
     body: OAuthCallbackRequest,
     service: AuthService = Depends(get_auth_service),
 ):
-    from app.core.config import settings
-    from app.core.exceptions import ForbiddenException
-    if settings.is_production and (not body.state or not verify_signed_state(body.state)):
-        raise ForbiddenException(
-            message="Invalid or expired OAuth state parameter — CSRF protection triggered",
-            error_code="INVALID_OAUTH_STATE",
-        )
+    await _validate_oauth_callback_state(request, body.state)
     device_ip = request.client.host if request.client else None
     user_agent = request.headers.get("User-Agent")
 
@@ -325,6 +363,7 @@ async def google_callback_post(
         user_agent=user_agent,
         code_verifier=body.code_verifier,
     )
+    response.delete_cookie(key="oauth_state", path="/")
     set_auth_cookies(
         response=response,
         access_token=tokens.access_token,

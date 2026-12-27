@@ -52,8 +52,7 @@ class GoogleOAuthProvider(BaseOAuthProvider):
             "redirect_uri": settings.GOOGLE_REDIRECT_URI,
             "response_type": "code",
             "scope": "openid email profile",
-            "access_type": "offline",
-            "prompt": "consent",
+            "prompt": "select_account",
             "state": signed_state,
         }
 
@@ -106,24 +105,46 @@ class GoogleOAuthProvider(BaseOAuthProvider):
             access_token = token_data.get("access_token")
             id_token_str = token_data.get("id_token")
 
-            # Try to decode claims from id_token first
+            # Try to decode and validate claims from id_token first
             user_info: Dict[str, Any] = {}
             if id_token_str:
                 try:
-                    # Unverified decode to extract standard claims safely (Google is trusted over TLS)
-                    claims = jwt.decode(id_token_str, options={"verify_signature": False})
+                    # id_token is received directly from Google's TLS token endpoint; verify claims explicitly
+                    claims = jwt.decode(
+                        id_token_str,
+                        options={"verify_signature": False, "verify_aud": False, "verify_exp": True},
+                    )
+                    iss = claims.get("iss")
+                    aud = claims.get("aud")
+                    if iss not in {"https://accounts.google.com", "accounts.google.com"}:
+                        raise UnauthorizedException(
+                            message="Invalid Google identity token issuer.",
+                            error_code="GOOGLE_INVALID_ID_TOKEN",
+                        )
+                    if aud != settings.GOOGLE_CLIENT_ID:
+                        raise UnauthorizedException(
+                            message="Google identity token audience mismatch.",
+                            error_code="GOOGLE_INVALID_ID_TOKEN",
+                        )
                     user_info = {
                         "email": claims.get("email"),
                         "name": claims.get("name") or (claims.get("email", "").split("@")[0]),
                         "picture": claims.get("picture"),
                         "id": claims.get("sub"),
-                        "email_verified": claims.get("email_verified", True),
+                        "email_verified": claims.get("email_verified"),
                     }
+                except UnauthorizedException:
+                    raise
+                except jwt.ExpiredSignatureError:
+                    raise UnauthorizedException(
+                        message="Google identity token has expired.",
+                        error_code="GOOGLE_INVALID_ID_TOKEN",
+                    )
                 except Exception:
                     user_info = {}
 
-            # Fallback to userinfo endpoint if id_token claims were incomplete
-            if not user_info.get("email") and access_token:
+            # Fallback to userinfo endpoint if email or email_verified was incomplete in id_token
+            if (not user_info.get("email") or user_info.get("email_verified") is None) and access_token:
                 headers = {"Authorization": f"Bearer {access_token}"}
                 user_res = await client.get(self.USERINFO_URL, headers=headers)
                 if user_res.status_code != 200:
@@ -136,8 +157,8 @@ class GoogleOAuthProvider(BaseOAuthProvider):
                     "email": info.get("email"),
                     "name": info.get("name") or (info.get("email", "").split("@")[0]),
                     "picture": info.get("picture"),
-                    "id": info.get("id"),
-                    "email_verified": info.get("verified_email", True),
+                    "id": info.get("id") or user_info.get("id"),
+                    "email_verified": info.get("verified_email"),
                 }
 
             if not user_info.get("email"):
@@ -146,12 +167,18 @@ class GoogleOAuthProvider(BaseOAuthProvider):
                     error_code="GOOGLE_EMAIL_MISSING",
                 )
 
+            if user_info.get("email_verified") is not True:
+                raise UnauthorizedException(
+                    message="Google account email address is not verified.",
+                    error_code="GOOGLE_EMAIL_UNVERIFIED",
+                )
+
             return OAuthUserPayload(
                 email=user_info["email"],
                 name=user_info.get("name", user_info["email"].split("@")[0]),
                 picture=user_info.get("picture"),
                 provider="google",
                 provider_id=str(user_info.get("id", user_info["email"])),
-                email_verified=bool(user_info.get("email_verified", True)),
+                email_verified=True,
                 raw_data=token_data,
             )

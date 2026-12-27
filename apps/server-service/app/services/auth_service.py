@@ -401,6 +401,11 @@ class AuthService:
         from app.oauth.manager import oauth_manager
         google_provider = oauth_manager.get_provider("google")
         user_payload = await google_provider.authenticate_code(code=code, code_verifier=code_verifier)
+        if not user_payload.email_verified:
+            raise UnauthorizedException(
+                message="Google account email address is not verified.",
+                error_code="GOOGLE_EMAIL_UNVERIFIED",
+            )
         email = user_payload.email
 
         user = await self.user_repo.get_by_email(email)
@@ -429,7 +434,12 @@ class AuthService:
                     message="Your account has been disabled. Please contact support.",
                     error_code="ACCOUNT_DISABLED",
                 )
-            await self.user_repo.update_last_login(user.id, method="google_oauth")
+            await self.user_repo.mark_oauth_verified_login(
+                user=user,
+                provider="google",
+                provider_id=user_payload.provider_id,
+                picture=user_payload.picture,
+            )
 
         # Audit trail: Record Google OAuth event
         event_type = "SIGNUP" if is_new_user else "LOGIN_SUCCESS"

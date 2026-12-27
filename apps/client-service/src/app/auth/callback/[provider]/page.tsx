@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useEffect, useRef, useState, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 function CallbackContent() {
+  const params = useParams();
+  const provider = String(params?.provider || 'google').toLowerCase();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -19,6 +21,11 @@ function CallbackContent() {
   const processedCodeRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (provider !== 'google') {
+      setErrorMessage(`Unsupported OAuth provider: ${provider}`);
+      return;
+    }
+
     if (error) {
       setErrorMessage(`Authentication failed: ${error}`);
       toast.error(`Authentication failed: ${error}`);
@@ -36,8 +43,19 @@ function CallbackContent() {
     processedCodeRef.current = code;
 
     async function processCallback() {
+      let codeVerifier: string | undefined;
       try {
-        await loginWithCode({ code: code as string, state: state || undefined });
+        codeVerifier = window.sessionStorage.getItem('learniox_pkce_verifier') || undefined;
+        window.sessionStorage.removeItem('learniox_pkce_verifier');
+      } catch {
+        // Ignore storage access errors
+      }
+      try {
+        await loginWithCode({
+          code: code as string,
+          state: state || undefined,
+          codeVerifier,
+        });
         toast.success('Successfully authenticated!');
         let redirectTarget = '/dashboard';
         try {
@@ -52,8 +70,9 @@ function CallbackContent() {
         router.replace(redirectTarget);
       } catch (err: any) {
         const msg =
-          err?.response?.data?.message ||
           err?.message ||
+          err?.detail ||
+          err?.response?.data?.message ||
           'Failed to authenticate with server';
         setErrorMessage(msg);
         toast.error(msg);
@@ -61,7 +80,7 @@ function CallbackContent() {
     }
 
     processCallback();
-  }, [code, state, error, loginWithCode, router]);
+  }, [provider, code, state, error, loginWithCode, router]);
 
   if (errorMessage) {
     return (
