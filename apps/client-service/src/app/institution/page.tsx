@@ -432,6 +432,7 @@ function InstitutionDiscoveryContent() {
             </Dialog>
           ) : (
             <Button
+              variant="outline"
               onClick={() => {
                 toast.info("Please sign in to register an institution");
                 router.push("/login?redirect=/institution");
@@ -439,7 +440,7 @@ function InstitutionDiscoveryContent() {
               className="gap-2 text-xs font-semibold shadow-xs cursor-pointer"
             >
               <Plus className="size-4" />
-              <span>Register Institution</span>
+              <span>Sign in to Register</span>
             </Button>
           )}
         </div>
@@ -649,18 +650,18 @@ function InstitutionDiscoveryContent() {
                         </div>
 
                         {/* Actions */}
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
                           {inst.is_user_owned ? (
                             <>
                               <Link
                                 href={`/institution/slug/${inst.slug}`}
-                                className="flex-1 sm:flex-none border border-input text-foreground hover:bg-secondary px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-center cursor-pointer"
+                                className="flex-1 sm:flex-none whitespace-nowrap border border-input text-foreground hover:bg-secondary px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-center cursor-pointer"
                               >
                                 Public View
                               </Link>
                               <Link
                                 href={`/institution/${inst.id}`}
-                                className="flex-1 sm:flex-none bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-center cursor-pointer shadow-xs"
+                                className="flex-1 sm:flex-none whitespace-nowrap bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-center cursor-pointer shadow-xs"
                               >
                                 Enter Workspace
                               </Link>
@@ -668,7 +669,7 @@ function InstitutionDiscoveryContent() {
                           ) : (
                             <Link
                               href={`/institution/slug/${inst.slug}`}
-                              className="w-full sm:w-auto border border-primary text-primary hover:bg-primary/10 px-5 py-2 rounded-lg text-xs font-semibold transition-colors text-center cursor-pointer"
+                              className="w-full sm:w-auto whitespace-nowrap shrink-0 border border-primary text-primary hover:bg-primary/10 px-5 py-2 rounded-lg text-xs font-semibold transition-colors text-center cursor-pointer"
                             >
                               View Profile
                             </Link>

@@ -76,6 +76,7 @@ apiClient.interceptors.response.use(
     const isAuthEndpoint =
       originalRequest?.url?.includes('/auth/login') ||
       originalRequest?.url?.includes('/auth/signup') ||
+      originalRequest?.url?.includes('/auth/logout') ||
       originalRequest?.url?.includes('/auth/refresh');
 
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint && typeof window !== 'undefined') {

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { type LucideIcon } from "lucide-react"
 
 import {
@@ -29,16 +30,18 @@ export function NavSecondary({
   }[]
   className?: string
 } & React.ComponentPropsWithoutRef<typeof SidebarGroup>) {
+  const router = useRouter()
   const { logout } = useAuth()
 
-  const handleAction = (item: (typeof items)[0], e: React.MouseEvent) => {
+  const handleAction = async (item: (typeof items)[0], e: React.MouseEvent) => {
     if (item.onClick) {
       e.preventDefault()
       item.onClick()
     } else if (item.title.toLowerCase() === "logout") {
       e.preventDefault()
-      logout()
+      await logout()
       toast.info("Signed out successfully")
+      router.replace("/login")
     }
   }
 

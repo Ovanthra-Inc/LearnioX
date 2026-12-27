@@ -170,6 +170,7 @@ export function useAuth() {
   // Logout mutation
   const logoutMutation = useMutation({
     mutationFn: async () => {
+      await queryClient.cancelQueries();
       await apiClient.post(API_ENDPOINTS.AUTH.LOGOUT, {}).catch(() => {});
     },
     onSettled: () => {
@@ -178,7 +179,10 @@ export function useAuth() {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('learniox_active_institution_id');
       }
-      queryClient.clear();
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== 'auth',
+      });
+      queryClient.setQueryData(['auth', 'me'], null);
     },
   });
 
@@ -203,6 +207,6 @@ export function useAuth() {
     isSendingReset: forgotPasswordMutation.isPending,
     resetPassword: resetPasswordMutation.mutateAsync,
     isResettingPassword: resetPasswordMutation.isPending,
-    logout: logoutMutation.mutate,
+    logout: logoutMutation.mutateAsync,
   };
 }

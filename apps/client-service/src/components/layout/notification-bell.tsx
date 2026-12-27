@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient, ApiResponse } from "@/lib/api";
+import { useAuth } from "@/hooks/useAuth";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
 import {
   DropdownMenu,
@@ -32,6 +33,7 @@ interface NotificationListResponse {
 export function NotificationBell() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { isAuthenticated } = useAuth();
   const [open, setOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
@@ -42,7 +44,8 @@ export function NotificationBell() {
       );
       return res.data;
     },
-    refetchInterval: 30000,
+    enabled: isAuthenticated,
+    refetchInterval: isAuthenticated ? 30000 : false,
   });
 
   const markReadMutation = useMutation({
@@ -65,6 +68,10 @@ export function NotificationBell() {
 
   const notifications = data?.items || [];
   const unreadCount = data?.unread_count || 0;
+
+  if (!isAuthenticated) {
+    return null;
+  }
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
