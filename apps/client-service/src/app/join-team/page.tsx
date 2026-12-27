@@ -31,7 +31,7 @@ export default function JoinTeam() {
       <h1 className="text-2xl font-bold">Team invitation</h1>
       {isLoading || code === undefined || invite.isLoading ? <p role="status">Loading invitation…</p>
         : !code ? <p role="alert">Invalid invitation link.</p>
-        : !isAuthenticated ? <Link href="/login">Sign in with your invited email, then reopen this link.</Link>
+        : !isAuthenticated ? <Link href={`/login?redirect=${encodeURIComponent(`/join-team#${code}`)}`} className="underline text-primary">Sign in with your invited email, then reopen this link.</Link>
         : join.isSuccess ? <p role="status">You joined {invite.data?.institution_name}.</p>
         : invite.data?.status !== 'PENDING' ? <p role="alert">Invitation unavailable or expired.</p>
         : <>

@@ -31,8 +31,12 @@ export const institutionSlice = createSlice({
         state.activeInstitution = action.payload[0];
       }
     },
+    clearInstitutions: (state) => {
+      state.activeInstitution = null;
+      state.userInstitutions = [];
+    },
   },
 });
 
-export const { setActiveInstitution, setUserInstitutions } = institutionSlice.actions;
+export const { setActiveInstitution, setUserInstitutions, clearInstitutions } = institutionSlice.actions;
 export default institutionSlice.reducer;

@@ -274,8 +274,9 @@ async def google_callback_get(
         )
     accept = request.headers.get("accept", "")
     if "text/html" in accept:
-        state_param = f"&state={state}" if state else ""
-        frontend_url = f"/auth/callback/google?code={code}{state_param}"
+        from urllib.parse import quote
+        state_param = f"&state={quote(state, safe='')}" if state else ""
+        frontend_url = f"/auth/callback/google?code={quote(code, safe='')}{state_param}"
         return RedirectResponse(url=frontend_url, status_code=status.HTTP_302_FOUND)
 
     device_ip = request.client.host if request.client else None
