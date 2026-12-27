@@ -38,15 +38,15 @@ export function useLearningProgress() {
     enabled: hasToken,
   })
 
-  const { data: coursesData, isLoading: isCoursesLoading } = useQuery({
+  const {
+    data: coursesData,
+    isLoading: isCoursesLoading,
+    isError: isCoursesError,
+  } = useQuery({
     queryKey: ["dashboard-courses"],
     queryFn: async () => {
-      try {
-        const res = await apiClient.get<any, ApiResponse<{ items: Course[]; total: number }>>("/courses?limit=10")
-        return res.data?.items || []
-      } catch {
-        return []
-      }
+      const res = await apiClient.get<any, ApiResponse<{ items: Course[]; total: number }>>("/courses?limit=10")
+      return res.data?.items || []
     },
   })
 
@@ -71,70 +71,8 @@ export function useLearningProgress() {
 
   return {
     activeCourse: activeCourseProgress,
-    courses: coursesData && coursesData.length > 0 ? coursesData : DEFAULT_COURSES,
+    courses: coursesData || [],
     isLoading: isContinueLoading || isCoursesLoading,
+    isError: isCoursesError,
   }
 }
-
-export const DEFAULT_COURSES: Course[] = [
-  {
-    id: "c1",
-    institution_id: "inst-1",
-    title: "Full-Stack Architecture & Microservices Mastery",
-    slug: "full-stack-architecture",
-    subtitle: "Build resilient multi-tenant SaaS platforms with Next.js, Python FastAPI, PostgreSQL and Redis.",
-    level: "INTERMEDIATE",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 8,
-    total_lessons: 32,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c2",
-    institution_id: "inst-1",
-    title: "Applied AI, LLMs & Retrieval Augmented Generation (RAG)",
-    slug: "applied-ai-llm-rag",
-    subtitle: "Enterprise vectors, embeddings, LangChain pipelines, fine-tuning and agentic AI systems.",
-    level: "ADVANCED",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 6,
-    total_lessons: 24,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c3",
-    institution_id: "inst-2",
-    title: "Distributed Systems & Cloud DevOps Engineering",
-    slug: "distributed-systems-devops",
-    subtitle: "Kubernetes orchestration, CI/CD automated deployments, Nginx ingress proxy and observability.",
-    level: "ALL LEVELS",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 7,
-    total_lessons: 28,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c4",
-    institution_id: "inst-2",
-    title: "High Performance Database Design & Indexing",
-    slug: "high-performance-database-design",
-    subtitle: "PostgreSQL 16 tuning, async SQLAlchemy sessions, connection pooling, query plans and caching.",
-    level: "INTERMEDIATE",
-    access_type: "FREE",
-    status: "ACTIVE",
-    price: 0,
-    currency: "USD",
-    total_modules: 5,
-    total_lessons: 18,
-    created_at: new Date().toISOString(),
-  },
-]

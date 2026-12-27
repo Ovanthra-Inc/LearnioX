@@ -61,6 +61,5 @@ export interface ResetPasswordPayload {
 export interface AuthState {
   user: UserProfile | null;
   isAuthenticated: boolean;
-  accessToken: string | null;
   loading: boolean;
 }

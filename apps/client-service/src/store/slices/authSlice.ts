@@ -4,7 +4,6 @@ import { UserProfile, AuthState } from '@/types/auth';
 const initialState: AuthState = {
   user: null,
   isAuthenticated: false,
-  accessToken: null,
   loading: true,
 };
 
@@ -12,13 +11,10 @@ export const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
-    setUser: (state, action: PayloadAction<{ user: UserProfile; accessToken?: string }>) => {
+    setUser: (state, action: PayloadAction<{ user: UserProfile }>) => {
       state.user = action.payload.user;
       state.isAuthenticated = true;
       state.loading = false;
-      if (action.payload.accessToken) {
-        state.accessToken = action.payload.accessToken;
-      }
     },
     updateProfile: (state, action: PayloadAction<Partial<UserProfile>>) => {
       if (state.user) {
@@ -28,7 +24,6 @@ export const authSlice = createSlice({
     logout: (state) => {
       state.user = null;
       state.isAuthenticated = false;
-      state.accessToken = null;
       state.loading = false;
     },
     setLoading: (state, action: PayloadAction<boolean>) => {
