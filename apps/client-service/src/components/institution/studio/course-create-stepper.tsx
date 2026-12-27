@@ -170,6 +170,20 @@ export function CourseCreateStepper({
     }).catch(() => {
       if (!active) return
       blocked.current = true
+      try {
+        const legacy = localStorage.getItem(DRAFT_KEY)
+        if (legacy) {
+          const parsed = JSON.parse(legacy)
+          if (parsed && (parsed.title || parsed.modules?.length > 1)) {
+            setPendingDraftData(parsed)
+            setHasPendingDraft(true)
+            setDraftStatus("Server draft unavailable; local draft available")
+            return
+          }
+        }
+      } catch {
+        toast.error("Existing local draft could not be read.")
+      }
       setDraftStatus("Draft load failed; reopen to retry")
     })
     return () => { active = false; stopped.current = true }
@@ -205,7 +219,13 @@ export function CourseCreateStepper({
         clearLegacyDraft()
         if (manual) toast.success("Draft saved successfully!")
       } catch (error: any) {
-        if (error?.response?.status === 409 || error?.error?.code === "CONFLICT") {
+        const status = error?.response?.status ?? error?.status
+        const conflictDetail = error?.detail ?? error?.response?.data?.detail ?? ""
+        if (
+          status === 409 ||
+          error?.error?.code === "CONFLICT" ||
+          String(conflictDetail).includes("reload before saving")
+        ) {
           blocked.current = true
         }
         setDraftStatus(blocked.current ? "Draft conflict; reopen to reload" : "Save failed; retry")
@@ -518,7 +538,7 @@ export function CourseCreateStepper({
             <button
               type="button"
               onClick={handlePublishCourse}
-              disabled={isPublishing}
+              disabled={isPublishing || hasPendingDraft}
               className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-5 py-1.5 text-xs font-bold text-primary-foreground shadow-md transition-transform active:scale-95 cursor-pointer disabled:opacity-50"
             >
               {isPublishing ? (
