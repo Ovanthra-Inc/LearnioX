@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useState, useEffect } from "react"
+import dynamic from "next/dynamic"
 import {
   Plus,
   Upload,
@@ -44,12 +45,34 @@ import {
   useCreateStudioTrack,
   useDeleteStudioTrack,
 } from "@/hooks/useStudio"
-import { LectureUploadModal } from "@/components/institution/studio/lecture-upload-modal"
-import { LiveControlRoomModal } from "@/components/institution/studio/live-control-room-modal"
-import { CourseCreateStepper } from "@/components/institution/studio/course-create-stepper"
-import { SetupAgentModal } from "@/components/institution/studio/setup-agent-modal"
-import { AutomationsView } from "@/components/institution/studio/automations-view"
-import { SubscriptionBillingView } from "@/components/institution/studio/subscription-billing-view"
+const LectureUploadModal = dynamic(
+  () => import("@/components/institution/studio/lecture-upload-modal").then((m) => m.LectureUploadModal),
+  { ssr: false }
+)
+const LiveControlRoomModal = dynamic(
+  () => import("@/components/institution/studio/live-control-room-modal").then((m) => m.LiveControlRoomModal),
+  { ssr: false }
+)
+const CourseCreateStepper = dynamic(
+  () => import("@/components/institution/studio/course-create-stepper").then((m) => m.CourseCreateStepper),
+  { ssr: false }
+)
+const SetupAgentModal = dynamic(
+  () => import("@/components/institution/studio/setup-agent-modal").then((m) => m.SetupAgentModal),
+  { ssr: false }
+)
+const AutomationsView = dynamic(
+  () => import("@/components/institution/studio/automations-view").then((m) => m.AutomationsView),
+  { ssr: false }
+)
+const SubscriptionBillingView = dynamic(
+  () => import("@/components/institution/studio/subscription-billing-view").then((m) => m.SubscriptionBillingView),
+  { ssr: false }
+)
+const LessonMaterialEditor = dynamic(
+  () => import("@/components/institution/studio/lesson-material-editor").then((m) => m.LessonMaterialEditor),
+  { ssr: false }
+)
 import {
   LecturesTab,
   ColumnSettings,
@@ -57,7 +80,6 @@ import {
 } from "@/components/institution/studio/tabs/LecturesTab"
 import { LiveStreamsTab } from "@/components/institution/studio/tabs/LiveStreamsTab"
 import { CoursesTab } from "@/components/institution/studio/tabs/CoursesTab"
-import { LessonMaterialEditor } from "@/components/institution/studio/lesson-material-editor"
 import { PromotionsTab } from "@/components/institution/studio/tabs/PromotionsTab"
 import { MembershipsTab } from "@/components/institution/studio/tabs/MembershipsTab"
 import { TracksTab } from "@/components/institution/studio/tabs/TracksTab"

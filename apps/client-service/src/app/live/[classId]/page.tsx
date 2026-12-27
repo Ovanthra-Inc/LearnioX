@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -27,7 +28,10 @@ import { WaitingRoomView } from '@/components/live/waiting-room-view';
 import { ControlDock } from '@/components/live/control-dock';
 import { ReactionOverlay } from '@/components/live/reaction-overlay';
 import { VideoGrid } from '@/components/live/video-grid';
-import { WhiteboardCanvas } from '@/components/live/whiteboard-canvas';
+const WhiteboardCanvas = dynamic(
+  () => import('@/components/live/whiteboard-canvas').then((m) => m.WhiteboardCanvas),
+  { ssr: false }
+);
 import { ChatPanel } from '@/components/live/side-panel/chat-panel';
 import { QnAPanel } from '@/components/live/side-panel/qna-panel';
 import { PollsPanel } from '@/components/live/side-panel/polls-panel';

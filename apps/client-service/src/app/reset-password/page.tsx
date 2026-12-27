@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import Image from "next/image"
 import { Loader2 } from "lucide-react"
 import Link from "next/link"
 import { ResetPasswordForm } from "@/components/reset-password-form"
@@ -24,10 +25,12 @@ export default function ResetPasswordPage() {
         </div>
       </div>
       <div className="relative hidden bg-muted lg:block overflow-hidden border-l border-border">
-        <img
+        <Image
           src="/placeholder.svg"
-          alt="Image"
-          className="absolute inset-0 h-full w-full object-cover dark:brightness-[0.2] dark:grayscale"
+          alt="LearnioX password reset"
+          fill
+          priority
+          className="object-cover dark:brightness-[0.2] dark:grayscale"
         />
       </div>
     </div>
