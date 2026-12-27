@@ -121,6 +121,11 @@ export function LoginForm({
     setIsGoogleLoading(true)
     const toastId = toast.loading("Connecting to Google OAuth...")
     try {
+      try {
+        window.sessionStorage.setItem("learniox_auth_redirect", redirectTarget)
+      } catch {
+        // Continue OAuth even if session storage is unavailable.
+      }
       const authUrl = await fetchGoogleAuthUrl()
       if (authUrl) {
         toast.success("Redirecting to Google...", { id: toastId })
