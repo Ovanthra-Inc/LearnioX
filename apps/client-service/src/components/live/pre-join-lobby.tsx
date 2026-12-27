@@ -79,7 +79,7 @@ export function PreJoinLobby({
           )}
 
           {/* Role Badge */}
-          <div className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-background/85 backdrop-blur-sm border border-border text-[10px] font-semibold tracking-wider uppercase text-emerald-600 dark:text-emerald-400">
+          <div className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-background/85 backdrop-blur-sm border border-border text-[10px] font-semibold tracking-wider uppercase text-emerald-700 dark:text-emerald-400">
             {role === 'HOST' || role === 'INSTRUCTOR' ? 'Host / Instructor' : 'Student Learner'}
           </div>
 
@@ -172,7 +172,7 @@ export function PreJoinLobby({
           <div className="pt-3 border-t border-border flex items-center justify-between">
             <div className="text-xs text-muted-foreground font-medium">
               Status:{' '}
-              <span className={isLive ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-amber-600 dark:text-amber-400 font-semibold'}>
+              <span className={isLive ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-amber-700 dark:text-amber-400 font-semibold'}>
                 {isLive ? '● Class is Live' : '○ Scheduled'}
               </span>
             </div>
