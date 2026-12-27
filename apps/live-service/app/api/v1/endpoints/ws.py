@@ -280,11 +280,28 @@ async def community_websocket_endpoint(
         "is_guest": True,
     }
 
-    token = token or websocket.headers.get("authorization", "").removeprefix("Bearer ")
+    token = (
+        token
+        or websocket.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        or websocket.cookies.get("access_token")
+    )
     # A supplied invalid token must never be downgraded to a guest connection.
     if token:
         try:
-            payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            payload = None
+            last_err: Optional[Exception] = None
+            for secret_key in (settings.SECRET_KEY, settings.SECRET_KEY_PREVIOUS):
+                if not secret_key:
+                    continue
+                try:
+                    payload = jwt.decode(token, secret_key, algorithms=[settings.ALGORITHM])
+                    break
+                except jwt.ExpiredSignatureError:
+                    raise
+                except jwt.PyJWTError as exc:
+                    last_err = exc
+            if payload is None:
+                raise last_err or jwt.InvalidTokenError("Invalid token")
             if payload.get("type") != "access":
                 await websocket.close(code=4401, reason="Access token required")
                 return
