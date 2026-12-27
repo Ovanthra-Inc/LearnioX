@@ -222,6 +222,8 @@ class MemberService:
         if invite_role_id is not None:
             role_repo = RoleRepository(self.db)
             await role_repo.assign_member_role(member_record.id, invite_role_id)
+            from app.cache.redis_client import invalidate_member_perms
+            await invalidate_member_perms(invite.institution_id, user.id)
 
     async def reject_invitation(self, invite_token: str) -> None:
         invite = await self.repo.get_invite_by_token(invite_token)
