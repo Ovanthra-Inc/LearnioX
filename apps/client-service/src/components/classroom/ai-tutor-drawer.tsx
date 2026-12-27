@@ -258,7 +258,8 @@ export function AITutorDrawer({
             }
           }
         }
-        if (!finished) throw new Error("Tutor response interrupted")
+        if (abortController.signal.aborted) return
+        if (!finished || !streamedText.trim()) throw new Error("Tutor response interrupted")
         setIsLoading(false)
         return
       }
@@ -286,7 +287,12 @@ export function AITutorDrawer({
         confidence?: number
         suggested_followups?: string[]
         citations?: string[]
-      }>>("/ai/tutor/ask", requestBody, institutionId ? { headers: { "X-Institution-ID": institutionId } } : undefined)
+      }>>("/ai/tutor/ask", requestBody, {
+        signal: abortController.signal,
+        ...(institutionId ? { headers: { "X-Institution-ID": institutionId } } : {}),
+      })
+
+      if (abortController.signal.aborted) return
 
       const tutorData = res.data
       const tutorMessage: TutorMessage = {
@@ -301,6 +307,7 @@ export function AITutorDrawer({
 
       setMessages((prev) => [...prev, tutorMessage])
     } catch {
+      if (abortController.signal.aborted) return
       const fallbackMessage: TutorMessage = {
         id: `tutor-fb-${Date.now()}`,
         sender: "tutor",
@@ -310,7 +317,7 @@ export function AITutorDrawer({
       }
       setMessages((prev) => [...prev, fallbackMessage])
     } finally {
-      setIsLoading(false)
+      if (!abortController.signal.aborted) setIsLoading(false)
     }
   }
 
