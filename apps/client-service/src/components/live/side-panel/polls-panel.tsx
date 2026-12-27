@@ -145,7 +145,7 @@ export function PollsPanel({
                     className={`text-[9px] px-1.5 py-0.5 rounded uppercase tracking-wider font-bold ${
                       isClosed
                         ? 'bg-secondary text-muted-foreground'
-                        : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30'
+                        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
                     }`}
                   >
                     {isClosed ? 'Closed' : 'Active'}
