@@ -128,7 +128,7 @@ export default function ToolsHubPage() {
   // API Playground State
   const [playgroundEndpoint, setPlaygroundEndpoint] = useState<string>("/api/v1/tools")
   const [playgroundMethod, setPlaygroundMethod] = useState<"GET" | "POST">("GET")
-  const [playgroundPayload, setPlaygroundPayload] = useState<string>('{\n  "assessment_type": "MULTIPLE_CHOICE",\n  "topic": "Microservices Resiliency",\n  "count": 2,\n  "difficulty": "MEDIUM"\n}')
+  const [playgroundPayload, setPlaygroundPayload] = useState<string>('{\n  "assessment_type": "MCQ",\n  "topic": "Microservices Resiliency",\n  "count": 2,\n  "difficulty": "MEDIUM"\n}')
   const [playgroundResponse, setPlaygroundResponse] = useState<any>(null)
   const [isPlaying, setIsPlaying] = useState<boolean>(false)
 
@@ -553,19 +553,19 @@ export default function ToolsHubPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      setPlaygroundEndpoint("/api/v1/discovery/courses")
+                      setPlaygroundEndpoint("/api/v1/courses/trending")
                       setPlaygroundMethod("GET")
                     }}
                     className="font-mono text-[10px] px-2.5 py-1 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground transition-colors cursor-pointer"
                   >
-                    GET /api/v1/discovery/courses
+                    GET /api/v1/courses/trending
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setPlaygroundEndpoint("/api/v1/ai/assessments/generate")
                       setPlaygroundMethod("POST")
-                      setPlaygroundPayload('{\n  "assessment_type": "MULTIPLE_CHOICE",\n  "topic": "Microservices Architecture",\n  "count": 2,\n  "difficulty": "MEDIUM"\n}')
+                      setPlaygroundPayload('{\n  "assessment_type": "MCQ",\n  "topic": "Microservices Architecture",\n  "count": 2,\n  "difficulty": "MEDIUM"\n}')
                     }}
                     className="font-mono text-[10px] px-2.5 py-1 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground transition-colors cursor-pointer"
                   >
@@ -648,7 +648,7 @@ export default function ToolsHubPage() {
                       type="button"
                       onClick={() =>
                         handleCopyCode(
-                          `curl -X POST http://localhost/api/v1/ai/assessments/generate \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer <YOUR_JWT_TOKEN>" \\\n  -H "X-Institution-ID: <YOUR_INSTITUTION_UUID>" \\\n  -d '{\n    "assessment_type": "MULTIPLE_CHOICE",\n    "topic": "Kubernetes Self-Healing",\n    "count": 3,\n    "difficulty": "HARD"\n  }'`,
+                          `curl -X POST http://localhost/api/v1/ai/assessments/generate \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer <YOUR_JWT_TOKEN>" \\\n  -H "X-Institution-ID: <YOUR_INSTITUTION_UUID>" \\\n  -d '{\n    "assessment_type": "MCQ",\n    "topic": "Kubernetes Self-Healing",\n    "count": 3,\n    "difficulty": "HARD"\n  }'`,
                           "curl"
                         )
                       }
@@ -667,7 +667,7 @@ export default function ToolsHubPage() {
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer <YOUR_JWT_TOKEN>" \\\n  -H "X-Institution-ID: <YOUR_INSTITUTION_UUID>" \\
   -d '{
-    "assessment_type": "MULTIPLE_CHOICE",
+    "assessment_type": "MCQ",
     "topic": "Kubernetes Self-Healing",
     "count": 3,
     "difficulty": "HARD"

@@ -123,7 +123,7 @@ export function useStudioCourses(institutionId: string) {
       const res = await apiClient.get<
         any,
         ApiResponse<{ items: StudioCourse[]; total: number }>
-      >(`/courses?institution_id=${institutionId}&limit=100&page=1`);
+      >(`/courses?institution=${institutionId}&status=ALL&visibility=ALL&limit=100&page=1`);
       return res.data?.items || [];
     },
     enabled: Boolean(institutionId),

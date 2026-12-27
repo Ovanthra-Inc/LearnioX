@@ -242,6 +242,7 @@ export function useCurriculumMutations() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['courses'] });
+      queryClient.invalidateQueries({ queryKey: ['studio-courses'] });
     },
   });
 

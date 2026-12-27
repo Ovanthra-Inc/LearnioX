@@ -35,7 +35,7 @@ interface LessonDraft {
   id: string
   title: string
   duration: string
-  type: "VIDEO" | "SANDBOX" | "QUIZ"
+  type: "VIDEO" | "ASSIGNMENT" | "QUIZ" | "PDF" | "LIVE" | "LINK"
   generatedQuestions?: {
     question: string
     options?: string[]
@@ -61,7 +61,7 @@ export function CourseCreateStepper({
   onCancel,
   onComplete,
 }: CourseCreateStepperProps) {
-  const { createCourse, createModule, createLesson } = useCurriculumMutations()
+  const { createCourse, createModule, createLesson, attachLessonContent } = useCurriculumMutations()
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
   const [isPublishing, setIsPublishing] = useState(false)
 
@@ -99,7 +99,7 @@ export function CourseCreateStepper({
       title: "Module 1: Foundations & Architecture",
       lessons: [
         { id: "les-1", title: "1.1 Introduction & Setup", duration: "12:40", type: "VIDEO" },
-        { id: "les-2", title: "1.2 Live Coding Sandbox: Database Setup", duration: "25:00", type: "SANDBOX" },
+        { id: "les-2", title: "1.2 Applied Lab: Database Setup", duration: "25:00", type: "ASSIGNMENT" },
         { id: "les-3", title: "1.3 Concept Checkpoint Quiz", duration: "05:00", type: "QUIZ" },
       ],
     },
@@ -199,7 +199,7 @@ export function CourseCreateStepper({
     const toastId = toast.loading("Synthesizing quiz questions with AI...")
     try {
       const res = await apiClient.post<any, any>("/ai/assessments/generate", {
-        assessment_type: "MULTIPLE_CHOICE",
+        assessment_type: "MCQ",
         topic: lesTitle || title || "Course Concepts",
         count: 3,
         institution_id: institutionId,
@@ -207,12 +207,23 @@ export function CourseCreateStepper({
       }, { headers: { "X-Institution-ID": institutionId } })
 
       const items = res?.data?.items || []
-      const questions = items.map((it: any) => ({
-        question: it.question || it.prompt || "Concept Check",
-        options: it.options || ["Option A", "Option B", "Option C", "Option D"],
-        correct_option_index: it.correct_option_index ?? 0,
-        explanation: it.explanation || "Correct answer based on course context.",
-      }))
+      const questions = items.map((it: any) => {
+        const rawOptions = Array.isArray(it.options) ? it.options : []
+        const normalizedOptions = rawOptions.length > 0
+          ? rawOptions.map((o: any) => (typeof o === "string" ? o : o?.text || String(o)))
+          : ["Option A", "Option B", "Option C", "Option D"]
+        const inferredIndex = it.correct_option_index !== undefined
+          ? it.correct_option_index
+          : (rawOptions.length > 0 && it.correct_option_id
+              ? Math.max(0, rawOptions.findIndex((o: any) => o?.id === it.correct_option_id))
+              : 0)
+        return {
+          question: it.question || it.instructions || it.title || it.prompt || "Concept Check",
+          options: normalizedOptions,
+          correct_option_index: inferredIndex,
+          explanation: it.rubric_guidelines || it.reference_solution || it.explanation || "Correct answer based on course context.",
+        }
+      })
 
       setModules((prev) =>
         prev.map((m) => {
@@ -340,7 +351,7 @@ export function CourseCreateStepper({
           })
           if (createdMod?.id) {
             for (const les of mod.lessons) {
-              await createLesson({
+              const createdLesson = await createLesson({
                 moduleId: createdMod.id,
                 courseId: course.id,
                 title: les.title,
@@ -348,6 +359,16 @@ export function CourseCreateStepper({
                 visibility: isFree ? "PUBLIC" : "ENROLLED",
                 is_preview: false,
               })
+              if (createdLesson?.id) {
+                await attachLessonContent({
+                  lessonId: createdLesson.id,
+                  textContent: les.generatedQuestions
+                    ? JSON.stringify(les.generatedQuestions)
+                    : `${les.title} (${les.duration})`,
+                  contentType: "TEXT",
+                })
+                await apiClient.patch(`/lessons/${createdLesson.id}/publish`)
+              }
             }
           }
         }
@@ -676,7 +697,6 @@ export function CourseCreateStepper({
                       <option value="Beginner">Beginner</option>
                       <option value="Intermediate">Intermediate</option>
                       <option value="Advanced">Advanced</option>
-                      <option value="Master">Master</option>
                     </select>
                   </div>
                 </div>
@@ -836,7 +856,7 @@ export function CourseCreateStepper({
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-lg bg-card border border-border/80 gap-2 text-xs">
                           <div className="flex items-center gap-2 flex-1">
                             {les.type === "VIDEO" && <Video className="size-3.5 text-primary shrink-0" />}
-                            {les.type === "SANDBOX" && <Code className="size-3.5 text-emerald-400 shrink-0" />}
+                            {(les.type === "ASSIGNMENT" || les.type === "PDF" || les.type === "LIVE" || les.type === "LINK") && <Code className="size-3.5 text-emerald-400 shrink-0" />}
                             {les.type === "QUIZ" && <HelpCircle className="size-3.5 text-purple-400 shrink-0" />}
                             <input
                               type="text"
@@ -892,8 +912,11 @@ export function CourseCreateStepper({
                               className="rounded border border-border bg-background px-2 py-0.5 text-[11px] text-foreground"
                             >
                               <option value="VIDEO">Video</option>
-                              <option value="SANDBOX">Sandbox</option>
+                              <option value="ASSIGNMENT">Lab / Assignment</option>
                               <option value="QUIZ">Quiz</option>
+                              <option value="PDF">PDF Reading</option>
+                              <option value="LIVE">Live Session</option>
+                              <option value="LINK">External Link</option>
                             </select>
 
                             <input

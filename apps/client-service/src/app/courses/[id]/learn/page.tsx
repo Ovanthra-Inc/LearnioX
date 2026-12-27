@@ -109,7 +109,13 @@ export default function CourseLearningWorkspacePage() {
             description: l.description,
             transcript: l.content?.text_content || undefined,
             videoUrl: videoUrl || undefined,
-            contentType: l.content?.content_type || l.lesson_type,
+            contentType:
+              l.lesson_type === "QUIZ" || l.lesson_type === "LIVE"
+                ? l.lesson_type
+                : (l.content?.content_type || l.lesson_type),
+            liveHref: l.content?.external_url?.includes("/live/")
+              ? l.content.external_url
+              : "/live",
           }
         }),
       }))
@@ -686,7 +692,7 @@ export default function CourseLearningWorkspacePage() {
                     This lesson takes place in the LearnioX Virtual Classroom with live audio/video, screen sharing, interactive polls, collaborative whiteboard, and real-time Q&A.
                   </p>
                   <Link
-                    href={`/live/${currentLesson.id}`}
+                    href={(currentLesson as any).liveHref || "/live"}
                     className="inline-flex items-center gap-2 px-6 py-3 rounded-none bg-rose-600 hover:bg-rose-500 text-white font-mono text-xs font-bold uppercase tracking-wider transition-colors shadow-lg shadow-rose-600/20 cursor-pointer"
                   >
                     <Radio className="size-4 animate-pulse" />
