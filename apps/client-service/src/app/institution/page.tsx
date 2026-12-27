@@ -151,12 +151,19 @@ function InstitutionDiscoveryContent() {
         throw err;
       }
     },
-    onSuccess: () => {
+    onSuccess: (createdInstitution) => {
       setInstName('');
       setInstTagline('');
       setIsCreateOpen(false);
       queryClient.invalidateQueries({ queryKey: ['my-institutions'] });
       queryClient.invalidateQueries({ queryKey: ['public-institutions'] });
+
+      const requestedTier = searchParams.get('tier');
+      if (requestedTier && createdInstitution?.id) {
+        router.replace(
+          `/institution/${createdInstitution.id}?tab=courses&studioTab=billing&tier=${encodeURIComponent(requestedTier)}`
+        );
+      }
     },
   });
 
