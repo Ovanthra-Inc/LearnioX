@@ -1,3 +1,4 @@
+import Image from "next/image"
 import Link from "next/link"
 import { ForgotPasswordForm } from "@/components/forgot-password-form"
 
@@ -20,10 +21,12 @@ export default function ForgotPasswordPage() {
         </div>
       </div>
       <div className="relative hidden bg-muted lg:block overflow-hidden border-l border-border">
-        <img
+        <Image
           src="/placeholder.svg"
-          alt="Image"
-          className="absolute inset-0 h-full w-full object-cover dark:brightness-[0.2] dark:grayscale"
+          alt="LearnioX password recovery"
+          fill
+          priority
+          className="object-cover dark:brightness-[0.2] dark:grayscale"
         />
       </div>
     </div>

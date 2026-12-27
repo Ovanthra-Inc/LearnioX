@@ -1,11 +1,15 @@
 "use client"
 
 import React, { useState, useMemo, useEffect, useRef } from "react"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { AppSidebar } from "@/components/app-sidebar"
 import { AppTopBar } from "@/components/layout/app-top-bar"
-import { AITutorDrawer } from "@/components/classroom/ai-tutor-drawer"
+const AITutorDrawer = dynamic(
+  () => import("@/components/classroom/ai-tutor-drawer").then((m) => m.AITutorDrawer),
+  { ssr: false }
+)
 import {
   SidebarInset,
   SidebarProvider,

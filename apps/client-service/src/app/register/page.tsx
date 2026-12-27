@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import Image from "next/image"
 import Link from "next/link"
 import { LoginForm } from "@/components/login-form"
 import { BrandLogo } from "@/components/layout/brand-logo"
@@ -21,10 +22,12 @@ export default function RegisterPage() {
         </div>
       </div>
       <div className="relative hidden bg-muted lg:block">
-        <img
+        <Image
           src="/placeholder.svg"
           alt="LearnioX Academy"
-          className="absolute inset-0 h-full w-full object-cover dark:brightness-[0.2] dark:grayscale"
+          fill
+          priority
+          className="object-cover dark:brightness-[0.2] dark:grayscale"
         />
       </div>
     </div>
