@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/providers/ThemeProvider';
 import { useCourses } from '@/hooks/useCourses';
 import { SearchModal } from '@/components/search-modal';
+import { BrandLogo } from '@/components/layout/brand-logo';
 import {
   Sun,
   Moon,
@@ -82,13 +83,8 @@ export default function HomePage() {
           
           {/* Brand Logo */}
           <div className="flex items-center gap-6">
-            <Link href="/" aria-label="LearnioX home" className="flex items-center gap-2 group">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-black shadow-xs group-hover:scale-105 transition-transform">
-                LX
-              </div>
-              <span className="hidden min-[420px]:inline text-lg font-black tracking-tight text-foreground font-sans">
-                Learnio<span className="text-primary">X</span>
-              </span>
+            <Link href="/" aria-label="LearnioX home" className="flex items-center group">
+              <BrandLogo size="md" hideWordmarkOnXs />
             </Link>
 
             {/* Desktop Navigation Links */}

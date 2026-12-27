@@ -8,8 +8,7 @@ import { useCourseDetail, useCourseStructure, useCourses } from "@/hooks/useCour
 import { useAuth } from "@/hooks/useAuth"
 import { apiClient, ApiResponse } from "@/lib/api"
 import { AppSidebar } from "@/components/app-sidebar"
-import { NavUser } from "@/components/nav-user"
-import { NotificationBell } from "@/components/layout/notification-bell"
+import { AppTopBar } from "@/components/layout/app-top-bar"
 import { CourseReviewModal } from "@/components/classroom/course-review-modal"
 import {
   SidebarInset,
@@ -325,15 +324,10 @@ export default function CourseDetailPage() {
     <SidebarProvider defaultOpen={true}>
       <AppSidebar />
       <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground">
-        
-        {/* Top-Right Floating User Avatar & Notifications */}
-        <div className="absolute top-4 right-4 sm:right-6 z-30 flex items-center gap-3">
-          <NotificationBell />
-          <NavUser />
-        </div>
+        <AppTopBar title="Course Details" />
 
         {/* Main Content Area */}
-        <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-16">
+        <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-16">
           
           {/* Top Breadcrumb Header */}
           <div className="mb-6">
@@ -342,7 +336,7 @@ export default function CourseDetailPage() {
               className="inline-flex items-center gap-2 rounded-lg border border-border/80 bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer shadow-xs"
             >
               <ArrowLeft className="size-3.5" />
-              <span>← Back to All Courses</span>
+              <span>Back to All Courses</span>
             </Link>
           </div>
 

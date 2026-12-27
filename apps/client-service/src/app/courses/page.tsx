@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query"
 import { apiClient, ApiResponse } from "@/lib/api"
 import { useCourses } from "@/hooks/useCourses"
 import { AppSidebar } from "@/components/app-sidebar"
-import { NavUser } from "@/components/nav-user"
+import { AppTopBar } from "@/components/layout/app-top-bar"
 import { CourseFeedItem } from "@/components/dashboard/course-feed-item"
 import {
   SidebarInset,
@@ -239,13 +239,10 @@ function CoursesContent() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground">
-        {/* Top-Right Corner Floating Avatar (No Top Navbar) */}
-        <div className="absolute top-4 right-4 sm:right-6 z-30 flex items-center gap-3">
-          <NavUser />
-        </div>
+        <AppTopBar title="Explore Courses" />
 
         {/* Main Content Area */}
-        <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-16 space-y-10">
+        <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-16 space-y-8">
           
           {/* 1. HERO HEADER: Centered Title & Subtitle */}
           <section className="text-center space-y-2 max-w-3xl mx-auto pt-2">

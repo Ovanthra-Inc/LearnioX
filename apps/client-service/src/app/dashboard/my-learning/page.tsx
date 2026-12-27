@@ -19,6 +19,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useMyEnrollments } from '@/hooks/useCourses';
 import { useCourseCertificate, useMyCertificates } from '@/hooks/useBookmarks';
 import { AppSidebar } from '@/components/app-sidebar';
+import { AppTopBar } from '@/components/layout/app-top-bar';
 import { NavUser } from '@/components/nav-user';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import {
@@ -269,14 +270,10 @@ export default function MyLearningPage() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative flex h-svh flex-col overflow-hidden bg-background text-foreground">
-        {/* Mobile header */}
-        <div className="lg:hidden absolute top-3 right-4 z-30 flex items-center gap-2">
-          <NotificationBell />
-          <NavUser />
-        </div>
+        <AppTopBar title="My Learning" className="lg:hidden" />
 
         <div className="flex flex-1 h-full overflow-hidden">
-          <main className="flex-1 h-full overflow-y-auto no-scrollbar px-4 sm:px-6 lg:px-8 pt-12 sm:pt-14 lg:pt-8 pb-16">
+          <main className="flex-1 h-full overflow-y-auto no-scrollbar px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-16">
             <div className="max-w-4xl mx-auto space-y-6">
 
               {/* ── Header ── */}

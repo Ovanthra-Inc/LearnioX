@@ -52,6 +52,7 @@ import {
 import {
   SidebarInset,
   SidebarProvider,
+  SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { useAuth } from "@/hooks/useAuth"
 import { ColorScheme, useTheme } from "@/providers/ThemeProvider"
@@ -723,9 +724,11 @@ function SettingsContent() {
       <SidebarInset className="relative flex h-svh flex-col overflow-hidden bg-background text-foreground">
         
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-border/80 bg-card/60 px-4 sm:px-6 backdrop-blur-md">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-border/80 bg-background/85 px-4 sm:px-6 backdrop-blur-md">
           {/* Breadcrumb Navigation */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
+            <SidebarTrigger className="-ml-1 size-8 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer" />
+            <div className="h-4 w-px bg-border/80 hidden sm:block" />
             <Breadcrumb className="hidden sm:flex">
               <BreadcrumbList>
                 <BreadcrumbItem>

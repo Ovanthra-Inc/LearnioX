@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppSidebar } from '@/components/app-sidebar';
-import { NavUser } from '@/components/nav-user';
+import { AppTopBar } from '@/components/layout/app-top-bar';
 import {
   SidebarInset,
   SidebarProvider,
@@ -223,17 +223,13 @@ function InstitutionDiscoveryContent() {
   const userOwnedCount = combinedInstitutions.filter((i) => i.is_user_owned).length;
 
   return (
-    <SidebarProvider defaultOpen={false}>
+    <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground">
-        
-        {/* Top Floating Avatar and Header Controls */}
-        <div className="absolute top-4 right-4 sm:right-6 z-30 flex items-center gap-3">
-          <NavUser />
-        </div>
+        <AppTopBar title="Institutions" />
 
         {/* Main Discovery Container */}
-        <main className="flex-1 flex flex-col items-center py-12 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto w-full">
+        <main className="flex-1 flex flex-col items-center py-6 sm:py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
           
           {/* Hero Header Section */}
           <div className="text-center mb-10 max-w-3xl space-y-4">

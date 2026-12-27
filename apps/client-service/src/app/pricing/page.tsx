@@ -3,7 +3,7 @@
 import React, { useState } from "react"
 import Link from "next/link"
 import { AppSidebar } from "@/components/app-sidebar"
-import { NavUser } from "@/components/nav-user"
+import { AppTopBar } from "@/components/layout/app-top-bar"
 import {
   SidebarInset,
   SidebarProvider,
@@ -72,27 +72,17 @@ export default function PricingPage() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="bg-background text-foreground min-h-screen flex flex-col">
-        {/* Top Header */}
-        <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between border-b border-border/40 bg-background/80 px-6 backdrop-blur-md">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2 text-sm font-semibold tracking-wide">
-              <Building2 className="h-4 w-4 text-primary" />
-              <span>LEARNIOX</span>
-              <span className="text-muted-foreground text-xs uppercase px-1.5 py-0.5 border border-border rounded">
-                Operating System
-              </span>
-            </Link>
-          </div>
-          <div className="flex items-center gap-4">
+        <AppTopBar
+          title="Pricing & Plans"
+          actions={
             <Link
               href="/institution?action=create"
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
             >
               Start Academy
             </Link>
-            <NavUser />
-          </div>
-        </header>
+          }
+        />
 
         {/* Hero Section */}
         <section className="relative px-6 py-16 sm:py-24 text-center max-w-5xl mx-auto">
