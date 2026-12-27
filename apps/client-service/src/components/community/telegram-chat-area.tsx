@@ -528,7 +528,7 @@ export function TelegramChatArea({
 
             {/* 3-DOT POPUP DROPDOWN (Requested by User) */}
             {showThreeDotMenu && (
-              <div className="absolute right-0 top-10 z-50 w-52 rounded-xl border border-border bg-card p-1.5 shadow-xl animate-in fade-in zoom-in-95 select-none">
+              <div className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl animate-in fade-in zoom-in-95 select-none">
                 {/* 1. View Profile */}
                 <button
                   type="button"
@@ -586,13 +586,13 @@ export function TelegramChatArea({
                     toggleDensity()
                     setShowThreeDotMenu(false)
                   }}
-                  className="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs text-foreground hover:bg-secondary transition-colors cursor-pointer"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <SlidersHorizontal className="size-3.5 text-muted-foreground" />
-                    <span>Layout Density</span>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <SlidersHorizontal className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate">Layout Density</span>
                   </div>
-                  <span className="text-[10px] font-mono text-primary font-bold uppercase">
+                  <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-mono text-primary font-bold uppercase">
                     {chatDensity}
                   </span>
                 </button>
@@ -604,13 +604,13 @@ export function TelegramChatArea({
                     toggleSendOnEnter()
                     setShowThreeDotMenu(false)
                   }}
-                  className="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs text-foreground hover:bg-secondary transition-colors cursor-pointer"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <Send className="size-3.5 text-muted-foreground" />
-                    <span>Send on Enter</span>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Send className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate">Send on Enter</span>
                   </div>
-                  <span className="text-[10px] font-mono text-muted-foreground font-bold">
+                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground font-bold">
                     {sendOnEnter ? "ON" : "OFF"}
                   </span>
                 </button>

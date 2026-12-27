@@ -112,7 +112,7 @@ export function InstitutionSwitcher({ currentInstitution }: InstitutionSwitcherP
           <DropdownMenuTrigger asChild className="w-full">
             <SidebarMenuButton
               size="lg"
-              className="w-full h-12 px-2.5 py-2 rounded-xl transition-all duration-150 cursor-pointer text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group border border-sidebar-border/60 bg-sidebar/50 shadow-2xs"
+              className="w-full h-12 px-2.5 py-2 rounded-xl transition-all duration-150 cursor-pointer text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group border border-sidebar-border/60 bg-sidebar/50 shadow-2xs group-data-[collapsible=icon]:!size-8 group-data-[collapsible=icon]:!p-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:shadow-none"
             >
               {/* Institution Avatar / Logo */}
               <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-xs shadow-xs transition-colors overflow-hidden shrink-0">

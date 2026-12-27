@@ -100,7 +100,7 @@ function DialogContent({
         role="dialog"
         aria-modal="true"
         className={cn(
-          "relative z-50 grid w-full max-w-lg gap-4 border border-border bg-background p-6 shadow-lg duration-200 sm:rounded-lg animate-in zoom-in-95",
+          "relative z-50 mx-4 grid w-full max-w-lg max-h-[90vh] overflow-y-auto gap-4 border border-border bg-background text-foreground p-6 shadow-lg duration-200 sm:rounded-lg animate-in zoom-in-95",
           className
         )}
         {...props}

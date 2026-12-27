@@ -94,7 +94,7 @@ export function InstitutionSidebar({
   return (
     <Sidebar collapsible="icon" {...props}>
       {/* 1. Header with Organization Switcher & Collapse Toggle */}
-      <SidebarHeader className="border-b border-sidebar-border/50 p-2 space-y-2">
+      <SidebarHeader className="border-b border-sidebar-border/50 p-2 group-data-[collapsible=icon]:px-1.5 space-y-2">
         <div className="flex items-center justify-between gap-1">
           <div className="flex-1 min-w-0">
             <InstitutionSwitcher currentInstitution={institution} />
@@ -103,10 +103,10 @@ export function InstitutionSidebar({
       </SidebarHeader>
 
       {/* 2. Content Navigation */}
-      <SidebarContent className="p-2 space-y-4">
+      <SidebarContent className="p-2 group-data-[collapsible=icon]:px-1.5 space-y-4">
         
         {/* Workspace Management Group */}
-        <SidebarGroup className="px-1 py-1 w-full">
+        <SidebarGroup className="px-1 py-1 group-data-[collapsible=icon]:px-0 w-full">
           <SidebarGroupLabel className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80 font-sans">
             Institution Studio
           </SidebarGroupLabel>

@@ -214,7 +214,7 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl border-border/80 bg-neutral-950 p-6 sm:p-8 shadow-2xl text-foreground">
+      <DialogContent className="max-w-2xl border-border/80 bg-card p-6 sm:p-8 shadow-2xl text-card-foreground">
         {/* Step Progress Bar */}
         <div className="flex items-center justify-between pb-4 border-b border-border/60">
           <div className="flex items-center gap-2">
@@ -257,14 +257,14 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
                 {selectedRole === "LEARNER" && (
                   <CheckCircle2 className="size-4 text-primary absolute top-3 right-3" />
                 )}
-                <div className="size-10 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 mb-3">
+                <div className="size-10 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary mb-3">
                   <GraduationCap className="size-5" />
                 </div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Learner</h4>
                 <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
                   Master production engineering stacks, write notes, solve doubts with 24/7 AI, and earn verified cryptographic certificates.
                 </p>
-                <div className="mt-3 flex items-center gap-1.5 text-[10px] font-mono text-blue-400">
+                <div className="mt-3 flex items-center gap-1.5 text-[10px] font-mono text-primary">
                   <BookOpen className="size-3" /> Catalog & Classroom
                 </div>
               </button>
@@ -283,14 +283,14 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
                 {selectedRole === "CREATOR" && (
                   <CheckCircle2 className="size-4 text-primary absolute top-3 right-3" />
                 )}
-                <div className="size-10 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-3">
+                <div className="size-10 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-600 dark:text-purple-400 mb-3">
                   <Flame className="size-5" />
                 </div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Creator</h4>
                 <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
                   Publish courses, host Discord-style community channels, generate AI assessments, and sell subscriptions or coupons.
                 </p>
-                <div className="mt-3 flex items-center gap-1.5 text-[10px] font-mono text-purple-400">
+                <div className="mt-3 flex items-center gap-1.5 text-[10px] font-mono text-purple-600 dark:text-purple-400">
                   <DollarSign className="size-3" /> Studio & Memberships
                 </div>
               </button>
@@ -309,14 +309,14 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
                 {selectedRole === "INSTITUTION" && (
                   <CheckCircle2 className="size-4 text-primary absolute top-3 right-3" />
                 )}
-                <div className="size-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 mb-3">
+                <div className="size-10 rounded-lg bg-success/10 border border-success/20 flex items-center justify-center text-success mb-3">
                   <Building2 className="size-5" />
                 </div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Academy</h4>
                 <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
                   Enterprise organization workspace with custom branding, faculty RBAC roles, live WebRTC control rooms, and telemetry.
                 </p>
-                <div className="mt-3 flex items-center gap-1.5 text-[10px] font-mono text-emerald-400">
+                <div className="mt-3 flex items-center gap-1.5 text-[10px] font-mono text-success">
                   <Users className="size-3" /> Team RBAC & Scalability
                 </div>
               </button>
@@ -513,12 +513,12 @@ export function OnboardingWizard({ open, onOpenChange, onComplete }: OnboardingW
                     className="flex items-center justify-between p-3 rounded-lg border border-purple-500/30 bg-purple-500/5 hover:border-purple-500 hover:bg-purple-500/10 transition-all duration-150 text-left group cursor-pointer disabled:opacity-50"
                   >
                     <div>
-                      <p className="text-xs font-semibold text-purple-300 group-hover:text-purple-200 transition-colors flex items-center gap-1.5">
+                      <p className="text-xs font-semibold text-purple-700 dark:text-purple-300 group-hover:text-purple-600 dark:group-hover:text-purple-200 transition-colors flex items-center gap-1.5">
                         <Sparkles className="size-3.5" /> Turnkey AI Setup Agent
                       </p>
                       <p className="text-[10px] text-muted-foreground">Auto-generate courses, chat & live room directly in studio</p>
                     </div>
-                    <ArrowRight className="size-4 text-purple-400 group-hover:translate-x-0.5 transition-all" />
+                    <ArrowRight className="size-4 text-purple-600 dark:text-purple-400 group-hover:translate-x-0.5 transition-all" />
                   </button>
 
                   <button
