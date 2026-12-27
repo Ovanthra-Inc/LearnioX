@@ -62,18 +62,18 @@ export function PollsPanel({
   };
 
   return (
-    <div className="flex flex-col h-full bg-neutral-900 border-l border-neutral-800">
+    <div className="flex flex-col h-full bg-card border-l border-border">
       {/* Header */}
-      <div className="p-3 border-b border-neutral-800 flex items-center justify-between">
-        <span className="text-xs font-mono uppercase tracking-widest text-neutral-300 font-bold flex items-center gap-1.5">
-          <BarChart3 className="w-3.5 h-3.5 text-amber-400" />
+      <div className="p-3 border-b border-border flex items-center justify-between">
+        <span className="text-xs uppercase tracking-wider text-foreground font-bold flex items-center gap-1.5">
+          <BarChart3 className="w-3.5 h-3.5 text-amber-500" />
           Live Polls
         </span>
         {isHost && onCreatePoll && (
           <button
             onClick={() => setIsCreating(!isCreating)}
             type="button"
-            className="flex items-center gap-1 px-2 py-1 bg-neutral-800 border border-neutral-700 hover:text-white text-neutral-300 text-[10px] font-mono uppercase tracking-wider transition-colors"
+            className="flex items-center gap-1 rounded-md px-2 py-1 bg-secondary border border-border hover:text-foreground text-muted-foreground text-[10px] uppercase tracking-wider font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-3 h-3" /> {isCreating ? 'Cancel' : 'Create Poll'}
           </button>
@@ -82,20 +82,20 @@ export function PollsPanel({
 
       {/* Poll Creation Form (Host) */}
       {isCreating && (
-        <form onSubmit={handleCreateSubmit} className="p-3 bg-neutral-950 border-b border-neutral-800 space-y-3 font-mono text-xs">
+        <form onSubmit={handleCreateSubmit} className="p-3 bg-muted/40 border-b border-border space-y-3 text-xs">
           <div className="space-y-1">
-            <label className="text-neutral-400 uppercase text-[10px] tracking-wider">Question</label>
+            <label className="text-muted-foreground uppercase text-[10px] tracking-wider font-semibold">Question</label>
             <input
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="e.g. Which concurrency model does Node.js use?"
-              className="w-full bg-neutral-900 border border-neutral-800 p-2 text-white focus:outline-none focus:border-neutral-600"
+              className="w-full rounded-lg bg-background border border-input p-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-neutral-400 uppercase text-[10px] tracking-wider">Options</label>
+            <label className="text-muted-foreground uppercase text-[10px] tracking-wider font-semibold">Options</label>
             {options.map((opt, idx) => (
               <input
                 key={idx}
@@ -103,14 +103,14 @@ export function PollsPanel({
                 value={opt}
                 onChange={(e) => updateOptionText(idx, e.target.value)}
                 placeholder={`Option ${idx + 1}`}
-                className="w-full bg-neutral-900 border border-neutral-800 p-1.5 text-white focus:outline-none focus:border-neutral-600"
+                className="w-full rounded-lg bg-background border border-input p-1.5 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               />
             ))}
             {options.length < 6 && (
               <button
                 type="button"
                 onClick={addOptionField}
-                className="text-[10px] text-amber-400 hover:underline pt-0.5"
+                className="text-[11px] text-primary hover:underline pt-0.5 cursor-pointer"
               >
                 + Add Another Option
               </button>
@@ -119,7 +119,7 @@ export function PollsPanel({
 
           <button
             type="submit"
-            className="w-full py-2 bg-amber-500 hover:bg-amber-400 text-black font-bold uppercase tracking-widest text-[10px] transition-colors"
+            className="w-full rounded-lg py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-bold uppercase tracking-wider text-[11px] transition-colors cursor-pointer"
           >
             Launch Poll to Classroom
           </button>
@@ -129,7 +129,7 @@ export function PollsPanel({
       {/* Polls Stream */}
       <div className="flex-1 overflow-y-auto p-3 space-y-4">
         {polls.length === 0 ? (
-          <div className="text-center py-8 text-neutral-500 text-xs font-mono">
+          <div className="text-center py-8 text-muted-foreground text-xs">
             No live polls running right now.
           </div>
         ) : (
@@ -138,14 +138,14 @@ export function PollsPanel({
             const userHasVoted = poll.has_voted;
 
             return (
-              <div key={poll.id} className="p-3 bg-neutral-950 border border-neutral-800 space-y-3 font-mono text-xs">
+              <div key={poll.id} className="p-3 rounded-xl bg-background border border-border space-y-3 text-xs">
                 <div className="flex items-start justify-between gap-2">
-                  <h4 className="font-bold text-neutral-100">{poll.question}</h4>
+                  <h4 className="font-bold text-foreground">{poll.question}</h4>
                   <span
-                    className={`text-[9px] px-1.5 py-0.5 uppercase tracking-wider font-bold ${
+                    className={`text-[9px] px-1.5 py-0.5 rounded uppercase tracking-wider font-bold ${
                       isClosed
-                        ? 'bg-neutral-800 text-neutral-400'
-                        : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                        ? 'bg-secondary text-muted-foreground'
+                        : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30'
                     }`}
                   >
                     {isClosed ? 'Closed' : 'Active'}
@@ -159,30 +159,30 @@ export function PollsPanel({
                     return (
                       <div key={opt.id} className="space-y-1">
                         {!userHasVoted && !isClosed ? (
-                          <label className="flex items-center gap-2 p-2 border border-neutral-800 bg-neutral-900/60 hover:bg-neutral-900 cursor-pointer">
+                          <label className="flex items-center gap-2 p-2 rounded-lg border border-border bg-card hover:bg-secondary/60 cursor-pointer">
                             <input
                               type="radio"
                               name={`poll-${poll.id}`}
                               checked={selectedOptionId === opt.id}
                               onChange={() => setSelectedOptionId(opt.id)}
-                              className="accent-amber-400"
+                              className="accent-primary"
                             />
-                            <span className="text-neutral-200">{opt.option_text}</span>
+                            <span className="text-foreground">{opt.option_text}</span>
                           </label>
                         ) : (
                           <div>
                             <div className="flex items-center justify-between text-[11px] mb-1">
-                              <span className={isSelected ? 'text-amber-400 font-bold' : 'text-neutral-300'}>
+                              <span className={isSelected ? 'text-primary font-bold' : 'text-foreground'}>
                                 {opt.option_text} {isSelected && '✓'}
                               </span>
-                              <span className="text-neutral-400 font-bold">
+                              <span className="text-muted-foreground font-semibold">
                                 {opt.vote_percentage}% ({opt.vote_count})
                               </span>
                             </div>
-                            <div className="w-full h-2 bg-neutral-900 border border-neutral-800 overflow-hidden">
+                            <div className="w-full h-2 rounded-full bg-secondary border border-border overflow-hidden">
                               <div
                                 className={`h-full transition-all duration-300 ${
-                                  isSelected ? 'bg-amber-400' : 'bg-neutral-600'
+                                  isSelected ? 'bg-primary' : 'bg-muted-foreground/40'
                                 }`}
                                 style={{ width: `${opt.vote_percentage}%` }}
                               />
@@ -204,18 +204,18 @@ export function PollsPanel({
                       }
                     }}
                     disabled={!selectedOptionId}
-                    className="w-full py-1.5 bg-neutral-200 hover:bg-white text-black font-bold uppercase tracking-widest text-[10px] disabled:opacity-40 transition-colors"
+                    className="w-full rounded-lg py-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold uppercase tracking-wider text-[10px] disabled:opacity-40 transition-colors cursor-pointer"
                   >
                     Submit Vote
                   </button>
                 )}
 
-                <div className="flex items-center justify-between pt-1 border-t border-neutral-900 text-[10px] text-neutral-500">
+                <div className="flex items-center justify-between pt-2 border-t border-border text-[10px] text-muted-foreground">
                   <span>{poll.total_votes} total votes</span>
                   {isHost && !isClosed && onClosePoll && (
                     <button
                       onClick={() => onClosePoll(poll.id)}
-                      className="text-rose-400 hover:underline"
+                      className="text-destructive hover:underline cursor-pointer"
                     >
                       Close Poll
                     </button>
