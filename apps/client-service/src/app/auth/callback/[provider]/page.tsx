@@ -39,7 +39,17 @@ function CallbackContent() {
       try {
         await loginWithCode({ code: code as string, state: state || undefined });
         toast.success('Successfully authenticated!');
-        router.replace('/dashboard');
+        let redirectTarget = '/dashboard';
+        try {
+          const savedRedirect = window.sessionStorage.getItem('learniox_auth_redirect');
+          window.sessionStorage.removeItem('learniox_auth_redirect');
+          if (savedRedirect?.startsWith('/') && !savedRedirect.startsWith('//')) {
+            redirectTarget = savedRedirect;
+          }
+        } catch {
+          // Fall back to dashboard if session storage is unavailable.
+        }
+        router.replace(redirectTarget);
       } catch (err: any) {
         const msg =
           err?.response?.data?.message ||
