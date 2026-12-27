@@ -67,7 +67,7 @@ export function VideoGrid({
                 <div
                   className={`w-14 h-14 rounded-full flex items-center justify-center text-lg font-bold uppercase ${
                     isLeader
-                      ? 'bg-emerald-500/10 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                      ? 'bg-emerald-500/10 border border-emerald-500/40 text-emerald-700 dark:text-emerald-400'
                       : 'bg-secondary border border-border text-foreground'
                   }`}
                 >
