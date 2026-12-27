@@ -127,7 +127,7 @@ export function NavUser({
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuItem asChild className="cursor-pointer">
-            <Link href="/courses">
+            <Link href="/pricing">
               <Sparkles className="mr-2 h-4 w-4" />
               Upgrade to Pro
             </Link>
@@ -142,7 +142,7 @@ export function NavUser({
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild className="cursor-pointer">
-            <Link href="/dashboard/settings?cat=workspace">
+            <Link href="/dashboard/billing">
               <CreditCard className="mr-2 h-4 w-4" />
               Billing
             </Link>
