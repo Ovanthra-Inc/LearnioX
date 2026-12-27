@@ -9,7 +9,7 @@ from app.core.exceptions import (
     NotFoundException,
     ValidationException,
 )
-from app.models.course import CourseStatus
+from app.models.course import CourseAccessType, CourseStatus
 from app.models.enrollment import (
     EnrollmentAccessType,
     EnrollmentStatus,
@@ -57,6 +57,17 @@ class EnrollmentService:
             raise ValidationException(
                 message="Cannot enroll in an unpublished course",
                 error_code="COURSE_NOT_PUBLISHED",
+            )
+
+        if getattr(course, "access_type", None) == CourseAccessType.PAID and float(getattr(course, "price", 0) or 0) > 0:
+            raise ForbiddenException(
+                message="Paid courses must be enrolled through purchase checkout",
+                error_code="PAYMENT_REQUIRED",
+            )
+        if getattr(course, "access_type", None) in (CourseAccessType.MEMBERSHIP, CourseAccessType.INVITE_ONLY):
+            raise ForbiddenException(
+                message="This course requires an active membership or invitation to enroll",
+                error_code="COURSE_ACCESS_RESTRICTED",
             )
 
         existing = await self.repo.find_enrollment(user_id, course_id)

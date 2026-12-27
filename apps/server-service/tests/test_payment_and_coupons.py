@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.core.exceptions import ConflictException, ForbiddenException
+from app.models.course import CourseAccessType, CourseStatus
 from app.models.payment import DiscountType, PaymentStatus
 from app.schemas.payment import PurchaseCourseRequest, ValidateCouponRequest
 from app.services.payment_service import PaymentService
@@ -88,6 +89,8 @@ async def test_concurrent_coupon_usage_limit_rejection(payment_service):
     fake_course.price = Decimal("100.00")
     fake_course.currency = "USD"
     fake_course.institution_id = uuid.uuid4()
+    fake_course.status = CourseStatus.PUBLISHED
+    fake_course.access_type = CourseAccessType.PAID
 
     fake_coupon = MagicMock()
     fake_coupon.id = coupon_id

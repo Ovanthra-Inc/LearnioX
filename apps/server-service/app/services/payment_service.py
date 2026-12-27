@@ -32,7 +32,7 @@ from app.core.exceptions import (
     NotFoundException,
     ValidationException,
 )
-from app.models.course import CourseAccessType
+from app.models.course import CourseAccessType, CourseStatus
 from app.models.enrollment import EnrollmentAccessType, EnrollmentStatus
 from app.models.payment import (
     BillingCycle,
@@ -498,6 +498,16 @@ class PaymentService:
             course = await self.course_repo.get_course_by_id(course_id)
             if not course:
                 raise NotFoundException(message="Course not found", error_code="COURSE_NOT_FOUND")
+            if getattr(course, "status", None) != CourseStatus.PUBLISHED:
+                raise ValidationException(
+                    message="Cannot purchase an unpublished course",
+                    error_code="COURSE_NOT_PUBLISHED",
+                )
+            if getattr(course, "access_type", None) in (CourseAccessType.MEMBERSHIP, CourseAccessType.INVITE_ONLY):
+                raise ForbiddenException(
+                    message="This course requires an active membership or invitation rather than direct checkout.",
+                    error_code="COURSE_ACCESS_RESTRICTED",
+                )
 
             existing_purchase = await self.repo.find_course_purchase(user_id, course_id)
             if existing_purchase:

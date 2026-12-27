@@ -4,7 +4,7 @@ from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
-from app.models.course import CourseAccessType
+from app.models.course import CourseAccessType, CourseStatus
 from app.models.enrollment import EnrollmentAccessType, EnrollmentStatus
 from app.models.payment import PaymentStatus
 from app.schemas.payment import PaymentVerifyRequest, PurchaseCourseRequest
@@ -56,6 +56,7 @@ async def test_full_course_purchase_and_refund_lifecycle(payment_service):
     fake_course.price = Decimal("99.99")
     fake_course.currency = "USD"
     fake_course.access_type = CourseAccessType.PAID
+    fake_course.status = CourseStatus.PUBLISHED
     payment_service.course_repo.get_course_by_id = AsyncMock(return_value=fake_course)
 
     # Initial state: user has not purchased or enrolled
