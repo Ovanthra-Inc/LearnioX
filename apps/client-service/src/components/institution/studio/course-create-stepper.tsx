@@ -181,6 +181,14 @@ export function CourseCreateStepper({
     objectives, visibility, step, savedAt: new Date().toISOString(),
   })
 
+  const clearLegacyDraft = () => {
+    try {
+      localStorage.removeItem(DRAFT_KEY)
+    } catch {
+      // The server copy is authoritative once a save succeeds.
+    }
+  }
+
   const saveDraft = (draft: ReturnType<typeof snapshot>, manual = false) => {
     saveQueue.current = saveQueue.current.then(async () => {
       if (stopped.current || blocked.current || !draftReady || hasPendingDraft) {
@@ -194,10 +202,12 @@ export function CourseCreateStepper({
         })
         draftVersion.current = res.data.version
         setDraftStatus("Saved")
-        // Retain legacy recovery data until a successful explicit cleanup.
+        clearLegacyDraft()
         if (manual) toast.success("Draft saved successfully!")
       } catch (error: any) {
-        if (error?.response?.status === 409) blocked.current = true
+        if (error?.response?.status === 409 || error?.error?.code === "CONFLICT") {
+          blocked.current = true
+        }
         setDraftStatus(blocked.current ? "Draft conflict; reopen to reload" : "Save failed; retry")
         if (manual || blocked.current) toast.error("Draft not saved to server. Keep this page open to preserve your edits.")
       }
@@ -219,7 +229,7 @@ export function CourseCreateStepper({
         await apiClient.delete(draftEndpoint, { params: { version: draftVersion.current } })
       }
       draftVersion.current = null
-      localStorage.removeItem(DRAFT_KEY)
+      clearLegacyDraft()
       return true
     } catch {
       toast.error("Server draft could not be cleared. Reopen to review it.")
@@ -551,6 +561,7 @@ export function CourseCreateStepper({
             <button
               type="button"
               onClick={() => {
+                const restoringServerDraft = Boolean(legacyConflict)
                 if (pendingDraftData) {
                   if (pendingDraftData.title) setTitle(pendingDraftData.title)
                   if (pendingDraftData.tagline) setTagline(pendingDraftData.tagline)
@@ -568,6 +579,7 @@ export function CourseCreateStepper({
                   if ([1, 2, 3, 4].includes(pendingDraftData.step)) setStep(pendingDraftData.step)
                   toast.success("Course draft restored successfully!")
                 }
+                if (restoringServerDraft) clearLegacyDraft()
                 setLegacyConflict(null)
                 setHasPendingDraft(false)
               }}
@@ -1231,3 +1243,4 @@ export function CourseCreateStepper({
     </div>
   )
 }
+
