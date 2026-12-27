@@ -72,7 +72,7 @@ export function ParticipantsPanel({
         {isHost && waitingParticipants.length > 0 && (
           <div className="space-y-2 pb-3 border-b border-border">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
                 Waiting Room ({waitingParticipants.length})
               </span>
@@ -86,7 +86,7 @@ export function ParticipantsPanel({
                     )
                   }
                   type="button"
-                  className="text-[10px] text-emerald-600 dark:text-emerald-400 hover:underline uppercase font-bold cursor-pointer"
+                  className="text-[10px] text-emerald-700 dark:text-emerald-400 hover:underline uppercase font-bold cursor-pointer"
                 >
                   Admit All
                 </button>
@@ -106,7 +106,7 @@ export function ParticipantsPanel({
                     <button
                       onClick={() => p.user_id && onAdmit?.([p.user_id])}
                       type="button"
-                      className="p-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40 rounded-md cursor-pointer"
+                      className="p-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 rounded-md cursor-pointer"
                       title="Admit student"
                     >
                       <Check className="w-3 h-3" />
@@ -150,7 +150,7 @@ export function ParticipantsPanel({
 
                 <div className="flex items-center gap-2">
                   {p.hand_raised && (
-                    <span className="p-1 bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/40 rounded-md animate-bounce" title="Hand Raised">
+                    <span className="p-1 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40 rounded-md animate-bounce" title="Hand Raised">
                       <Hand className="w-3 h-3" />
                     </span>
                   )}
