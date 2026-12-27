@@ -167,3 +167,59 @@ async def test_google_login_marks_existing_email_user_verified():
 
     assert res.access_token
     svc.user_repo.mark_oauth_verified_login.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_google_login_existing_user_real_async_session_no_missing_greenlet():
+    """Regression test: existing user OAuth login must not expire ORM attributes before UserResponse.model_validate."""
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import StaticPool
+    from app.models.refresh_token import RefreshToken
+    from app.models.user import User, UserAuthAudit
+
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    async with engine.begin() as conn:
+        await conn.run_sync(lambda sync_conn: User.__table__.create(sync_conn, checkfirst=True))
+        await conn.run_sync(lambda sync_conn: UserAuthAudit.__table__.create(sync_conn, checkfirst=True))
+        await conn.run_sync(lambda sync_conn: RefreshToken.__table__.create(sync_conn, checkfirst=True))
+
+    session_factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+    async with session_factory() as db:
+        user = User(
+            email="existing@example.com",
+            name="Existing User",
+            hashed_password="hashed_pw",
+            provider="email",
+            signup_method="email_password",
+            is_active=True,
+            is_verified=False,
+        )
+        db.add(user)
+        await db.commit()
+
+    async with session_factory() as db:
+        svc = AuthService(db=db)
+        fake_provider = MagicMock()
+        fake_provider.authenticate_code = AsyncMock(
+            return_value=OAuthUserPayload(
+                email="existing@example.com",
+                name="Existing User",
+                picture="https://example.com/avatar.png",
+                provider="google",
+                provider_id="google-sub-99",
+                email_verified=True,
+            )
+        )
+        with patch("app.oauth.manager.oauth_manager.get_provider", return_value=fake_provider):
+            res = await svc.authenticate_with_google_code("code-999")
+        await db.commit()
+
+    assert res.access_token
+    assert res.user.email == "existing@example.com"
+    assert res.user.is_verified is True
+    assert res.user.picture == "https://example.com/avatar.png"
+    await engine.dispose()
