@@ -4,12 +4,14 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision = "0007_invite_role_id"
-down_revision = "0006_consolidate_indexes"
+down_revision = "0007_course_wizard_drafts"
 branch_labels = None
 depends_on = None
 
 
 def upgrade():
+    op.execute("SET lock_timeout = '3s'")
+    op.execute("SET statement_timeout = '30s'")
     op.add_column(
         "institution_invites",
         sa.Column("role_id", postgresql.UUID(as_uuid=True), nullable=True),
