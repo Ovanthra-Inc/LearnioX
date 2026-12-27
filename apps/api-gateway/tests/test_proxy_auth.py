@@ -141,6 +141,52 @@ async def test_invalid_jwt_strips_spoof_and_does_not_inject_user_id():
 
 @pytest.mark.asyncio
 @respx.mock
+async def test_proxy_preserves_multiple_set_cookie_headers():
+    """Verify upstream Set-Cookie headers are forwarded individually, not comma-joined."""
+    respx.post(f"{settings.SERVER_SERVICE_URL}/api/v1/auth/login").mock(
+        return_value=Response(
+            200,
+            json={"success": True},
+            headers=[
+                ("set-cookie", "access_token=abc; Path=/; HttpOnly; SameSite=lax"),
+                ("set-cookie", "refresh_token=def; Path=/; HttpOnly; SameSite=lax"),
+                ("set-cookie", "csrf_token=ghi; Path=/; SameSite=lax"),
+            ],
+        )
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.post("/api/v1/auth/login", json={})
+
+    assert response.status_code == 200
+    set_cookies = response.headers.get_list("set-cookie")
+    assert len(set_cookies) == 3
+    assert any(c.startswith("access_token=abc") for c in set_cookies)
+    assert any(c.startswith("refresh_token=def") for c in set_cookies)
+    assert any(c.startswith("csrf_token=ghi") for c in set_cookies)
+
+
+@pytest.mark.asyncio
+async def test_cors_preflight_allows_csrf_header():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.options(
+            "/api/v1/auth/refresh",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "X-CSRF-Token,Content-Type",
+            },
+        )
+
+    assert response.status_code == 200
+    allowed = response.headers.get("access-control-allow-headers", "").lower()
+    assert "x-csrf-token" in allowed
+
+
+@pytest.mark.asyncio
+@respx.mock
 async def test_expired_jwt_strips_spoof_and_does_not_inject_user_id(expired_jwt_token):
     """Verify that an expired JWT is not accepted by the Gateway."""
     upstream_route = respx.get(f"{settings.SERVER_SERVICE_URL}/api/v1/courses").mock(
@@ -163,3 +209,49 @@ async def test_expired_jwt_strips_spoof_and_does_not_inject_user_id(expired_jwt_
     sent_headers = upstream_route.calls.last.request.headers
     assert "x-user-id" not in sent_headers
     assert "x-user-email" not in sent_headers
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_proxy_preserves_multiple_set_cookie_headers():
+    """Verify upstream Set-Cookie headers are forwarded individually, not comma-joined."""
+    respx.post(f"{settings.SERVER_SERVICE_URL}/api/v1/auth/login").mock(
+        return_value=Response(
+            200,
+            json={"success": True},
+            headers=[
+                ("set-cookie", "access_token=abc; Path=/; HttpOnly; SameSite=lax"),
+                ("set-cookie", "refresh_token=def; Path=/; HttpOnly; SameSite=lax"),
+                ("set-cookie", "csrf_token=ghi; Path=/; SameSite=lax"),
+            ],
+        )
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.post("/api/v1/auth/login", json={})
+
+    assert response.status_code == 200
+    set_cookies = response.headers.get_list("set-cookie")
+    assert len(set_cookies) == 3
+    assert any(c.startswith("access_token=abc") for c in set_cookies)
+    assert any(c.startswith("refresh_token=def") for c in set_cookies)
+    assert any(c.startswith("csrf_token=ghi") for c in set_cookies)
+
+
+@pytest.mark.asyncio
+async def test_cors_preflight_allows_csrf_header():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.options(
+            "/api/v1/auth/refresh",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "X-CSRF-Token,Content-Type",
+            },
+        )
+
+    assert response.status_code == 200
+    allowed = response.headers.get("access-control-allow-headers", "").lower()
+    assert "x-csrf-token" in allowed
