@@ -42,6 +42,7 @@ import {
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { apiClient } from "@/lib/api"
+import { useAppSelector } from "@/store/store"
 
 interface TelegramChatAreaProps {
   channel: CommunityChannel
@@ -80,6 +81,7 @@ export function TelegramChatArea({
   onBlockOrReport,
   onOpenProfileDrawer,
 }: TelegramChatAreaProps) {
+  const currentUserId = useAppSelector((state) => state.auth.user?.id)
   const [inputText, setInputText] = useState("")
   const [replyingTo, setReplyingTo] = useState<{ id: string; senderName: string; content: string } | null>(null)
   const [showEmojiPicker, setShowEmojiPicker] = useState<string | null>(null) // messageId or 'composer'
@@ -733,7 +735,7 @@ export function TelegramChatArea({
           </div>
         ) : (
           filteredMessages.map((msg) => {
-            const isMe = msg.senderId === "u-current-user"
+            const isMe = Boolean(currentUserId && String(msg.senderId) === String(currentUserId)) || msg.senderId === "u-current-user"
 
             return (
               <div

@@ -403,4 +403,47 @@ async def test_live_ready_503_and_prod_500_redaction(monkeypatch):
     assert b"internal-secret-dsn" not in err_resp.body
 
 
+@pytest.mark.asyncio
+async def test_community_ws_authenticates_from_httponly_cookie():
+    import jwt
+    from fastapi import WebSocketDisconnect
+    from app.api.v1.endpoints.ws import community_websocket_endpoint
+    from app.core.config import settings
+
+    user_id = str(uuid.uuid4())
+    channel_id = str(uuid.uuid4())
+    access_cookie = jwt.encode(
+        {"sub": user_id, "type": "access", "role": "STUDENT", "name": "Alice"},
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+
+    mock_ws = MagicMock()
+    mock_ws.headers = {}
+    mock_ws.cookies = {"access_token": access_cookie}
+    mock_ws.close = AsyncMock()
+    mock_ws.accept = AsyncMock()
+    mock_ws.receive_text = AsyncMock(side_effect=WebSocketDisconnect(code=1000))
+
+    with patch("app.services.internal_client.get_community_channel_access", new=AsyncMock(return_value={
+        "id": channel_id,
+        "institution_id": None,
+        "is_public": False,
+        "access_level": "PRIVATE",
+        "is_member": True,
+        "user_active": True,
+        "is_enrolled": True,
+        "is_institution_member": True,
+    })), patch("app.ws.community_connection_manager.community_ws_manager.connect", new=AsyncMock()) as mock_connect, patch(
+        "app.ws.community_connection_manager.community_ws_manager.disconnect", new=AsyncMock()
+    ):
+        await community_websocket_endpoint(mock_ws, channel_id=channel_id, token=None)
+
+    mock_ws.close.assert_not_called()
+    mock_connect.assert_awaited_once()
+    connected_user = mock_connect.call_args.kwargs.get("user_info") or mock_connect.call_args.args[3]
+    assert connected_user["user_id"] == user_id
+    assert connected_user["is_guest"] is False
+
+
 
