@@ -13,6 +13,20 @@ const nextConfig = {
       { protocol: "http", hostname: "localhost" },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/institution/slug/:slug/courses/:courseId/learn",
+        destination: "/courses/:courseId/learn",
+        permanent: false,
+      },
+      {
+        source: "/institution/slug/:slug/courses/:courseId",
+        destination: "/courses/:courseId",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {

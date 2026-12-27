@@ -278,7 +278,7 @@ export function LecturesTab({
                             </Link>
 
                             <Link
-                              href={`/community?channel=comm-fullstack`}
+                              href={`/community?course=${encodeURIComponent(lec.courseId)}`}
                               title="View Doubts & Discussion"
                               className="p-1 rounded-md bg-secondary hover:bg-primary/20 text-muted-foreground hover:text-primary transition-colors"
                             >
