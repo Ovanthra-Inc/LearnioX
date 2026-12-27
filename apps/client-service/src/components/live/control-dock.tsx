@@ -74,7 +74,7 @@ export function ControlDock({
     <div className="relative flex items-center justify-center p-3">
       {/* Floating Reaction Popover */}
       {showReactions && (
-        <div className="absolute bottom-16 bg-neutral-900 border border-neutral-700 p-2 shadow-2xl flex items-center gap-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150 z-50">
+        <div className="absolute bottom-16 rounded-xl bg-popover border border-border p-2 shadow-2xl flex items-center gap-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150 z-50">
           {REACTIONS.map((r) => (
             <button
               key={r.id}
@@ -83,7 +83,7 @@ export function ControlDock({
                 onSendReaction(r.id);
                 setShowReactions(false);
               }}
-              className="p-2 hover:bg-neutral-800 text-lg rounded-sm transition-transform active:scale-125"
+              className="p-2 hover:bg-accent text-lg rounded-lg transition-transform active:scale-125 cursor-pointer"
               title={r.label}
             >
               {r.emoji}
@@ -93,15 +93,15 @@ export function ControlDock({
       )}
 
       {/* Main Control Strip */}
-      <div className="flex items-center gap-1.5 md:gap-2 px-3 py-2 bg-neutral-900/90 backdrop-blur-md border border-neutral-800 shadow-2xl">
+      <div className="flex items-center gap-1.5 md:gap-2 px-3 py-2 rounded-xl bg-card/90 backdrop-blur-md border border-border shadow-xl">
         {/* Mic Toggle */}
         <button
           onClick={onToggleMic}
           type="button"
-          className={`p-2.5 border text-xs font-mono transition-colors ${
+          className={`p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             isMicOn
-              ? 'bg-neutral-800 border-neutral-700 text-neutral-100 hover:bg-neutral-700'
-              : 'bg-rose-950/90 border-rose-800 text-rose-300 hover:bg-rose-900'
+              ? 'bg-secondary border-border text-foreground hover:bg-secondary/80'
+              : 'bg-destructive/15 border-destructive/40 text-destructive hover:bg-destructive/25'
           }`}
           title={isMicOn ? 'Mute Mic' : 'Unmute Mic'}
         >
@@ -112,10 +112,10 @@ export function ControlDock({
         <button
           onClick={onToggleCamera}
           type="button"
-          className={`p-2.5 border text-xs font-mono transition-colors ${
+          className={`p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             isCameraOn
-              ? 'bg-neutral-800 border-neutral-700 text-neutral-100 hover:bg-neutral-700'
-              : 'bg-rose-950/90 border-rose-800 text-rose-300 hover:bg-rose-900'
+              ? 'bg-secondary border-border text-foreground hover:bg-secondary/80'
+              : 'bg-destructive/15 border-destructive/40 text-destructive hover:bg-destructive/25'
           }`}
           title={isCameraOn ? 'Turn off Camera' : 'Turn on Camera'}
         >
@@ -126,10 +126,10 @@ export function ControlDock({
         <button
           onClick={onToggleScreenShare}
           type="button"
-          className={`p-2.5 border text-xs font-mono transition-colors ${
+          className={`p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             isScreenSharing
-              ? 'bg-blue-950 border-blue-700 text-blue-300'
-              : 'bg-neutral-800 border-neutral-700 text-neutral-300 hover:bg-neutral-700'
+              ? 'bg-primary/15 border-primary/40 text-primary'
+              : 'bg-secondary border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           }`}
           title={isScreenSharing ? 'Stop Screen Share' : 'Share Screen'}
         >
@@ -140,10 +140,10 @@ export function ControlDock({
         <button
           onClick={onToggleHandRaise}
           type="button"
-          className={`p-2.5 border text-xs font-mono transition-colors ${
+          className={`p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             isHandRaised
-              ? 'bg-amber-950 border-amber-600 text-amber-300 ring-1 ring-amber-500'
-              : 'bg-neutral-800 border-neutral-700 text-neutral-300 hover:bg-neutral-700'
+              ? 'bg-amber-500/15 border-amber-500/50 text-amber-700 dark:text-amber-300 ring-1 ring-amber-500'
+              : 'bg-secondary border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           }`}
           title={isHandRaised ? 'Lower Hand' : 'Raise Hand'}
         >
@@ -154,26 +154,26 @@ export function ControlDock({
         <button
           onClick={() => setShowReactions(!showReactions)}
           type="button"
-          className={`p-2.5 border text-xs font-mono transition-colors ${
+          className={`p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             showReactions
-              ? 'bg-neutral-700 border-neutral-600 text-white'
-              : 'bg-neutral-800 border-neutral-700 text-neutral-300 hover:bg-neutral-700'
+              ? 'bg-accent border-border text-foreground'
+              : 'bg-secondary border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           }`}
           title="Reactions"
         >
           <Smile className="w-4 h-4" />
         </button>
 
-        <div className="h-6 w-px bg-neutral-800 mx-1" />
+        <div className="h-6 w-px bg-border mx-1" />
 
         {/* Whiteboard Toggle */}
         <button
           onClick={() => onTogglePanel('whiteboard')}
           type="button"
-          className={`p-2.5 border text-xs font-mono transition-colors ${
+          className={`p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             activePanel === 'whiteboard'
-              ? 'bg-emerald-950 border-emerald-700 text-emerald-300'
-              : 'bg-neutral-800 border-neutral-700 text-neutral-300 hover:bg-neutral-700'
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+              : 'bg-secondary border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           }`}
           title="Interactive Whiteboard"
         >
@@ -184,16 +184,16 @@ export function ControlDock({
         <button
           onClick={() => onTogglePanel('chat')}
           type="button"
-          className={`relative p-2.5 border text-xs font-mono transition-colors ${
+          className={`relative p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             activePanel === 'chat'
-              ? 'bg-neutral-700 border-neutral-600 text-white'
-              : 'bg-neutral-800 border-neutral-700 text-neutral-300 hover:bg-neutral-700'
+              ? 'bg-accent border-border text-foreground'
+              : 'bg-secondary border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           }`}
           title="Classroom Chat"
         >
           <MessageSquare className="w-4 h-4" />
           {unreadChatCount > 0 && activePanel !== 'chat' && (
-            <span className="absolute -top-1 -right-1 px-1.5 py-0.2 bg-emerald-500 text-black text-[9px] font-bold rounded-full">
+            <span className="absolute -top-1 -right-1 px-1.5 py-0.2 bg-emerald-600 text-white text-[9px] font-bold rounded-full">
               {unreadChatCount}
             </span>
           )}
@@ -203,10 +203,10 @@ export function ControlDock({
         <button
           onClick={() => onTogglePanel('qna')}
           type="button"
-          className={`p-2.5 border text-xs font-mono transition-colors ${
+          className={`p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             activePanel === 'qna'
-              ? 'bg-neutral-700 border-neutral-600 text-white'
-              : 'bg-neutral-800 border-neutral-700 text-neutral-300 hover:bg-neutral-700'
+              ? 'bg-accent border-border text-foreground'
+              : 'bg-secondary border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           }`}
           title="Questions & Answers"
         >
@@ -217,10 +217,10 @@ export function ControlDock({
         <button
           onClick={() => onTogglePanel('polls')}
           type="button"
-          className={`p-2.5 border text-xs font-mono transition-colors ${
+          className={`p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             activePanel === 'polls'
-              ? 'bg-neutral-700 border-neutral-600 text-white'
-              : 'bg-neutral-800 border-neutral-700 text-neutral-300 hover:bg-neutral-700'
+              ? 'bg-accent border-border text-foreground'
+              : 'bg-secondary border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           }`}
           title="Live Polls"
         >
@@ -231,16 +231,16 @@ export function ControlDock({
         <button
           onClick={() => onTogglePanel('people')}
           type="button"
-          className={`relative p-2.5 border text-xs font-mono transition-colors ${
+          className={`relative p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
             activePanel === 'people'
-              ? 'bg-neutral-700 border-neutral-600 text-white'
-              : 'bg-neutral-800 border-neutral-700 text-neutral-300 hover:bg-neutral-700'
+              ? 'bg-accent border-border text-foreground'
+              : 'bg-secondary border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           }`}
           title="Participants"
         >
           <Users className="w-4 h-4" />
           {waitingCount > 0 && (
-            <span className="absolute -top-1 -right-1 px-1.5 py-0.2 bg-amber-500 text-black text-[9px] font-bold rounded-full">
+            <span className="absolute -top-1 -right-1 px-1.5 py-0.2 bg-amber-500 text-amber-950 text-[9px] font-bold rounded-full">
               {waitingCount}
             </span>
           )}
@@ -251,21 +251,21 @@ export function ControlDock({
           <button
             onClick={onMuteAll}
             type="button"
-            className="p-2.5 bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white hover:bg-neutral-700 transition-colors"
+            className="p-2.5 rounded-lg bg-secondary border border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
             title="Mute All Participants"
           >
-            <VolumeX className="w-4 h-4 text-amber-400" />
+            <VolumeX className="w-4 h-4 text-amber-500" />
           </button>
         )}
 
-        <div className="h-6 w-px bg-neutral-800 mx-1" />
+        <div className="h-6 w-px bg-border mx-1" />
 
         {/* End Class (Host) or Leave */}
         {isHost && onEndSession ? (
           <button
             onClick={onEndSession}
             type="button"
-            className="flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white font-mono text-xs uppercase tracking-wider font-bold transition-colors"
+            className="flex items-center gap-1.5 rounded-lg px-3 py-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground text-xs uppercase tracking-wider font-bold transition-colors cursor-pointer"
             title="End Class for Everyone"
           >
             <ShieldAlert className="w-3.5 h-3.5" />
@@ -275,7 +275,7 @@ export function ControlDock({
           <button
             onClick={onLeave}
             type="button"
-            className="flex items-center gap-1.5 px-3 py-2 bg-rose-950/80 border border-rose-800 hover:bg-rose-900 text-rose-200 font-mono text-xs uppercase tracking-wider font-bold transition-colors"
+            className="flex items-center gap-1.5 rounded-lg px-3 py-2 bg-destructive/15 border border-destructive/40 hover:bg-destructive/25 text-destructive text-xs uppercase tracking-wider font-bold transition-colors cursor-pointer"
             title="Leave Class"
           >
             <PhoneOff className="w-3.5 h-3.5" />

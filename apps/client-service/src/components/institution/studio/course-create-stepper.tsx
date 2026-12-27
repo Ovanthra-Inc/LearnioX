@@ -1019,8 +1019,8 @@ export function CourseCreateStepper({
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-lg bg-card border border-border/80 gap-2 text-xs">
                           <div className="flex items-center gap-2 flex-1">
                             {les.type === "VIDEO" && <Video className="size-3.5 text-primary shrink-0" />}
-                            {(les.type === "ASSIGNMENT" || les.type === "PDF" || les.type === "LIVE" || les.type === "LINK") && <Code className="size-3.5 text-emerald-400 shrink-0" />}
-                            {les.type === "QUIZ" && <HelpCircle className="size-3.5 text-purple-400 shrink-0" />}
+                            {(les.type === "ASSIGNMENT" || les.type === "PDF" || les.type === "LIVE" || les.type === "LINK") && <Code className="size-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />}
+                            {les.type === "QUIZ" && <HelpCircle className="size-3.5 text-purple-600 dark:text-purple-400 shrink-0" />}
                             <input
                               type="text"
                               value={les.title}
@@ -1046,7 +1046,7 @@ export function CourseCreateStepper({
                                 type="button"
                                 disabled={generatingQuizLessonId === les.id}
                                 onClick={() => handleGenerateQuizWithAI(mod.id, les.id, les.title)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-500/15 hover:bg-purple-500/25 text-purple-400 border border-purple-500/30 text-[10px] font-bold transition-all cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-500/15 hover:bg-purple-500/25 text-purple-600 dark:text-purple-400 border border-purple-500/30 text-[10px] font-bold transition-all cursor-pointer"
                                 title="Auto-generate quiz questions with AI based on lesson topic"
                               >
                                 {generatingQuizLessonId === les.id ? (
@@ -1113,7 +1113,7 @@ export function CourseCreateStepper({
                         {/* AI-Generated Quiz Questions Preview */}
                         {les.generatedQuestions && les.generatedQuestions.length > 0 && (
                           <div className="p-3 rounded-lg bg-purple-500/5 border border-purple-500/20 space-y-2">
-                            <div className="flex items-center justify-between text-[11px] font-bold text-purple-400">
+                            <div className="flex items-center justify-between text-[11px] font-bold text-purple-600 dark:text-purple-400">
                               <span className="flex items-center gap-1.5">
                                 <Sparkles className="size-3.5" />
                                 <span>{les.generatedQuestions.length} Questions Auto-Generated with AI</span>
@@ -1124,7 +1124,7 @@ export function CourseCreateStepper({
                               {les.generatedQuestions.map((q, qIdx) => (
                                 <div key={qIdx} className="p-2.5 rounded-lg bg-card/90 border border-border/70 space-y-1.5">
                                   <p className="font-semibold text-foreground">
-                                    <span className="text-purple-400 mr-1">Q{qIdx + 1}.</span>
+                                    <span className="text-purple-600 dark:text-purple-400 mr-1">Q{qIdx + 1}.</span>
                                     {q.question}
                                   </p>
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5">
@@ -1134,7 +1134,7 @@ export function CourseCreateStepper({
                                         className={cn(
                                           "flex items-center gap-1.5 px-2 py-1 rounded text-[10px]",
                                           oIdx === q.correct_option_index
-                                            ? "bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/30"
+                                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30"
                                             : "bg-muted/50 text-muted-foreground"
                                         )}
                                       >

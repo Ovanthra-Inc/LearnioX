@@ -35,13 +35,13 @@ export function ChatPanel({
   };
 
   return (
-    <div className="flex flex-col h-full bg-neutral-900 border-l border-neutral-800">
+    <div className="flex flex-col h-full bg-card border-l border-border">
       {/* Panel Header */}
-      <div className="p-3 border-b border-neutral-800 flex items-center justify-between">
-        <span className="text-xs font-mono uppercase tracking-widest text-neutral-300 font-bold">
+      <div className="p-3 border-b border-border flex items-center justify-between">
+        <span className="text-xs uppercase tracking-wider text-foreground font-bold">
           Classroom Chat
         </span>
-        <span className="text-[10px] font-mono text-neutral-500">
+        <span className="text-[11px] text-muted-foreground">
           {messages.length} messages
         </span>
       </div>
@@ -53,30 +53,30 @@ export function ChatPanel({
           return (
             <div
               key={m.id}
-              className={`p-2.5 text-xs font-mono border transition-colors ${
+              className={`p-2.5 rounded-lg text-xs border transition-colors ${
                 isAnnounce
-                  ? 'bg-amber-950/40 border-amber-800/80 text-amber-100'
-                  : 'bg-neutral-950 border-neutral-800 text-neutral-200'
+                  ? 'bg-amber-500/10 border-amber-500/30 text-foreground'
+                  : 'bg-background border-border text-foreground'
               }`}
             >
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-1.5">
-                  {isAnnounce && <Megaphone className="w-3 h-3 text-amber-400" />}
+                  {isAnnounce && <Megaphone className="w-3 h-3 text-amber-500" />}
                   <span
                     className={`font-bold ${
                       m.sender_role === 'HOST' || m.sender_role === 'INSTRUCTOR'
-                        ? 'text-emerald-400'
-                        : 'text-neutral-300'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-foreground'
                     }`}
                   >
                     {m.sender_name}
                   </span>
-                  <span className="text-[9px] px-1 py-0.2 bg-neutral-800 text-neutral-400 uppercase">
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground uppercase">
                     {m.sender_role}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1 text-[10px] text-neutral-500">
+                <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
                   <span>
                     {new Date(m.created_at).toLocaleTimeString([], {
                       hour: '2-digit',
@@ -87,7 +87,7 @@ export function ChatPanel({
                     <button
                       onClick={() => onDeleteMessage(m.id)}
                       type="button"
-                      className="hover:text-rose-400 p-0.5"
+                      className="hover:text-destructive p-0.5 cursor-pointer"
                       title="Delete message"
                     >
                       <Trash2 className="w-2.5 h-2.5" />
@@ -95,7 +95,7 @@ export function ChatPanel({
                   )}
                 </div>
               </div>
-              <p className="whitespace-pre-wrap break-words leading-relaxed text-neutral-300">
+              <p className="whitespace-pre-wrap break-words leading-relaxed text-muted-foreground">
                 {m.content}
               </p>
             </div>
@@ -105,16 +105,16 @@ export function ChatPanel({
       </div>
 
       {/* Input Box */}
-      <form onSubmit={handleSubmit} className="p-3 border-t border-neutral-800 space-y-2">
+      <form onSubmit={handleSubmit} className="p-3 border-t border-border space-y-2">
         {isHost && (
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setIsAnnouncement(!isAnnouncement)}
-              className={`text-[10px] font-mono px-2 py-0.5 border flex items-center gap-1 transition-colors ${
+              className={`text-[10px] px-2 py-1 rounded-md border flex items-center gap-1 transition-colors cursor-pointer ${
                 isAnnouncement
-                  ? 'bg-amber-950 border-amber-600 text-amber-300 font-bold'
-                  : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
+                  ? 'bg-amber-500/15 border-amber-500/50 text-amber-700 dark:text-amber-300 font-bold'
+                  : 'bg-background border-border text-muted-foreground hover:text-foreground'
               }`}
             >
               <Megaphone className="w-2.5 h-2.5" />
@@ -131,12 +131,12 @@ export function ChatPanel({
             placeholder={
               isAnnouncement ? 'Write pinned announcement...' : 'Send message to classroom...'
             }
-            className="flex-1 bg-neutral-950 border border-neutral-800 px-3 py-2 text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-neutral-600"
+            className="flex-1 rounded-lg bg-background border border-input px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
           />
           <button
             type="submit"
             disabled={!inputText.trim()}
-            className="p-2 bg-white text-black hover:bg-neutral-200 disabled:opacity-30 disabled:hover:bg-white transition-colors"
+            className="p-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-30 transition-colors cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
           </button>

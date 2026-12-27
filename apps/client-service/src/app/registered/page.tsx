@@ -36,6 +36,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useMyEnrollments } from "@/hooks/useCourses"
+import { useMyCertificates } from "@/hooks/useBookmarks"
 import { useQueries } from "@tanstack/react-query"
 import { apiClient, ApiResponse } from "@/lib/api"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
@@ -169,6 +170,7 @@ export default function RegisteredPage() {
   const router = useRouter()
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth()
   const { data: enrollments, isLoading: isEnrollmentsLoading } = useMyEnrollments()
+  const { data: certificates = [] } = useMyCertificates()
   const progressQueries = useQueries({
     queries: (enrollments ?? []).map((enrollment) => ({
       queryKey: ["course-progress", enrollment.course_id],
@@ -208,6 +210,7 @@ export default function RegisteredPage() {
     if (enrollments && enrollments.length > 0) {
       return enrollments.map((enr, idx) => {
         const c = enr.course || ({} as any)
+        const certificate = certificates.find((cert) => cert.course_id === enr.course_id)
         const progress = progressQueries[idx]?.data
         const completedLessons = progress && Number.isFinite(progress.completed_lessons) ? progress.completed_lessons : null
         const totalLessons = progress && Number.isFinite(progress.total_lessons) ? progress.total_lessons : null
@@ -254,15 +257,14 @@ export default function RegisteredPage() {
           lastAccessedLesson: "Active Curriculum Track",
           lastAccessedAt: "unavailable",
           status: (isCompleted ? "COMPLETED" : "IN_PROGRESS") as "IN_PROGRESS" | "COMPLETED",
-          // Completion does not establish that a certificate was issued.
-          certificateId: undefined,
-          certificateIssuedAt: enr.completed_at ? new Date(enr.completed_at).toLocaleDateString() : undefined,
+          certificateId: certificate?.verification_code,
+          certificateIssuedAt: certificate?.issued_at ? new Date(certificate.issued_at).toLocaleDateString() : undefined,
           communityChannelId: `comm-${enr.course_id.slice(0, 8)}`,
         }
       })
     }
     return []
-  }, [enrollments, progressQueries])
+  }, [enrollments, progressQueries, certificates])
 
   // Metrics calculation
   const totalCourses = registeredCoursesList.length
@@ -365,14 +367,14 @@ export default function RegisteredPage() {
             <div className="rounded-2xl border border-border/80 bg-card/60 p-4 sm:p-5 space-y-2 shadow-xs">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="text-xs font-semibold">Certifications</span>
-                <div className="flex size-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                <div className="flex size-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                   <Award className="size-3.5" />
                 </div>
               </div>
               <div className="text-2xl sm:text-3xl font-black text-foreground font-sans">
                 {registeredCoursesList.filter((c) => Boolean(c.certificateId)).length}
               </div>
-              <p className="text-[11px] text-emerald-500 font-medium">
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
                 Only issued certificates are counted
               </p>
             </div>
@@ -381,7 +383,7 @@ export default function RegisteredPage() {
             <div className="rounded-2xl border border-border/80 bg-card/60 p-4 sm:p-5 space-y-2 shadow-xs">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="text-xs font-semibold">Hours Learned</span>
-                <div className="flex size-7 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400">
+                <div className="flex size-7 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
                   <Clock className="size-3.5" />
                 </div>
               </div>
@@ -421,7 +423,7 @@ export default function RegisteredPage() {
                   { id: "ALL", label: "All Registered", count: totalCourses },
                   { id: "IN_PROGRESS", label: "In Progress", count: inProgressCount },
                   { id: "COMPLETED", label: "Completed", count: completedCount },
-                  { id: "CERTIFICATES", label: "Certificates", count: completedCount },
+                  { id: "CERTIFICATES", label: "Certificates", count: registeredCoursesList.filter((c) => Boolean(c.certificateId)).length },
                 ] as const
               ).map((tab) => {
                 const isActive = activeTab === tab.id

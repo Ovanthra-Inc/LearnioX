@@ -674,30 +674,30 @@ export default function CourseLearningWorkspacePage() {
 
               {/* Main 16:9 Interactive Video Player or Live Classroom Portal */}
               {currentLesson?.contentType === "LIVE" ? (
-                <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-rose-500/30 bg-neutral-950 shadow-2xl flex flex-col items-center justify-center p-8 text-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-rose-950/30 via-neutral-950 to-neutral-950">
+                <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-rose-500/30 bg-card shadow-lg flex flex-col items-center justify-center p-8 text-center bg-gradient-to-b from-rose-500/10 via-card to-card">
                   <div className="size-16 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-500 mb-4 animate-pulse">
                     <Radio className="size-8" />
                   </div>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-none bg-rose-500/10 text-rose-400 text-xs font-mono font-semibold tracking-wider uppercase mb-3 border border-rose-500/20">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-mono font-semibold tracking-wider uppercase mb-3 border border-rose-500/20">
                     <span className="size-2 rounded-full bg-rose-500 animate-ping mr-1" />
                     Interactive Live Session
                   </span>
-                  <h3 className="text-xl font-bold tracking-tight text-white mb-2">
+                  <h3 className="text-xl font-bold tracking-tight text-foreground mb-2">
                     {currentLesson.title}
                   </h3>
-                  <p className="text-xs text-neutral-400 max-w-md mb-6 font-mono">
+                  <p className="text-xs text-muted-foreground max-w-md mb-6 leading-relaxed">
                     This lesson takes place in the LearnioX Virtual Classroom with live audio/video, screen sharing, interactive polls, collaborative whiteboard, and real-time Q&A.
                   </p>
                   {(currentLesson as any).liveHref ? (
                     <Link
                       href={(currentLesson as any).liveHref}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-none bg-rose-600 hover:bg-rose-500 text-white font-mono text-xs font-bold uppercase tracking-wider transition-colors shadow-lg shadow-rose-600/20 cursor-pointer"
+                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-sans text-xs font-bold uppercase tracking-wider transition-colors shadow-lg shadow-rose-600/20 cursor-pointer"
                     >
                       <Radio className="size-4 animate-pulse" />
                       Enter Live Classroom
                     </Link>
                   ) : (
-                    <p role="status" className="text-xs text-neutral-400">
+                    <p role="status" className="text-xs text-muted-foreground">
                       This live classroom has not been scheduled yet.
                     </p>
                   )}

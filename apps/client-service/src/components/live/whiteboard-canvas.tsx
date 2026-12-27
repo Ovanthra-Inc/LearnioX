@@ -212,48 +212,48 @@ export function WhiteboardCanvas({
   };
 
   return (
-    <div className="relative w-full h-full flex flex-col bg-neutral-950 overflow-hidden select-none">
+    <div className="relative w-full h-full flex flex-col bg-background overflow-hidden select-none">
       {/* Top Floating Whiteboard Toolbar */}
       {isPresenter && (
-        <div className="absolute top-3 left-1/2 transform -translate-x-1/2 z-30 flex items-center gap-1.5 p-1.5 bg-neutral-900/90 border border-neutral-800 shadow-2xl backdrop-blur-md">
+        <div className="absolute top-3 left-1/2 transform -translate-x-1/2 z-30 flex items-center gap-1.5 p-1.5 rounded-xl bg-card/95 border border-border shadow-xl backdrop-blur-md">
           {/* Tools */}
           <button
             onClick={() => setTool('pen')}
-            className={`p-1.5 rounded-sm ${tool === 'pen' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${tool === 'pen' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             title="Pencil"
           >
             <Pen className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => setTool('highlighter')}
-            className={`p-1.5 rounded-sm ${tool === 'highlighter' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${tool === 'highlighter' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             title="Highlighter"
           >
             <Highlighter className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => setTool('rect')}
-            className={`p-1.5 rounded-sm ${tool === 'rect' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${tool === 'rect' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             title="Rectangle"
           >
             <Square className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => setTool('circle')}
-            className={`p-1.5 rounded-sm ${tool === 'circle' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${tool === 'circle' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             title="Circle"
           >
             <Circle className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => setTool('eraser')}
-            className={`p-1.5 rounded-sm ${tool === 'eraser' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${tool === 'eraser' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             title="Eraser"
           >
             <Eraser className="w-3.5 h-3.5" />
           </button>
 
-          <div className="h-4 w-px bg-neutral-800 mx-1" />
+          <div className="h-4 w-px bg-border mx-1" />
 
           {/* Colors */}
           <div className="flex items-center gap-1">
@@ -261,19 +261,19 @@ export function WhiteboardCanvas({
               <button
                 key={c}
                 onClick={() => setColor(c)}
-                className={`w-3.5 h-3.5 rounded-full border transition-transform ${
-                  color === c ? 'scale-125 border-white' : 'border-transparent opacity-70 hover:opacity-100'
+                className={`w-3.5 h-3.5 rounded-full border transition-transform cursor-pointer ${
+                  color === c ? 'scale-125 border-foreground' : 'border-transparent opacity-70 hover:opacity-100'
                 }`}
                 style={{ backgroundColor: c }}
               />
             ))}
           </div>
 
-          <div className="h-4 w-px bg-neutral-800 mx-1" />
+          <div className="h-4 w-px bg-border mx-1" />
 
           <button
             onClick={clearCanvas}
-            className="p-1.5 text-neutral-400 hover:text-rose-400 transition-colors"
+            className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
             title="Clear Board"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -294,11 +294,11 @@ export function WhiteboardCanvas({
       </div>
 
       {/* Bottom Page Navigation */}
-      <div className="absolute bottom-3 left-4 z-20 flex items-center gap-2 px-2.5 py-1 bg-neutral-900/90 border border-neutral-800 text-xs font-mono text-neutral-300">
+      <div className="absolute bottom-3 left-4 z-20 flex items-center gap-2 px-2.5 py-1 rounded-lg bg-card/90 border border-border text-xs font-mono text-foreground shadow-sm">
         <button
           onClick={() => setPage(Math.max(1, page - 1))}
           disabled={page <= 1}
-          className="disabled:opacity-30 hover:text-white"
+          className="disabled:opacity-30 hover:text-primary cursor-pointer"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>
@@ -306,7 +306,7 @@ export function WhiteboardCanvas({
         <button
           onClick={() => setPage(Math.min(5, page + 1))}
           disabled={page >= 5}
-          className="disabled:opacity-30 hover:text-white"
+          className="disabled:opacity-30 hover:text-primary cursor-pointer"
         >
           <ChevronRight className="w-3.5 h-3.5" />
         </button>

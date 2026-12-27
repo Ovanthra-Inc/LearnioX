@@ -62,26 +62,26 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
     {
       bg: "from-blue-600/20 via-indigo-600/20 to-purple-600/20",
       border: "border-indigo-500/30",
-      iconColor: "text-indigo-400",
-      accent: "bg-indigo-500/10 text-indigo-400",
+      iconColor: "text-indigo-600 dark:text-indigo-400",
+      accent: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
     },
     {
       bg: "from-emerald-600/20 via-teal-600/20 to-cyan-600/20",
       border: "border-emerald-500/30",
-      iconColor: "text-emerald-400",
-      accent: "bg-emerald-500/10 text-emerald-400",
+      iconColor: "text-emerald-700 dark:text-emerald-400",
+      accent: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
     },
     {
       bg: "from-amber-600/20 via-orange-600/20 to-rose-600/20",
       border: "border-amber-500/30",
-      iconColor: "text-amber-400",
-      accent: "bg-amber-500/10 text-amber-400",
+      iconColor: "text-amber-700 dark:text-amber-400",
+      accent: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
     },
     {
       bg: "from-purple-600/20 via-fuchsia-600/20 to-pink-600/20",
       border: "border-fuchsia-500/30",
-      iconColor: "text-fuchsia-400",
-      accent: "bg-fuchsia-500/10 text-fuchsia-400",
+      iconColor: "text-fuchsia-600 dark:text-fuchsia-400",
+      accent: "bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400",
     },
   ]
 
@@ -109,7 +109,7 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
         )}
       >
         {/* Background Graphic Pattern */}
-        <div className="absolute inset-0 opacity-20 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:12px_12px]" />
+        <div className="absolute inset-0 opacity-15 text-foreground/40 bg-[radial-gradient(currentColor_1px,transparent_1px)] [background-size:12px_12px]" />
 
         {/* Center Thumbnail Icon & Title */}
         <div className="relative flex flex-col items-center justify-center text-center p-3 z-10">

@@ -255,9 +255,9 @@ export default function LiveClassroomPage() {
   // 1. Loading State
   if (isLoading || !classroom) {
     return (
-      <div className="min-h-screen bg-neutral-950 flex items-center justify-center text-neutral-400 font-mono text-xs">
+      <div className="min-h-screen bg-background flex items-center justify-center text-muted-foreground font-sans text-sm">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
           Connecting to LearnioX Virtual Classroom...
         </div>
       </div>
@@ -295,48 +295,48 @@ export default function LiveClassroomPage() {
   const waitingCount = participants.filter((p) => p.admission_status === 'WAITING').length;
 
   return (
-    <div className="relative h-screen w-screen bg-neutral-950 text-neutral-100 flex flex-col overflow-hidden font-mono select-none">
+    <div className="relative h-screen w-screen bg-background text-foreground flex flex-col overflow-hidden font-sans select-none">
       {/* Ephemeral Reaction Bursts */}
       <ReactionOverlay incomingCounts={reactionCounts} />
 
       {/* Top Header Bar */}
-      <header className="h-12 border-b border-neutral-800 bg-neutral-900/90 backdrop-blur-sm px-4 flex items-center justify-between z-30">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 px-2 py-0.5 bg-rose-950/80 border border-rose-800 text-rose-300 text-[10px] font-bold uppercase rounded-sm">
-            <Radio className="w-3 h-3 text-rose-400 animate-pulse" /> LIVE
+      <header className="h-14 border-b border-border bg-card/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between z-30">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-1.5 px-2.5 py-0.5 bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[10px] font-bold uppercase rounded-full shrink-0">
+            <Radio className="w-3 h-3 text-rose-500 animate-pulse" /> LIVE
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-white truncate max-w-[200px] md:max-w-[360px]">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-sm font-bold tracking-tight text-foreground truncate max-w-[200px] md:max-w-[360px]">
               {classroom.title}
             </span>
-            <span className="text-[10px] text-neutral-500 hidden sm:inline">
-              | Code: {ticketData?.session_code}
+            <span className="text-xs font-mono text-muted-foreground hidden sm:inline shrink-0">
+              • Code: {ticketData?.session_code}
             </span>
           </div>
         </div>
 
         <div className="flex items-center gap-3 text-xs">
           {/* Live Duration Timer */}
-          <div className="flex items-center gap-1.5 text-neutral-300">
-            <Clock className="w-3.5 h-3.5 text-neutral-400" />
-            <span className="font-bold">{formatTimer(elapsedSeconds)}</span>
+          <div className="flex items-center gap-1.5 text-foreground font-mono">
+            <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+            <span className="font-semibold">{formatTimer(elapsedSeconds)}</span>
           </div>
 
           {/* Participant Count Badge */}
-          <div className="hidden sm:flex items-center gap-1 text-neutral-400">
+          <div className="hidden sm:flex items-center gap-1 text-muted-foreground">
             <Users className="w-3.5 h-3.5" />
             <span>{participants.length}</span>
           </div>
 
           {/* Whiteboard vs Video Grid switcher */}
-          <div className="flex items-center border border-neutral-800 bg-neutral-950 p-0.5">
+          <div className="flex items-center rounded-lg border border-border bg-secondary/60 p-0.5">
             <button
               onClick={() => {
                 setLayout('grid');
                 if (activePanel === 'whiteboard') setActivePanel(null);
               }}
               type="button"
-              className={`p-1.5 ${layout === 'grid' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${layout === 'grid' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}
               title="Video Grid View"
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -346,7 +346,7 @@ export default function LiveClassroomPage() {
                 setLayout('whiteboard');
               }}
               type="button"
-              className={`p-1.5 ${layout === 'whiteboard' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${layout === 'whiteboard' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}
               title="Collaborative Whiteboard View"
             >
               <PenTool className="w-3.5 h-3.5" />
@@ -422,7 +422,7 @@ export default function LiveClassroomPage() {
 
         {/* Collapsible Right Side Drawer */}
         {activePanel && (
-          <aside className="w-80 md:w-96 h-full z-20 shadow-2xl border-l border-neutral-800 flex flex-col bg-neutral-900 animate-in slide-in-from-right-2 duration-150">
+          <aside className="w-80 md:w-96 h-full z-20 shadow-2xl border-l border-border flex flex-col bg-card animate-in slide-in-from-right-2 duration-150">
             {activePanel === 'chat' && (
               <ChatPanel
                 messages={messages}
