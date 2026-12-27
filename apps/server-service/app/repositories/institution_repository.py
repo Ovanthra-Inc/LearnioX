@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 from uuid import UUID
-from sqlalchemy import func, select, update, and_, delete
+from sqlalchemy import exists, func, select, update, and_, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.institution import (
@@ -11,6 +11,7 @@ from app.models.institution import (
     InstitutionStatus,
     InstitutionVisibility,
 )
+from app.models.member import InstitutionMember, MemberStatus
 
 
 class InstitutionRepository:
@@ -82,6 +83,27 @@ class InstitutionRepository:
         result = await self.db.execute(
             select(Institution)
             .where(and_(Institution.owner_id == owner_id, Institution.is_deleted == False))
+            .order_by(Institution.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+    async def list_by_user(self, user_id: UUID) -> List[Institution]:
+        """List institutions owned by user or where user is an active team member."""
+        active_member_exists = exists().where(
+            and_(
+                InstitutionMember.institution_id == Institution.id,
+                InstitutionMember.user_id == user_id,
+                InstitutionMember.status == MemberStatus.ACTIVE,
+            )
+        )
+        result = await self.db.execute(
+            select(Institution)
+            .where(
+                and_(
+                    Institution.is_deleted == False,
+                    (Institution.owner_id == user_id) | active_member_exists,
+                )
+            )
             .order_by(Institution.created_at.desc())
         )
         return list(result.scalars().all())

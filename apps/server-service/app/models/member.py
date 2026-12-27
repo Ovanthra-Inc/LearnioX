@@ -75,6 +75,11 @@ class InstitutionInvite(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
     )
+    role_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("roles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     invite_token = Column(String(255), unique=True, index=True, nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     status = Column(

@@ -125,11 +125,13 @@ class MemberRepository:
         invited_by: UUID,
         invite_token: str,
         expires_at: datetime,
+        role_id: Optional[UUID] = None,
     ) -> InstitutionInvite:
         invite = InstitutionInvite(
             institution_id=institution_id,
             email=email.lower().strip(),
             invited_by=invited_by,
+            role_id=role_id,
             invite_token=invite_token,
             expires_at=expires_at,
             status=InviteStatus.PENDING,
