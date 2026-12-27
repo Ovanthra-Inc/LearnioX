@@ -11,7 +11,6 @@ from app.core.exceptions import (
     ValidationException,
 )
 from app.models.curriculum import (
-    ContentType,
     CourseModule,
     Lesson,
     LessonContent,
@@ -22,6 +21,7 @@ from app.models.curriculum import (
 )
 from app.models.course import CourseStatus, CourseVisibility
 from app.models.assessment import Quiz, QuizQuestion, QuizStatus
+from app.models.file import FileRecord
 from app.models.member import MemberStatus
 from app.repositories.course_repository import CourseRepository
 from app.repositories.curriculum_repository import CurriculumRepository
@@ -46,7 +46,7 @@ from app.schemas.curriculum import (
     UpdateLessonRequest,
     UpdateModuleRequest,
 )
-from app.utils.url_validation import is_http_url
+from app.utils.curriculum_validation import has_usable_lesson_content
 
 
 class CurriculumService:
@@ -286,14 +286,8 @@ class CurriculumService:
                 error_code="PUBLISH_VALIDATION_FAILED",
             )
 
-        content_is_usable = False
-        if lesson.lesson_type == LessonType.VIDEO:
-            content_is_usable = content.content_type == ContentType.VIDEO and bool(content.file_id)
-        elif lesson.lesson_type == LessonType.PDF:
-            content_is_usable = content.content_type == ContentType.PDF and bool(content.file_id)
-        elif lesson.lesson_type == LessonType.LINK:
-            content_is_usable = content.content_type == ContentType.LINK and is_http_url(content.external_url)
-        elif lesson.lesson_type == LessonType.QUIZ:
+        has_published_quiz_questions = False
+        if lesson.lesson_type == LessonType.QUIZ:
             quiz_id = await self.db.scalar(
                 select(Quiz.id).where(
                     Quiz.lesson_id == lesson.id,
@@ -305,15 +299,18 @@ class CurriculumService:
                 question_count = await self.db.scalar(
                     select(func.count(QuizQuestion.id)).where(QuizQuestion.quiz_id == quiz_id)
                 ) or 0
-            content_is_usable = (
-                content.content_type == ContentType.TEXT and bool(quiz_id and question_count > 0)
-            )
-        elif lesson.lesson_type in {LessonType.ASSIGNMENT, LessonType.LIVE}:
-            content_is_usable = bool(
-                (content.text_content and content.text_content.strip())
-                or is_http_url(content.external_url)
-                or content.file_id
-            )
+                has_published_quiz_questions = question_count > 0
+        file_mime_type = None
+        if lesson.lesson_type in {LessonType.VIDEO, LessonType.PDF} and content.file_id:
+            file_record = await self.db.get(FileRecord, content.file_id)
+            if file_record and not file_record.is_deleted:
+                file_mime_type = file_record.mime_type
+        content_is_usable = has_usable_lesson_content(
+            lesson.lesson_type,
+            content,
+            has_published_quiz_questions=has_published_quiz_questions,
+            file_mime_type=file_mime_type,
+        )
 
         if not content_is_usable:
             expected_content = {
@@ -387,6 +384,17 @@ class CurriculumService:
                 message=f"file_id required for {payload.content_type} content",
                 error_code="MISSING_FILE_ID",
             )
+        if payload.file_id:
+            file_record = await self.db.get(FileRecord, payload.file_id)
+            if not file_record or file_record.is_deleted or not (
+                file_record.uploaded_by == user_id or file_record.is_public
+            ):
+                raise ValidationException(message="File is unavailable for this lesson", error_code="INVALID_FILE")
+            mime_type = (file_record.mime_type or "").lower()
+            if (ctype == ContentType.VIDEO and not mime_type.startswith("video/")) or (
+                ctype == ContentType.PDF and mime_type != "application/pdf"
+            ):
+                raise ValidationException(message="File type does not match lesson content", error_code="INVALID_FILE_TYPE")
         if ctype == ContentType.LINK and not payload.external_url:
             raise ValidationException(
                 message="external_url required for LINK content", error_code="MISSING_EXTERNAL_URL"

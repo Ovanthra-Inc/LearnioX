@@ -72,6 +72,12 @@ class SubscriptionCheckoutRequest(BaseModel):
     cancel_url: Optional[str] = None
 
 
+class SubscriptionPaymentVerificationRequest(BaseModel):
+    provider_payment_id: str = Field(..., min_length=1)
+    provider_order_id: Optional[str] = None
+    signature: Optional[str] = None
+
+
 class SubscriptionCheckoutResponse(BaseModel):
     subscription: Optional[PlatformSubscriptionResponse] = None
     checkout_url: Optional[str] = None

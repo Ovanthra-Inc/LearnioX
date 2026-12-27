@@ -23,15 +23,16 @@ from app.models.course import (
     CourseTag,
     CourseVisibility,
 )
-from app.models.curriculum import ContentType, CourseModule, Lesson, LessonContent, LessonStatus, LessonType
+from app.models.curriculum import CourseModule, Lesson, LessonContent, LessonStatus, LessonType
 from app.models.assessment import Quiz, QuizQuestion, QuizStatus
+from app.models.file import FileRecord
 from app.repositories.course_repository import CourseRepository
 from app.repositories.institution_repository import InstitutionRepository
 from app.repositories.member_repository import MemberRepository
 from app.repositories.role_repository import RoleRepository
 from app.models.member import MemberStatus
 from app.utils.text import slugify
-from app.utils.url_validation import is_http_url
+from app.utils.curriculum_validation import has_usable_lesson_content
 from app.schemas.course import (
     CategoryRequest,
     CategoryResponse,
@@ -358,15 +359,8 @@ class CourseService:
         for lesson, content in lesson_rows.all():
             if not content:
                 continue
-            lesson_type = lesson.lesson_type
-            content_type = content.content_type
-            if lesson_type == LessonType.VIDEO:
-                usable_lesson_found = content_type == ContentType.VIDEO and bool(content.file_id)
-            elif lesson_type == LessonType.PDF:
-                usable_lesson_found = content_type == ContentType.PDF and bool(content.file_id)
-            elif lesson_type == LessonType.LINK:
-                usable_lesson_found = content_type == ContentType.LINK and is_http_url(content.external_url)
-            elif lesson_type == LessonType.QUIZ:
+            has_published_quiz_questions = False
+            if lesson.lesson_type == LessonType.QUIZ:
                 quiz_id = await self.db.scalar(
                     select(Quiz.id).where(
                         Quiz.lesson_id == lesson.id,
@@ -378,15 +372,18 @@ class CourseService:
                     question_count = await self.db.scalar(
                         select(func.count(QuizQuestion.id)).where(QuizQuestion.quiz_id == quiz_id)
                     ) or 0
-                usable_lesson_found = (
-                    content_type == ContentType.TEXT and bool(quiz_id and question_count > 0)
-                )
-            elif lesson_type in {LessonType.ASSIGNMENT, LessonType.LIVE}:
-                usable_lesson_found = bool(
-                    (content.text_content and content.text_content.strip())
-                    or is_http_url(content.external_url)
-                    or content.file_id
-                )
+                    has_published_quiz_questions = question_count > 0
+            file_mime_type = None
+            if lesson.lesson_type in {LessonType.VIDEO, LessonType.PDF} and content.file_id:
+                file_record = await self.db.get(FileRecord, content.file_id)
+                if file_record and not file_record.is_deleted:
+                    file_mime_type = file_record.mime_type
+            usable_lesson_found = has_usable_lesson_content(
+                lesson.lesson_type,
+                content,
+                has_published_quiz_questions=has_published_quiz_questions,
+                file_mime_type=file_mime_type,
+            )
             if usable_lesson_found:
                 break
 

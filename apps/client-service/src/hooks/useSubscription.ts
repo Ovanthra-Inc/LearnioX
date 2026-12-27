@@ -72,10 +72,10 @@ export function useVerifySubscriptionPayment(institutionId: string) {
   const queryClient = useQueryClient();
 
   return useMutation<SubscriptionCheckoutResponse, Error, SubscriptionPaymentVerificationRequest>({
-    mutationFn: async (payload) => {
+    mutationFn: async ({ payment_id, ...verification }) => {
       return requestData<SubscriptionCheckoutResponse>(
-        `/institutions/${institutionId}/subscription/verify`,
-        { method: 'POST', data: payload }
+        `/institutions/${institutionId}/subscription/payments/${payment_id}/verifications`,
+        { method: 'POST', data: verification }
       );
     },
     onSuccess: () => {
