@@ -157,7 +157,7 @@ export default function PricingPage() {
                   <span className="text-4xl font-extrabold tracking-tight">$0</span>
                   <span className="text-xs font-mono text-muted-foreground">/forever</span>
                 </div>
-                <div className="mt-2 text-xs text-amber-600 dark:text-amber-400 font-medium">
+                <div className="mt-2 text-xs text-amber-700 dark:text-amber-400 font-medium">
                   + 10% platform transaction fee
                 </div>
 
@@ -165,27 +165,27 @@ export default function PricingPage() {
 
                 <div className="space-y-3 text-xs">
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>1</strong> Published Course</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>5 GB</strong> High-Speed Storage</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>50</strong> AI Quiz Generations/mo</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>15 mins</strong> Whisper STT Audio</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>1</strong> Discord-Style Channel</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>1</strong> Admin Faculty Seat</span>
                   </div>
                   <div className="flex items-center gap-2 text-muted-foreground">
@@ -235,39 +235,39 @@ export default function PricingPage() {
 
                 <div className="space-y-3 text-xs">
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>10</strong> Published Courses</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>50 GB</strong> Cloud Storage</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>500</strong> AI Quiz Generations/mo</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>120 mins</strong> Whisper Audio STT</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>25-Seat</strong> Live Virtual Classroom</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>5</strong> Community Channels</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>2</strong> Team Faculty Seats</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span>Automations Engine Enabled</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span>Custom Verifiable Certificates</span>
                   </div>
                 </div>
@@ -304,7 +304,7 @@ export default function PricingPage() {
                     /mo {billingCycle === "YEARLY" && "(billed $1,908/yr)"}
                   </span>
                 </div>
-                <div className="mt-2 text-xs text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
+                <div className="mt-2 text-xs text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1">
                   <Zap className="h-3.5 w-3.5" />
                   0% PLATFORM TRANSACTION FEES
                 </div>
@@ -313,43 +313,43 @@ export default function PricingPage() {
 
                 <div className="space-y-3 text-xs font-medium">
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>UNLIMITED</strong> Published Courses</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>500 GB</strong> Cloud Video Storage</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>3,000</strong> AI Quiz Generations/mo</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>Autonomous AI Setup Agent</strong></span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>600 mins</strong> Whisper Audio STT</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>100-Seat</strong> Live Virtual Classroom</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>Unlimited</strong> Community Channels</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>10</strong> Team Faculty Seats</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>Custom Domain</strong> (youracademy.com)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>White-Label</strong> Branding & Theme</span>
                   </div>
                 </div>
@@ -368,7 +368,7 @@ export default function PricingPage() {
             {/* 4. Enterprise Custom */}
             <div className="flex flex-col justify-between border border-border/80 bg-card p-6 rounded-xl relative shadow-xs">
               <div>
-                <div className="text-xs font-mono uppercase tracking-widest text-sky-600 dark:text-sky-400 mb-2">
+                <div className="text-xs font-mono uppercase tracking-widest text-sky-700 dark:text-sky-400 mb-2">
                   Enterprise Tier
                 </div>
                 <h3 className="text-xl font-bold">Enterprise</h3>
@@ -383,7 +383,7 @@ export default function PricingPage() {
                     /mo {billingCycle === "YEARLY" && "(billed $5,988/yr)"}
                   </span>
                 </div>
-                <div className="mt-2 text-xs text-sky-600 dark:text-sky-400 font-medium">
+                <div className="mt-2 text-xs text-sky-700 dark:text-sky-400 font-medium">
                   0% Fees &bull; 99.99% Uptime SLA
                 </div>
 
@@ -391,31 +391,31 @@ export default function PricingPage() {
 
                 <div className="space-y-3 text-xs">
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>UNLIMITED</strong> Published Courses</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>2 TB+</strong> Dedicated Video Storage</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>15,000</strong> AI Assessment Quotas</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>2,500 mins</strong> Whisper Audio STT</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>500-Seat</strong> Live Classroom Hubs</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span><strong>Unlimited</strong> Faculty Seats</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span>Dedicated Technical Account Manager</span>
                   </div>
                 </div>
@@ -486,7 +486,7 @@ export default function PricingPage() {
 
                 <div className="p-4 bg-muted/30 border border-border/40">
                   <div className="text-xs text-muted-foreground uppercase font-mono">Kajabi Growth</div>
-                  <div className="text-2xl font-bold mt-1 text-amber-600 dark:text-amber-400 font-mono">
+                  <div className="text-2xl font-bold mt-1 text-amber-700 dark:text-amber-400 font-mono">
                     ${kajabiCost}
                     <span className="text-xs text-muted-foreground">/mo</span>
                   </div>
@@ -495,7 +495,7 @@ export default function PricingPage() {
 
                 <div className="p-4 rounded-lg bg-primary/10 border-2 border-primary">
                   <div className="text-xs text-primary uppercase font-mono font-bold">LearnioX Scale</div>
-                  <div className="text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-400 font-mono">
+                  <div className="text-2xl font-bold mt-1 text-emerald-700 dark:text-emerald-400 font-mono">
                     ${learnioxScaleCost}
                     <span className="text-xs text-muted-foreground">/mo</span>
                   </div>
@@ -507,7 +507,7 @@ export default function PricingPage() {
 
               <div className="mt-6 rounded-lg p-4 bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between flex-wrap gap-4">
                 <div className="flex items-center gap-3">
-                  <TrendingUp className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
+                  <TrendingUp className="h-6 w-6 text-emerald-700 dark:text-emerald-400" />
                   <div>
                     <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
                       You save ~${netMonthlySavings.toLocaleString()}/month ($
@@ -562,7 +562,7 @@ export default function PricingPage() {
                   <td className="p-4 font-sans font-medium">Published Course Limit</td>
                   <td className="p-4 text-center">1 Course</td>
                   <td className="p-4 text-center">10 Courses</td>
-                  <td className="p-4 text-center bg-primary/5 text-emerald-600 dark:text-emerald-400 font-bold">Unlimited</td>
+                  <td className="p-4 text-center bg-primary/5 text-emerald-700 dark:text-emerald-400 font-bold">Unlimited</td>
                   <td className="p-4 text-center font-bold">Unlimited</td>
                 </tr>
                 <tr>
@@ -574,10 +574,10 @@ export default function PricingPage() {
                 </tr>
                 <tr>
                   <td className="p-4 font-sans font-medium">Platform Transaction Fee</td>
-                  <td className="p-4 text-center text-amber-600 dark:text-amber-400 font-bold">10%</td>
+                  <td className="p-4 text-center text-amber-700 dark:text-amber-400 font-bold">10%</td>
                   <td className="p-4 text-center">2.5%</td>
-                  <td className="p-4 text-center bg-primary/5 text-emerald-600 dark:text-emerald-400 font-bold">0%</td>
-                  <td className="p-4 text-center text-emerald-600 dark:text-emerald-400 font-bold">0%</td>
+                  <td className="p-4 text-center bg-primary/5 text-emerald-700 dark:text-emerald-400 font-bold">0%</td>
+                  <td className="p-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">0%</td>
                 </tr>
 
                 {/* Section: AI Intelligence */}
@@ -604,8 +604,8 @@ export default function PricingPage() {
                   <td className="p-4 font-sans font-medium">Autonomous Institution AI Setup Agent</td>
                   <td className="p-4 text-center text-muted-foreground/40"><X className="h-4 w-4 mx-auto" /></td>
                   <td className="p-4 text-center text-muted-foreground/40"><X className="h-4 w-4 mx-auto" /></td>
-                  <td className="p-4 text-center bg-primary/5 text-emerald-600 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
-                  <td className="p-4 text-center text-emerald-600 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
+                  <td className="p-4 text-center bg-primary/5 text-emerald-700 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
+                  <td className="p-4 text-center text-emerald-700 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
                 </tr>
 
                 {/* Section: Live & Community */}
@@ -625,7 +625,7 @@ export default function PricingPage() {
                   <td className="p-4 font-sans font-medium">Discord-Style Community Channels</td>
                   <td className="p-4 text-center">1 Channel</td>
                   <td className="p-4 text-center">5 Channels</td>
-                  <td className="p-4 text-center bg-primary/5 text-emerald-600 dark:text-emerald-400 font-bold">Unlimited</td>
+                  <td className="p-4 text-center bg-primary/5 text-emerald-700 dark:text-emerald-400 font-bold">Unlimited</td>
                   <td className="p-4 text-center font-bold">Unlimited</td>
                 </tr>
                 <tr>
@@ -646,22 +646,22 @@ export default function PricingPage() {
                   <td className="p-4 font-sans font-medium">Custom Domain (academy.yourdomain.com)</td>
                   <td className="p-4 text-center text-muted-foreground/40"><X className="h-4 w-4 mx-auto" /></td>
                   <td className="p-4 text-center text-muted-foreground/40"><X className="h-4 w-4 mx-auto" /></td>
-                  <td className="p-4 text-center bg-primary/5 text-emerald-600 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
-                  <td className="p-4 text-center text-emerald-600 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
+                  <td className="p-4 text-center bg-primary/5 text-emerald-700 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
+                  <td className="p-4 text-center text-emerald-700 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
                 </tr>
                 <tr>
                   <td className="p-4 font-sans font-medium">White-Label Branding (Remove LearnioX Badge)</td>
                   <td className="p-4 text-center text-muted-foreground/40"><X className="h-4 w-4 mx-auto" /></td>
                   <td className="p-4 text-center text-muted-foreground/40"><X className="h-4 w-4 mx-auto" /></td>
-                  <td className="p-4 text-center bg-primary/5 text-emerald-600 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
-                  <td className="p-4 text-center text-emerald-600 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
+                  <td className="p-4 text-center bg-primary/5 text-emerald-700 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
+                  <td className="p-4 text-center text-emerald-700 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
                 </tr>
                 <tr>
                   <td className="p-4 font-sans font-medium">Operational Automations Engine</td>
                   <td className="p-4 text-center text-muted-foreground/40"><X className="h-4 w-4 mx-auto" /></td>
-                  <td className="p-4 text-center text-emerald-600 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
-                  <td className="p-4 text-center bg-primary/5 text-emerald-600 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
-                  <td className="p-4 text-center text-emerald-600 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
+                  <td className="p-4 text-center text-emerald-700 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
+                  <td className="p-4 text-center bg-primary/5 text-emerald-700 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
+                  <td className="p-4 text-center text-emerald-700 dark:text-emerald-400 font-bold"><Check className="h-4 w-4 mx-auto" /></td>
                 </tr>
               </tbody>
             </table>
