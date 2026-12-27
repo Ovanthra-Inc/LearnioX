@@ -1,6 +1,6 @@
-from typing import List
+from typing import Annotated, List
 from uuid import UUID
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Path, status
 
 from app.api.deps import (
     get_current_active_user,
@@ -16,12 +16,16 @@ from app.schemas.subscription import (
     SubscriptionCancelRequest,
     SubscriptionCheckoutRequest,
     SubscriptionCheckoutResponse,
+    SubscriptionPaymentVerificationRequest,
     TenantSubscriptionOverviewResponse,
 )
-from app.schemas.payment import PaymentVerifyRequest
 from app.services.subscription_service import SubscriptionService
 
 router = APIRouter(tags=["Platform Subscriptions & Entitlements"])
+
+CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
+SubscriptionServiceDep = Annotated[SubscriptionService, Depends(get_subscription_service)]
+InstitutionSettingsPermissionDep = Annotated[bool, Depends(require_permission("institution.settings"))]
 
 
 @router.get(
@@ -85,20 +89,22 @@ async def checkout_subscription(
 
 
 @router.post(
-    "/institutions/{institution_id}/subscription/verify",
+    "/institutions/{institution_id}/subscription/payments/{payment_id}/verifications",
     summary="Verify Subscription Payment and Activate Plan",
     response_model=APIResponse[SubscriptionCheckoutResponse],
 )
 async def verify_subscription_payment(
-    institution_id: UUID,
-    payload: PaymentVerifyRequest,
-    current_user: User = Depends(get_current_active_user),
-    service: SubscriptionService = Depends(get_subscription_service),
-    _: bool = Depends(require_permission("institution.settings")),
+    institution_id: Annotated[UUID, Path()],
+    payment_id: Annotated[UUID, Path()],
+    payload: SubscriptionPaymentVerificationRequest,
+    current_user: CurrentUserDep,
+    service: SubscriptionServiceDep,
+    _: InstitutionSettingsPermissionDep,
 ):
     result = await service.verify_subscription_payment(
         institution_id=institution_id,
         user_id=current_user.id,
+        payment_id=payment_id,
         payload=payload,
     )
     return APIResponse.ok(data=result, message=result.message)

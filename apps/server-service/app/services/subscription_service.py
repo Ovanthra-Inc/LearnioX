@@ -32,7 +32,6 @@ from app.models.subscription import (
 from app.repositories.subscription_repository import SubscriptionRepository
 from app.repositories.payment_repository import PaymentRepository
 from app.services.payment_provider import get_payment_provider
-from app.schemas.payment import PaymentVerifyRequest
 from app.schemas.subscription import (
     PlanEntitlementResponse,
     PlatformPlanResponse,
@@ -40,6 +39,7 @@ from app.schemas.subscription import (
     SubscriptionCancelRequest,
     SubscriptionCheckoutRequest,
     SubscriptionCheckoutResponse,
+    SubscriptionPaymentVerificationRequest,
     TenantSubscriptionOverviewResponse,
     TenantUsageMetric,
 )
@@ -140,6 +140,25 @@ PLATFORM_PLANS_SEED_DATA = {
 
 
 class SubscriptionService:
+    def _plan_prices(self, plan: PlatformPlan) -> dict:
+        currency = settings.PLATFORM_BILLING_CURRENCY.strip().upper()
+        if currency == "USD":
+            return {"monthly_price": plan.monthly_price, "yearly_price": plan.yearly_price, "currency": currency}
+        if currency != "INR":
+            raise BadRequestException("Platform billing currency must be USD or INR.")
+        if plan.code == PlatformPlanCode.STARTER.value and plan.monthly_price == 0 and plan.yearly_price == 0:
+            return {"monthly_price": Decimal("0"), "yearly_price": Decimal("0"), "currency": currency}
+        try:
+            prices = settings.PLATFORM_INR_PLAN_PRICES[plan.code]
+            monthly, yearly = Decimal(prices["monthly"]), Decimal(prices["yearly"])
+            if not monthly.is_finite() or not yearly.is_finite() or monthly <= 0 or yearly <= 0:
+                raise ValueError("Prices must be positive and finite")
+            if monthly != monthly.quantize(Decimal("0.01")) or yearly != yearly.quantize(Decimal("0.01")):
+                raise ValueError("Prices must use at most two decimal places")
+        except (KeyError, ValueError, ArithmeticError) as exc:
+            raise BadRequestException(f"Explicit INR prices are required for plan {plan.code}.") from exc
+        return {"monthly_price": monthly, "yearly_price": yearly, "currency": currency}
+
     def __init__(self, db: AsyncSession):
         self.db = db
         self.repo = SubscriptionRepository(db)
@@ -204,9 +223,8 @@ class SubscriptionService:
     async def list_public_plans(self) -> List[PlatformPlanResponse]:
         """Returns all active platform plans with their full entitlement definitions."""
         plans = await self.repo.list_plans(include_inactive=False)
-        currency = settings.PLATFORM_BILLING_CURRENCY.strip().upper()
         return [
-            PlatformPlanResponse.model_validate(plan).model_copy(update={"currency": currency})
+            PlatformPlanResponse.model_validate(plan).model_copy(update=self._plan_prices(plan))
             for plan in plans
         ]
 
@@ -332,9 +350,7 @@ class SubscriptionService:
 
         return TenantSubscriptionOverviewResponse(
             subscription=PlatformSubscriptionResponse.model_validate(sub),
-            plan=PlatformPlanResponse.model_validate(plan).model_copy(
-                update={"currency": settings.PLATFORM_BILLING_CURRENCY.strip().upper()}
-            ),
+            plan=PlatformPlanResponse.model_validate(plan).model_copy(update=self._plan_prices(plan)),
             metrics=metrics,
             features=features,
         )
@@ -458,11 +474,12 @@ class SubscriptionService:
         if billing_cycle not in ("MONTHLY", "YEARLY"):
             raise BadRequestException("Invalid billing cycle. Must be MONTHLY or YEARLY.")
 
-        amount = plan.yearly_price if billing_cycle == "YEARLY" else plan.monthly_price
+        prices = self._plan_prices(plan)
+        amount = prices["yearly_price"] if billing_cycle == "YEARLY" else prices["monthly_price"]
         now = datetime.now(timezone.utc)
         period_days = 365 if billing_cycle == "YEARLY" else 30
         end_date = now + timedelta(days=period_days)
-        currency = settings.PLATFORM_BILLING_CURRENCY.strip().upper()
+        currency = prices["currency"]
 
         if amount <= Decimal("0.00"):
             sub = await self.repo.create_or_update_subscription(
@@ -580,9 +597,10 @@ class SubscriptionService:
         self,
         institution_id: UUID,
         user_id: UUID,
-        payload: PaymentVerifyRequest,
+        payment_id: UUID,
+        payload: SubscriptionPaymentVerificationRequest,
     ) -> SubscriptionCheckoutResponse:
-        payment = await self.payment_repo.get_payment_by_id(payload.payment_id)
+        payment = await self.payment_repo.get_payment_by_id(payment_id)
         if not payment:
             raise NotFoundException("Subscription payment not found.")
 
