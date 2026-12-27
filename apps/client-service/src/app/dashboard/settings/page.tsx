@@ -31,7 +31,7 @@ import {
   Loader2,
 } from "lucide-react"
 import { AppSidebar } from "@/components/app-sidebar"
-import { NavUser } from "@/components/nav-user"
+import { AppTopBar } from "@/components/layout/app-top-bar"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -52,7 +52,6 @@ import {
 import {
   SidebarInset,
   SidebarProvider,
-  SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { useAuth } from "@/hooks/useAuth"
 import { ColorScheme, useTheme } from "@/providers/ThemeProvider"
@@ -563,11 +562,22 @@ function SettingsContent() {
   const [activeScope, setActiveScope] = React.useState<"all" | SettingScope>("all")
   const [activeCategory, setActiveCategory] = React.useState<string>(catParam || "commonly-used")
 
+  const selectCategory = React.useCallback((categoryId: string) => {
+    setActiveCategory(categoryId)
+    setActiveScope((prevScope) => {
+      if (prevScope === "all") return prevScope
+      const hasMatches = ALL_SETTINGS.some(
+        (s) => s.category === categoryId && s.scope === prevScope
+      )
+      return hasMatches ? prevScope : "all"
+    })
+  }, [])
+
   React.useEffect(() => {
     if (catParam) {
-      setActiveCategory(catParam)
+      selectCategory(catParam)
     }
-  }, [catParam])
+  }, [catParam, selectCategory])
 
   const [searchQuery, setSearchQuery] = React.useState<string>("")
   const [modifiedSettings, setModifiedSettings] = React.useState<Set<string>>(new Set())
@@ -724,43 +734,39 @@ function SettingsContent() {
       <SidebarInset className="relative flex h-svh flex-col overflow-hidden bg-background text-foreground">
         
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-border/80 bg-background/85 px-4 sm:px-6 backdrop-blur-md">
-          {/* Breadcrumb Navigation */}
-          <div className="flex items-center gap-2.5">
-            <SidebarTrigger className="-ml-1 size-8 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer" />
-            <div className="h-4 w-px bg-border/80 hidden sm:block" />
-            <Breadcrumb className="hidden sm:flex">
-              <BreadcrumbList>
-                <BreadcrumbItem>
-                  <BreadcrumbLink href="/dashboard" className="text-xs text-muted-foreground hover:text-foreground">
-                    Dashboard
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbPage className="text-xs font-semibold text-foreground">
-                    Settings
-                  </BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-            <div className="sm:hidden font-bold text-sm text-foreground flex items-center gap-1.5">
-              <SlidersHorizontal className="size-4 text-primary" />
-              Settings
-            </div>
-          </div>
-
-          {/* Right Action: User Menu */}
-          <div className="flex items-center gap-3">
-            {modifiedSettings.size > 0 && (
+        <AppTopBar
+          left={
+            <>
+              <Breadcrumb className="hidden sm:flex">
+                <BreadcrumbList>
+                  <BreadcrumbItem>
+                    <BreadcrumbLink href="/dashboard" className="text-xs text-muted-foreground hover:text-foreground">
+                      Dashboard
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem>
+                    <BreadcrumbPage className="text-xs font-semibold text-foreground">
+                      Settings
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+              <div className="sm:hidden font-bold text-sm text-foreground flex items-center gap-1.5">
+                <SlidersHorizontal className="size-4 text-primary" />
+                <span>Settings</span>
+              </div>
+            </>
+          }
+          actions={
+            modifiedSettings.size > 0 ? (
               <Badge variant="secondary" className="hidden sm:inline-flex text-[11px] gap-1 px-2.5 py-0.5 bg-primary/10 text-primary border-primary/20">
                 <RefreshCw className="size-3" />
                 <span>{modifiedSettings.size} modified</span>
               </Badge>
-            )}
-            <NavUser />
-          </div>
-        </header>
+            ) : undefined
+          }
+        />
 
         {/* Sub-Header: Search & Scope Filter Toolbar */}
         <div className="border-b border-border/60 bg-card/30 px-4 sm:px-6 py-3.5 space-y-3">
@@ -863,7 +869,7 @@ function SettingsContent() {
                     key={cat.id}
                     type="button"
                     onClick={() => {
-                      setActiveCategory(cat.id)
+                      selectCategory(cat.id)
                       setSearchQuery("")
                     }}
                     className={cn(
@@ -965,7 +971,7 @@ function SettingsContent() {
                 <Select
                   value={activeCategory}
                   onValueChange={(val) => {
-                    setActiveCategory(val)
+                    selectCategory(val)
                     setSearchQuery("")
                   }}
                 >

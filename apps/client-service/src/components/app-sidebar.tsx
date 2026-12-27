@@ -135,8 +135,8 @@ function AppSidebarHeader() {
                 <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
+                  aria-label="Search (⌘K)"
                   className="flex h-8 w-8 items-center justify-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer"
-                  title="Search (⌘K)"
                 >
                   <Search className="size-4" />
                   <span className="sr-only">Search</span>
@@ -155,8 +155,8 @@ function AppSidebarHeader() {
                 type="button"
                 onClick={toggleSidebar}
                 data-sidebar="trigger"
+                aria-label={state === "collapsed" ? "Open sidebar" : "Close sidebar"}
                 className="flex h-8 w-8 items-center justify-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer"
-                title={state === "collapsed" ? "Open sidebar" : "Close sidebar"}
               >
                 <PanelLeft className="size-4" />
                 <span className="sr-only">Toggle Sidebar</span>
