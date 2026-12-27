@@ -194,7 +194,7 @@ export function InstitutionAnalyticsView({ institutionId }: InstitutionAnalytics
               ₹{summaryData?.recent_revenue_7d ?? '0.00'} (7d)
             </span>
           </div>
-          <p className="text-[11px] text-muted-foreground mt-1">Authoritative gateway settlement</p>
+          <p className="text-[11px] text-muted-foreground mt-1">Gross sales processed; creator payouts are not available yet</p>
         </div>
       </div>
 

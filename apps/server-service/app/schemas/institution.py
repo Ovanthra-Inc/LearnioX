@@ -20,6 +20,7 @@ class CreateInstitutionRequest(BaseModel):
 
 class UpdateInstitutionRequest(BaseModel):
     name: Optional[str] = Field(None, min_length=3, max_length=100)
+    slug: Optional[str] = Field(None, min_length=3, max_length=100)
     tagline: Optional[str] = None
     description: Optional[str] = None
     email: Optional[EmailStr] = None

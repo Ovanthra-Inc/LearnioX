@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Any, List, Optional
 from uuid import UUID
 from redis.asyncio import Redis
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cache.redis_client import cache_delete_pattern, cache_get, cache_set, search_key
@@ -22,12 +23,15 @@ from app.models.course import (
     CourseTag,
     CourseVisibility,
 )
+from app.models.curriculum import ContentType, CourseModule, Lesson, LessonContent, LessonStatus, LessonType
+from app.models.assessment import Quiz, QuizQuestion, QuizStatus
 from app.repositories.course_repository import CourseRepository
 from app.repositories.institution_repository import InstitutionRepository
 from app.repositories.member_repository import MemberRepository
 from app.repositories.role_repository import RoleRepository
 from app.models.member import MemberStatus
 from app.utils.text import slugify
+from app.utils.url_validation import is_http_url
 from app.schemas.course import (
     CategoryRequest,
     CategoryResponse,
@@ -337,6 +341,61 @@ class CourseService:
         if not course.description or len(course.description) < 10:
             raise ValidationException(
                 message="Course description is too short to publish",
+                error_code="PUBLISH_VALIDATION_FAILED",
+            )
+
+        lesson_rows = await self.db.execute(
+            select(Lesson, LessonContent)
+            .join(CourseModule, CourseModule.id == Lesson.module_id)
+            .outerjoin(LessonContent, LessonContent.lesson_id == Lesson.id)
+            .where(
+                CourseModule.course_id == course_id,
+                CourseModule.is_published.is_(True),
+                Lesson.status == LessonStatus.PUBLISHED,
+            )
+        )
+        usable_lesson_found = False
+        for lesson, content in lesson_rows.all():
+            if not content:
+                continue
+            lesson_type = lesson.lesson_type
+            content_type = content.content_type
+            if lesson_type == LessonType.VIDEO:
+                usable_lesson_found = content_type == ContentType.VIDEO and bool(content.file_id)
+            elif lesson_type == LessonType.PDF:
+                usable_lesson_found = content_type == ContentType.PDF and bool(content.file_id)
+            elif lesson_type == LessonType.LINK:
+                usable_lesson_found = content_type == ContentType.LINK and is_http_url(content.external_url)
+            elif lesson_type == LessonType.QUIZ:
+                quiz_id = await self.db.scalar(
+                    select(Quiz.id).where(
+                        Quiz.lesson_id == lesson.id,
+                        Quiz.status == QuizStatus.PUBLISHED,
+                    )
+                )
+                question_count = 0
+                if quiz_id:
+                    question_count = await self.db.scalar(
+                        select(func.count(QuizQuestion.id)).where(QuizQuestion.quiz_id == quiz_id)
+                    ) or 0
+                usable_lesson_found = (
+                    content_type == ContentType.TEXT and bool(quiz_id and question_count > 0)
+                )
+            elif lesson_type in {LessonType.ASSIGNMENT, LessonType.LIVE}:
+                usable_lesson_found = bool(
+                    (content.text_content and content.text_content.strip())
+                    or is_http_url(content.external_url)
+                    or content.file_id
+                )
+            if usable_lesson_found:
+                break
+
+        if not usable_lesson_found:
+            raise ValidationException(
+                message=(
+                    "A course needs at least one published lesson with content matching its lesson type. "
+                    "Attach a video, file, link, or publish a quiz with questions before publishing the course."
+                ),
                 error_code="PUBLISH_VALIDATION_FAILED",
             )
 

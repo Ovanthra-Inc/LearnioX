@@ -48,7 +48,7 @@ export default function PricingPage() {
   const faqs = [
     {
       q: "How does the 0% transaction fee work on Academy Scale?",
-      a: "On our Academy Scale and Enterprise plans, LearnioX takes 0% commission on any student course purchases or membership sales. You only pay standard Stripe or Razorpay credit card processing fees (~2.9% + 30¢), keeping 100% of your net profits.",
+      a: "Academy Scale and Enterprise charge 0% LearnioX platform commission on course and membership transactions; payment processor fees still apply. Payments currently settle to LearnioX. Creator bank onboarding and automatic payouts are not available yet, so Studio sales totals are not withdrawable creator earnings.",
     },
     {
       q: "Can I upgrade, downgrade, or cancel at any time?",

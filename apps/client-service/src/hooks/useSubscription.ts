@@ -7,6 +7,7 @@ import {
   TenantSubscriptionOverview,
   SubscriptionCheckoutRequest,
   SubscriptionCheckoutResponse,
+  SubscriptionPaymentVerificationRequest,
   PlatformSubscription,
 } from '@/types/subscription';
 
@@ -56,6 +57,24 @@ export function useCheckoutSubscription(institutionId: string) {
     mutationFn: async (payload) => {
       return requestData<SubscriptionCheckoutResponse>(
         `/institutions/${institutionId}/subscription/checkout`,
+        { method: 'POST', data: payload }
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: subscriptionKeys.institution(institutionId),
+      });
+    },
+  });
+}
+
+export function useVerifySubscriptionPayment(institutionId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation<SubscriptionCheckoutResponse, Error, SubscriptionPaymentVerificationRequest>({
+    mutationFn: async (payload) => {
+      return requestData<SubscriptionCheckoutResponse>(
+        `/institutions/${institutionId}/subscription/verify`,
         { method: 'POST', data: payload }
       );
     },

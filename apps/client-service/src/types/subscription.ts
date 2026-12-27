@@ -15,6 +15,7 @@ export interface PlatformPlan {
   description?: string;
   monthly_price: number;
   yearly_price: number;
+  currency: string;
   transaction_fee_percent: number;
   is_active: boolean;
   sort_order: number;
@@ -64,6 +65,20 @@ export interface SubscriptionCheckoutResponse {
   subscription?: PlatformSubscription;
   checkout_url?: string;
   session_id?: string;
+  payment_id?: string;
+  order_id?: string;
+  provider?: 'MOCK' | 'STRIPE' | 'RAZORPAY' | 'FREE';
+  key_id?: string;
+  client_secret?: string;
+  amount?: number;
+  currency?: string;
   status: string;
   message: string;
+}
+
+export interface SubscriptionPaymentVerificationRequest {
+  payment_id: string;
+  provider_payment_id: string;
+  provider_order_id?: string;
+  signature?: string;
 }

@@ -533,7 +533,15 @@ export function CourseCreateStepper({
         }
 
         if (publishedLessonCount === 0) {
-          throw new Error("No lesson has publishable content. Generate a valid quiz or add lesson content before publishing this course.")
+          toast.info(`Course "${title}" was saved as a draft. Add lesson content from the Courses tab, then publish it when it is ready.`)
+          try {
+            await clearServerDraft()
+          } catch (e) {
+            console.warn("Failed to clear wizard draft after creating course:", e)
+          }
+          if (onComplete) onComplete()
+          else onCancel()
+          return
         }
 
         // Publishing is a separate backend transition; never claim success before it completes.

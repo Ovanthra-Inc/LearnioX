@@ -62,6 +62,7 @@ import { MembershipsTab } from "@/components/institution/studio/tabs/Memberships
 import { TracksTab } from "@/components/institution/studio/tabs/TracksTab"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { apiClient } from "@/lib/api"
 
 interface YouTubeStudioViewProps {
   institution: {
@@ -70,7 +71,8 @@ interface YouTubeStudioViewProps {
     slug: string
     role?: string
   }
-  courses: { id: string; title: string; level?: string }[]
+  courses: { id: string; title: string; level?: string; status?: string; total_lessons?: number | null; enrolled_count?: number | null }[]
+  onCoursesChanged?: () => void
   initialOpenSetupAgent?: boolean
   initialStudioTab?: "lectures" | "live" | "courses" | "tracks" | "promotions" | "memberships" | "automations" | "billing"
   initialPlanCode?: string
@@ -79,6 +81,7 @@ interface YouTubeStudioViewProps {
 export function YouTubeStudioView({
   institution,
   courses,
+  onCoursesChanged,
   initialOpenSetupAgent = false,
   initialStudioTab,
   initialPlanCode,
@@ -87,6 +90,8 @@ export function YouTubeStudioView({
     "lectures" | "live" | "courses" | "tracks" | "promotions" | "memberships" | "automations" | "billing"
   >(initialStudioTab || "lectures")
   const [isCreatingCourse, setIsCreatingCourse] = useState(false)
+  const [courseToAddLesson, setCourseToAddLesson] = useState<string | undefined>()
+  const [publishingCourseId, setPublishingCourseId] = useState<string | null>(null)
   const [localLectures, setLocalLectures] = useState<StudioLecture[]>([])
   const [searchQuery, setSearchQuery] = useState("")
   const [visibilityFilter, setVisibilityFilter] = useState<string>("ALL")
@@ -169,6 +174,21 @@ export function YouTubeStudioView({
 
   const handleLectureUpload = (newLecture: Partial<StudioLecture>) => {
     setLocalLectures((prev) => [newLecture as StudioLecture, ...prev])
+    onCoursesChanged?.()
+  }
+
+  const handlePublishCourse = async (courseId: string) => {
+    setPublishingCourseId(courseId)
+    try {
+      await apiClient.patch(`/courses/${courseId}/publish`)
+      toast.success("Course published successfully.")
+      onCoursesChanged?.()
+    } catch (error: any) {
+      const message = error?.response?.data?.message || error?.message || "Course could not be published."
+      toast.error(message)
+    } finally {
+      setPublishingCourseId(null)
+    }
   }
 
   const handleDeleteLecture = async (id: string) => {
@@ -188,7 +208,10 @@ export function YouTubeStudioView({
         <CourseCreateStepper
           institutionId={institution.id}
           onCancel={() => setIsCreatingCourse(false)}
-          onComplete={() => setIsCreatingCourse(false)}
+          onComplete={() => {
+            setIsCreatingCourse(false)
+            onCoursesChanged?.()
+          }}
         />
       </div>
     )
@@ -340,7 +363,7 @@ export function YouTubeStudioView({
             {
               label: "Revenue",
               value: `${analytics.currency} ${Number(analytics.total_revenue).toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
-              sub: `+${analytics.currency} ${Number(analytics.recent_revenue_7d).toLocaleString(undefined, { maximumFractionDigits: 0 })} this week`,
+              sub: "Creator payouts are not available yet",
               icon: DollarSign,
               color: "text-amber-400",
               bg: "bg-amber-500/10",
@@ -545,6 +568,12 @@ export function YouTubeStudioView({
         <CoursesTab
           courses={courses}
           onCreateCourse={() => setIsCreatingCourse(true)}
+          onAddLesson={(courseId) => {
+            setCourseToAddLesson(courseId)
+            setIsUploadModalOpen(true)
+          }}
+          onPublishCourse={handlePublishCourse}
+          publishingCourseId={publishingCourseId}
         />
       )}
 
@@ -601,8 +630,12 @@ export function YouTubeStudioView({
       {/* ========================================================================= */}
       <LectureUploadModal
         isOpen={isUploadModalOpen}
-        onClose={() => setIsUploadModalOpen(false)}
+        onClose={() => {
+          setIsUploadModalOpen(false)
+          setCourseToAddLesson(undefined)
+        }}
         courses={courses}
+        initialCourseId={courseToAddLesson}
         onUploadComplete={handleLectureUpload}
       />
 

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useRef } from "react"
+import React, { useState, useRef, useEffect } from "react"
 import {
   Upload,
   Video,
@@ -35,6 +35,7 @@ interface LectureUploadModalProps {
   isOpen: boolean
   onClose: () => void
   courses: { id: string; title: string }[]
+  initialCourseId?: string
   onUploadComplete: (lecture: Partial<StudioLecture>) => void
 }
 
@@ -42,6 +43,7 @@ export function LectureUploadModal({
   isOpen,
   onClose,
   courses,
+  initialCourseId,
   onUploadComplete,
 }: LectureUploadModalProps) {
   const { createModule, createLesson, attachLessonContent } = useCurriculumMutations()
@@ -71,6 +73,12 @@ export function LectureUploadModal({
   const [visibility, setVisibility] = useState<VideoVisibility>("ENROLLED_ONLY")
   const [isPublishing, setIsPublishing] = useState<boolean>(false)
 
+  useEffect(() => {
+    if (!isOpen) return
+    const preferredCourse = courses.find((course) => course.id === initialCourseId)
+    setSelectedCourseId(preferredCourse?.id || courses[0]?.id || "")
+  }, [isOpen, initialCourseId, courses])
+
   if (!isOpen) return null
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -93,6 +101,12 @@ export function LectureUploadModal({
       return
     }
 
+    if (!selectedFile) {
+      toast.error("Choose a video file before publishing this video lesson.")
+      setStep(1)
+      return
+    }
+
     const targetCourseId = selectedCourseId || courses[0]?.id
     if (!targetCourseId) {
       toast.error("Please select a course to attach this lecture to.")
@@ -103,16 +117,15 @@ export function LectureUploadModal({
     try {
       let fileId: string | undefined
 
-      if (selectedFile) {
-        const formData = new FormData()
-        formData.append("video", selectedFile)
-        const uploadRes = await apiClient.post<any, ApiResponse<{ id: string; url: string }>>(
-          "/storage/upload/video",
-          formData,
-          { headers: { "Content-Type": "multipart/form-data" }, timeout: 300000 }
-        )
-        fileId = uploadRes.data?.id
-      }
+      const formData = new FormData()
+      formData.append("video", selectedFile)
+      const uploadRes = await apiClient.post<any, ApiResponse<{ id: string; url: string }>>(
+        "/storage/upload/video",
+        formData,
+        { headers: { "Content-Type": "multipart/form-data" }, timeout: 300000 }
+      )
+      fileId = uploadRes.data?.id
+      if (!fileId) throw new Error("Video upload completed without a stored file ID.")
 
       let targetModuleId = ""
       const structRes = await apiClient.get<any, ApiResponse<{ modules: any[] }>>(
@@ -140,26 +153,17 @@ export function LectureUploadModal({
         is_preview: visibility === "PUBLIC",
       })
 
-      if (createdLesson?.id) {
-        if (fileId) {
-          await attachLessonContent({
-            lessonId: createdLesson.id,
-            fileId: fileId,
-            contentType: "VIDEO",
-          })
-        } else {
-          await attachLessonContent({
-            lessonId: createdLesson.id,
-            textContent: description.trim() || title.trim(),
-            contentType: "TEXT",
-          })
-        }
-        await apiClient.patch(`/lessons/${createdLesson.id}/publish`)
-      }
+      if (!createdLesson?.id) throw new Error("Lesson creation returned no lesson ID.")
+      await attachLessonContent({
+        lessonId: createdLesson.id,
+        fileId,
+        contentType: "VIDEO",
+      })
+      await apiClient.patch(`/lessons/${createdLesson.id}/publish`)
 
       const chosenCourse = courses.find((c) => c.id === targetCourseId)
       onUploadComplete({
-        id: createdLesson?.id || `lec-${Date.now()}`,
+        id: createdLesson.id,
         title: title.trim(),
         description: description.trim() || "Comprehensive video lecture and coding walkthrough.",
         duration: "15:00",

@@ -2,7 +2,7 @@
 
 > **Document Type:** Architectural & Engineering Implementation Plan  
 > **Target Subsystem:** Core Backend (`apps/server-service`) & Creator Studio (`apps/client-service`)  
-> **Status:** Specification Only — Pending Stakeholder Authorization (No Code Changes Executed)  
+> **Status:** Specification Only — creator payout onboarding, transfer splits, and payout ledgers are not implemented.
 > **Author:** Principal Software Architect & Product Innovation Specialist  
 
 ---
@@ -11,7 +11,7 @@
 
 In the current LearnioX production implementation, single-party course purchases and membership subscriptions are fully operational using Stripe, Razorpay, and Mock providers, hardened with atomic Redis distributed locks and webhook idempotency.
 
-However, all funds currently flow into the **LearnioX Platform Master Account**. Institution creators must be reimbursed via manual out-of-band wire transfers, introducing operational bottlenecks, accounting overhead, and regulatory risk.
+However, all funds currently flow into the **LearnioX Platform Master Account**. Creator connected-account onboarding and payout settlement are not implemented, so creators cannot withdraw sales proceeds through LearnioX.
 
 **Phase 2 Objectives:**
 1. **Automated Platform Commission Splitting**: Retain a configurable platform fee (default: **10%**) in LearnioX's master account while automatically routing the remaining **90% net earnings** to the institution creator's connected account at checkout time.

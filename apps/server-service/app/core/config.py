@@ -86,6 +86,7 @@ class Settings(BaseSettings):
     # ─── Payment Providers ────────────────────────────────────────────────────
     # Set PAYMENT_PROVIDER to 'razorpay', 'stripe', or 'mock'
     PAYMENT_PROVIDER: str = "mock"
+    PLATFORM_BILLING_CURRENCY: str = "USD"
 
     # Razorpay (India-first)
     RAZORPAY_KEY_ID: str = ""

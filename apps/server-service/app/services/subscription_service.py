@@ -3,11 +3,12 @@ import logging
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.exceptions import (
     BadRequestException,
     EntitlementLimitExceededException,
@@ -18,6 +19,7 @@ from app.models.community import CommunityChannel
 from app.models.course import Course, CourseStatus
 from app.models.institution import Institution
 from app.models.member import InstitutionMember, MemberStatus
+from app.models.payment import PaymentStatus
 from app.models.subscription import (
     EntitlementType,
     PlanEntitlement,
@@ -28,6 +30,9 @@ from app.models.subscription import (
     TenantUsageLedger,
 )
 from app.repositories.subscription_repository import SubscriptionRepository
+from app.repositories.payment_repository import PaymentRepository
+from app.services.payment_provider import get_payment_provider
+from app.schemas.payment import PaymentVerifyRequest
 from app.schemas.subscription import (
     PlanEntitlementResponse,
     PlatformPlanResponse,
@@ -138,6 +143,7 @@ class SubscriptionService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.repo = SubscriptionRepository(db)
+        self.payment_repo = PaymentRepository(db)
 
     @classmethod
     def get_current_billing_period(cls) -> str:
@@ -198,7 +204,11 @@ class SubscriptionService:
     async def list_public_plans(self) -> List[PlatformPlanResponse]:
         """Returns all active platform plans with their full entitlement definitions."""
         plans = await self.repo.list_plans(include_inactive=False)
-        return [PlatformPlanResponse.model_validate(p) for p in plans]
+        currency = settings.PLATFORM_BILLING_CURRENCY.strip().upper()
+        return [
+            PlatformPlanResponse.model_validate(plan).model_copy(update={"currency": currency})
+            for plan in plans
+        ]
 
     async def get_institution_subscription(self, institution_id: UUID) -> PlatformSubscription:
         """Retrieves active subscription. If missing, auto-provisions the Free STARTER plan."""
@@ -322,7 +332,9 @@ class SubscriptionService:
 
         return TenantSubscriptionOverviewResponse(
             subscription=PlatformSubscriptionResponse.model_validate(sub),
-            plan=PlatformPlanResponse.model_validate(plan),
+            plan=PlatformPlanResponse.model_validate(plan).model_copy(
+                update={"currency": settings.PLATFORM_BILLING_CURRENCY.strip().upper()}
+            ),
             metrics=metrics,
             features=features,
         )
@@ -446,12 +458,42 @@ class SubscriptionService:
         if billing_cycle not in ("MONTHLY", "YEARLY"):
             raise BadRequestException("Invalid billing cycle. Must be MONTHLY or YEARLY.")
 
+        amount = plan.yearly_price if billing_cycle == "YEARLY" else plan.monthly_price
         now = datetime.now(timezone.utc)
         period_days = 365 if billing_cycle == "YEARLY" else 30
         end_date = now + timedelta(days=period_days)
+        currency = settings.PLATFORM_BILLING_CURRENCY.strip().upper()
 
-        if request.provider == "MOCK" or plan.monthly_price == Decimal("0.00"):
-            # Instant local mock activation
+        if amount <= Decimal("0.00"):
+            sub = await self.repo.create_or_update_subscription(
+                institution_id=institution_id,
+                plan_id=plan.id,
+                status=PlatformSubscriptionStatus.ACTIVE,
+                billing_cycle=billing_cycle,
+                current_period_start=now,
+                current_period_end=end_date,
+                provider="FREE",
+                provider_subscription_id=None,
+            )
+            await self.db.commit()
+            sub_refreshed = await self.repo.get_subscription_by_institution(institution_id)
+            return SubscriptionCheckoutResponse(
+                subscription=PlatformSubscriptionResponse.model_validate(sub_refreshed),
+                provider="FREE",
+                amount=amount,
+                currency=currency,
+                status="ACTIVE",
+                message=f"Successfully activated the free {plan.name} plan.",
+            )
+
+        configured_provider = settings.PAYMENT_PROVIDER.strip().upper()
+        requested_provider = request.provider.strip().upper() if request.provider else None
+        if requested_provider and requested_provider != configured_provider:
+            raise BadRequestException("Payment provider must match the server's configured provider.")
+
+        if configured_provider == "MOCK":
+            if settings.is_production or settings.ENVIRONMENT.lower() not in {"test", "development", "local"}:
+                raise BadRequestException("Mock payment activation is disabled outside non-production environments.")
             sub = await self.repo.create_or_update_subscription(
                 institution_id=institution_id,
                 plan_id=plan.id,
@@ -466,33 +508,174 @@ class SubscriptionService:
             sub_refreshed = await self.repo.get_subscription_by_institution(institution_id)
             return SubscriptionCheckoutResponse(
                 subscription=PlatformSubscriptionResponse.model_validate(sub_refreshed),
-                checkout_url=None,
-                session_id=None,
+                provider="MOCK",
                 status="ACTIVE",
-                message=f"Successfully activated {plan.name} ({billing_cycle}).",
+                message=f"Mock activation for {plan.name} completed in {settings.ENVIRONMENT}.",
             )
-        else:
-            # For live gateway (Stripe or Razorpay), we create a session and return checkout url
-            # In development fallback, activate directly if provider keys are mock
-            sub = await self.repo.create_or_update_subscription(
-                institution_id=institution_id,
-                plan_id=plan.id,
-                status=PlatformSubscriptionStatus.ACTIVE,
-                billing_cycle=billing_cycle,
-                current_period_start=now,
-                current_period_end=end_date,
-                provider=request.provider,
-                provider_subscription_id=f"sub_{request.provider.lower()}_{institution_id}_{int(now.timestamp())}",
+
+        if configured_provider not in {"STRIPE", "RAZORPAY"}:
+            raise BadRequestException("Configured payment provider is not supported for institution billing.")
+        if configured_provider == "RAZORPAY" and currency != "INR":
+            raise BadRequestException(
+                "Razorpay institution billing requires PLATFORM_BILLING_CURRENCY=INR and plan prices configured in INR."
             )
-            await self.db.commit()
-            sub_refreshed = await self.repo.get_subscription_by_institution(institution_id)
+
+        nonce = uuid4().hex
+        try:
+            provider = get_payment_provider(configured_provider)
+            checkout = await provider.create_order(
+                amount=amount,
+                currency=currency,
+                receipt=f"sub_{nonce[:20]}",
+                notes={
+                    "kind": "PLATFORM_SUBSCRIPTION",
+                    "institution_id": str(institution_id),
+                    "user_id": str(user_id),
+                    "plan_id": str(plan.id),
+                    "billing_cycle": billing_cycle,
+                },
+                idempotency_key=f"platform-subscription:{institution_id}:{nonce}",
+            )
+        except (ValueError, RuntimeError) as exc:
+            raise BadRequestException("The configured payment provider is not ready for checkout.") from exc
+
+        provider_order_id = checkout.get("provider_order_id")
+        if not provider_order_id:
+            raise BadRequestException("The payment provider did not return a checkout order.")
+        if configured_provider == "STRIPE" and not (checkout.get("client_secret") and checkout.get("key_id")):
+            raise BadRequestException("Stripe checkout is missing its client secret or publishable key.")
+        if configured_provider == "RAZORPAY" and not checkout.get("key_id"):
+            raise BadRequestException("Razorpay checkout is missing its public key ID.")
+
+        payment = await self.payment_repo.create_payment(
+            amount=amount,
+            currency=currency,
+            provider=configured_provider,
+            provider_order_id=provider_order_id,
+            idempotency_key=f"platform-subscription:{institution_id}:{nonce}",
+            metadata_json=json.dumps({
+                "kind": "PLATFORM_SUBSCRIPTION",
+                "institution_id": str(institution_id),
+                "user_id": str(user_id),
+                "plan_id": str(plan.id),
+                "billing_cycle": billing_cycle,
+            }),
+            status=PaymentStatus.PENDING,
+        )
+        await self.db.commit()
+        return SubscriptionCheckoutResponse(
+            checkout_url=checkout.get("checkout_url"),
+            payment_id=payment.id,
+            order_id=provider_order_id,
+            provider=configured_provider,
+            key_id=checkout.get("key_id"),
+            client_secret=checkout.get("client_secret"),
+            amount=amount,
+            currency=currency,
+            status="PENDING",
+            message=f"Complete payment to activate {plan.name}.",
+        )
+
+    async def verify_subscription_payment(
+        self,
+        institution_id: UUID,
+        user_id: UUID,
+        payload: PaymentVerifyRequest,
+    ) -> SubscriptionCheckoutResponse:
+        payment = await self.payment_repo.get_payment_by_id(payload.payment_id)
+        if not payment:
+            raise NotFoundException("Subscription payment not found.")
+
+        try:
+            metadata = json.loads(payment.metadata_json or "{}")
+        except (TypeError, json.JSONDecodeError):
+            metadata = {}
+        if (
+            metadata.get("kind") != "PLATFORM_SUBSCRIPTION"
+            or metadata.get("institution_id") != str(institution_id)
+            or metadata.get("user_id") != str(user_id)
+        ):
+            raise BadRequestException("Subscription payment does not match this institution and user.")
+
+        if payment.status == PaymentStatus.SUCCESS:
+            if payment.provider_payment_id != payload.provider_payment_id:
+                raise BadRequestException("Verified payment does not match this subscription checkout.")
+            subscription = await self.repo.get_subscription_by_institution(institution_id)
+            if not subscription:
+                raise NotFoundException("Verified payment has no institution subscription record.")
             return SubscriptionCheckoutResponse(
-                subscription=PlatformSubscriptionResponse.model_validate(sub_refreshed),
-                checkout_url=f"/institution/{institution_id}?tab=billing&success=true",
-                session_id=f"cs_{int(now.timestamp())}",
-                status="ACTIVE",
-                message=f"Plan upgrade to {plan.name} successful.",
+                subscription=PlatformSubscriptionResponse.model_validate(subscription),
+                payment_id=payment.id,
+                order_id=payment.provider_order_id,
+                provider=payment.provider,
+                amount=payment.amount,
+                currency=payment.currency,
+                status=subscription.status.value,
+                message="This payment was already verified.",
             )
+
+        if payment.status != PaymentStatus.PENDING:
+            raise BadRequestException("Only pending subscription payments can be verified.")
+        if payment.provider not in {"STRIPE", "RAZORPAY"}:
+            raise BadRequestException("This payment provider cannot verify a live subscription payment.")
+
+        provider = get_payment_provider(payment.provider)
+        if payment.provider == "RAZORPAY":
+            if payload.provider_order_id != payment.provider_order_id:
+                raise BadRequestException("Payment order does not match the pending subscription checkout.")
+            if not provider.verify_payment_signature(
+                payment.provider_order_id or "",
+                payload.provider_payment_id,
+                payload.signature or "",
+            ):
+                raise BadRequestException("Invalid Razorpay payment signature.")
+        elif payload.provider_payment_id != payment.provider_order_id:
+            raise BadRequestException("Stripe payment does not match the pending subscription checkout.")
+
+        provider_payment = await provider.retrieve_payment(payload.provider_payment_id)
+        if (
+            provider_payment.get("status") not in {"captured", "succeeded"}
+            or Decimal(str(provider_payment.get("amount", "-1"))).quantize(Decimal("0.01"))
+            != Decimal(str(payment.amount)).quantize(Decimal("0.01"))
+            or str(provider_payment.get("currency", "")).upper() != str(payment.currency).upper()
+        ):
+            raise BadRequestException("Provider payment is incomplete or does not match the subscription amount.")
+        if payment.provider == "RAZORPAY" and provider_payment.get("order_id") != payment.provider_order_id:
+            raise BadRequestException("Provider payment belongs to a different Razorpay order.")
+
+        plan = await self.repo.get_plan_by_id(UUID(metadata["plan_id"]))
+        if not plan:
+            raise NotFoundException("The plan for this payment no longer exists.")
+        billing_cycle = metadata.get("billing_cycle", "MONTHLY")
+        now = datetime.now(timezone.utc)
+        period_days = 365 if billing_cycle == "YEARLY" else 30
+
+        await self.payment_repo.confirm_payment(
+            payment.id,
+            provider_payment_id=payload.provider_payment_id,
+        )
+        await self.repo.create_or_update_subscription(
+            institution_id=institution_id,
+            plan_id=plan.id,
+            status=PlatformSubscriptionStatus.ACTIVE,
+            billing_cycle=billing_cycle,
+            current_period_start=now,
+            current_period_end=now + timedelta(days=period_days),
+            provider=payment.provider,
+            provider_subscription_id=None,
+        )
+        await self.db.commit()
+        subscription = await self.repo.get_subscription_by_institution(institution_id)
+        return SubscriptionCheckoutResponse(
+            subscription=PlatformSubscriptionResponse.model_validate(subscription),
+            payment_id=payment.id,
+            order_id=payment.provider_order_id,
+            provider=payment.provider,
+            amount=payment.amount,
+            currency=payment.currency,
+            status="ACTIVE",
+            message=f"Payment verified. {plan.name} is now active.",
+        )
 
     async def cancel_subscription(
         self,
