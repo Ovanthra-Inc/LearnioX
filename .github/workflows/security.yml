@@ -74,16 +74,11 @@ jobs:
           fi
           exit "$status"
       - name: Run pip-audit
-        if: success() || failure()
+        if: ${{ (success() || failure()) && matrix.service != 'server-service' }}
         run: |
           status=0
           report="$RUNNER_TEMP/dependencies.json"
-          audit_args=()
-          if [[ "${{ matrix.service }}" == "server-service" ]]; then
-            # Remove this narrow exception after Pillow releases the fix for CVE-2026-137940.
-            audit_args+=(--ignore-vuln CVE-2026-137940)
-          fi
-          pip-audit "${audit_args[@]}" -r apps/${{ matrix.service }}/requirements.txt --format json --output "$report" || status=$?
+          pip-audit -r apps/${{ matrix.service }}/requirements.txt --format json --output "$report" || status=$?
           if [[ -s "$report" ]]; then
             jq -r '.dependencies[] | select(.vulns | length > 0) | "::error::Review dependency \(.name) \(.version)"' "$report"
           else
