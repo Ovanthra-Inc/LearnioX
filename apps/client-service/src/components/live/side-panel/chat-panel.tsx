@@ -65,7 +65,7 @@ export function ChatPanel({
                   <span
                     className={`font-bold ${
                       m.sender_role === 'HOST' || m.sender_role === 'INSTRUCTOR'
-                        ? 'text-emerald-600 dark:text-emerald-400'
+                        ? 'text-emerald-700 dark:text-emerald-400'
                         : 'text-foreground'
                     }`}
                   >
@@ -113,7 +113,7 @@ export function ChatPanel({
               onClick={() => setIsAnnouncement(!isAnnouncement)}
               className={`text-[10px] px-2 py-1 rounded-md border flex items-center gap-1 transition-colors cursor-pointer ${
                 isAnnouncement
-                  ? 'bg-amber-500/15 border-amber-500/50 text-amber-600 dark:text-amber-300 font-bold'
+                  ? 'bg-amber-500/15 border-amber-500/50 text-amber-700 dark:text-amber-300 font-bold'
                   : 'bg-background border-border text-muted-foreground hover:text-foreground'
               }`}
             >
