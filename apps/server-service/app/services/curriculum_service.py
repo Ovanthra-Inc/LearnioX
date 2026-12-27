@@ -11,6 +11,7 @@ from app.core.exceptions import (
     ValidationException,
 )
 from app.models.curriculum import (
+    ContentType,
     CourseModule,
     Lesson,
     LessonContent,
