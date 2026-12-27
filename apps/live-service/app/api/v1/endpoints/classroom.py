@@ -116,11 +116,24 @@ async def get_classroom(
             detail={"success": False, "message": "Classroom not found", "data": None, "error": {"code": "NOT_FOUND"}},
         )
     if classroom.instructor_id != user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the classroom instructor can view classroom details")
+        is_allowed = False
+        if getattr(classroom, "course_id", None):
+            is_allowed = await service.repo.is_user_enrolled(user_id=user_id, course_id=classroom.course_id)
+        if not is_allowed and getattr(classroom, "institution_id", None):
+            is_allowed = await service.repo.is_institution_member(user_id=user_id, institution_id=classroom.institution_id)
+        if not is_allowed:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to view this classroom")
+
+    payload = LiveClassroomResponse.model_validate(classroom)
+    for s in getattr(classroom, "sessions", None) or []:
+        if getattr(s, "ended_at", None) is None:
+            payload.active_session_id = s.id
+            payload.active_session_code = s.session_code
+            break
     return {
         "success": True,
         "message": "Classroom details retrieved",
-        "data": LiveClassroomResponse.model_validate(classroom),
+        "data": payload,
         "error": None,
     }
 

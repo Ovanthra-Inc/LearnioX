@@ -440,3 +440,78 @@ async def test_save_whiteboard_page_requires_session_authorization():
     assert exc_info.value.status_code == 403
 
 
+@pytest.mark.asyncio
+async def test_get_classroom_allows_enrolled_student_and_blocks_outsider():
+    from datetime import datetime, timezone
+    from fastapi import HTTPException
+    from app.api.v1.endpoints.classroom import get_classroom
+
+    classroom_id = uuid.uuid4()
+    inst_id = uuid.uuid4()
+    course_id = uuid.uuid4()
+    instructor_id = uuid.uuid4()
+    student_id = uuid.uuid4()
+    outsider_id = uuid.uuid4()
+    now = datetime.now(timezone.utc)
+
+    fake_classroom = MagicMock()
+    fake_classroom.id = classroom_id
+    fake_classroom.institution_id = inst_id
+    fake_classroom.course_id = course_id
+    fake_classroom.lesson_id = None
+    fake_classroom.instructor_id = instructor_id
+    fake_classroom.title = "Live Sync"
+    fake_classroom.description = None
+    fake_classroom.scheduled_start = None
+    fake_classroom.scheduled_end = None
+    fake_classroom.actual_start = None
+    fake_classroom.actual_end = None
+    fake_classroom.status = "LIVE"
+    fake_classroom.provider = "dev"
+    fake_classroom.settings = {}
+    fake_classroom.created_at = now
+    fake_classroom.active_session_id = None
+    fake_classroom.active_session_code = None
+    fake_classroom.sessions = []
+
+    mock_service = MagicMock()
+    mock_service.get_classroom = AsyncMock(return_value=fake_classroom)
+    mock_service.repo.is_user_enrolled = AsyncMock(return_value=True)
+    mock_service.repo.is_institution_member = AsyncMock(return_value=False)
+
+    res = await get_classroom(classroom_id=classroom_id, user_id=student_id, service=mock_service)
+    assert res["success"] is True
+
+    mock_service.repo.is_user_enrolled = AsyncMock(return_value=False)
+    with pytest.raises(HTTPException) as exc_info:
+        await get_classroom(classroom_id=classroom_id, user_id=outsider_id, service=mock_service)
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_join_ticket_preserves_denied_status_on_poll(classroom_service):
+    from app.models.classroom import AdmissionStatus
+
+    classroom_id = uuid.uuid4()
+    student_id = uuid.uuid4()
+    fake_classroom = MagicMock(id=classroom_id, course_id=None, instructor_id=uuid.uuid4(), settings={"waiting_room_enabled": True})
+    fake_session = MagicMock(id=uuid.uuid4(), session_code="lnx-deny")
+    denied_participant = MagicMock(admission_status=AdmissionStatus.DENIED)
+
+    classroom_service.repo.get_classroom_by_id = AsyncMock(return_value=fake_classroom)
+    classroom_service.repo.get_active_session_for_classroom = AsyncMock(return_value=fake_session)
+    classroom_service.repo.get_participant = AsyncMock(return_value=denied_participant)
+    classroom_service.repo.upsert_participant = AsyncMock()
+    classroom_service.media_provider.generate_token = AsyncMock()
+
+    res = await classroom_service.create_join_ticket(
+        classroom_id=classroom_id,
+        user_id=student_id,
+        user_email="s@learniox.com",
+        display_name="Denied Student",
+        avatar_url=None,
+    )
+    assert res["admission_status"] == "DENIED"
+    assert res["media_token"] is None
+
+

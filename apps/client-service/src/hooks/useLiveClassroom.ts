@@ -57,7 +57,7 @@ export function useClassrooms(filters?: {
   });
 }
 
-export function useSessionParticipants(sessionId: string) {
+export function useSessionParticipants(sessionId: string, enabled = true) {
   return useQuery({
     queryKey: ['live-participants', sessionId],
     queryFn: async () => {
@@ -66,12 +66,12 @@ export function useSessionParticipants(sessionId: string) {
       )) as unknown as ApiResponse<{ total: number; items: ClassroomParticipant[] }>;
       return res.data.items;
     },
-    enabled: Boolean(sessionId),
+    enabled: Boolean(sessionId) && enabled,
     refetchInterval: 10000,
   });
 }
 
-export function useSessionChat(sessionId: string) {
+export function useSessionChat(sessionId: string, enabled = true) {
   return useQuery({
     queryKey: ['live-chat', sessionId],
     queryFn: async () => {
@@ -80,11 +80,11 @@ export function useSessionChat(sessionId: string) {
       )) as unknown as ApiResponse<{ items: ChatMessage[] }>;
       return res.data.items;
     },
-    enabled: Boolean(sessionId),
+    enabled: Boolean(sessionId) && enabled,
   });
 }
 
-export function useSessionPolls(sessionId: string) {
+export function useSessionPolls(sessionId: string, enabled = true) {
   return useQuery({
     queryKey: ['live-polls', sessionId],
     queryFn: async () => {
@@ -93,12 +93,12 @@ export function useSessionPolls(sessionId: string) {
       )) as unknown as ApiResponse<{ items: Poll[] }>;
       return res.data.items;
     },
-    enabled: Boolean(sessionId),
+    enabled: Boolean(sessionId) && enabled,
     refetchInterval: 5000,
   });
 }
 
-export function useSessionQnA(sessionId: string) {
+export function useSessionQnA(sessionId: string, enabled = true) {
   return useQuery({
     queryKey: ['live-qna', sessionId],
     queryFn: async () => {
@@ -107,7 +107,7 @@ export function useSessionQnA(sessionId: string) {
       )) as unknown as ApiResponse<{ items: QnAQuestion[] }>;
       return res.data.items;
     },
-    enabled: Boolean(sessionId),
+    enabled: Boolean(sessionId) && enabled,
   });
 }
 
