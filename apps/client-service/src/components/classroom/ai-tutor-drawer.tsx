@@ -49,6 +49,27 @@ const TONE_LABELS: Record<ExplanationTone, { label: string; icon: string; desc: 
   detailed: { label: "Detailed", icon: "📚", desc: "Comprehensive in-depth theory" },
 }
 
+function renderFormattedText(text: string): React.ReactNode {
+  const segments = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  return segments.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-foreground">
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code key={idx} className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
+          {part.slice(1, -1)}
+        </code>
+      )
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>
+  })
+}
+
 export function AITutorDrawer({
   isOpen,
   onClose,
@@ -107,6 +128,13 @@ export function AITutorDrawer({
   const [isLoading, setIsLoading] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const abortControllerRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort()
+    }
+  }, [])
 
   // Auto-scroll to bottom of messages
   useEffect(() => {
@@ -159,7 +187,9 @@ export function AITutorDrawer({
     }
 
     // Attempt real-time SSE streaming from /api/v1/ai/tutor/ask/stream
+    abortControllerRef.current?.abort()
     const abortController = new AbortController()
+    abortControllerRef.current = abortController
     try {
       const response = await fetch("/api/v1/ai/tutor/ask/stream", {
         method: "POST",
@@ -228,11 +258,15 @@ export function AITutorDrawer({
             }
           }
         }
-        if (!finished) throw new Error("Tutor response interrupted")
+        if (abortController.signal.aborted) return
+        if (!finished || !streamedText.trim()) throw new Error("Tutor response interrupted")
         setIsLoading(false)
         return
       }
     } catch {
+      if (abortController.signal.aborted) {
+        return
+      }
       if (streamedText) {
         setMessages((prev) => prev.map((m) => m.id === tutorMsgId ? { ...m, text: streamedText + "\n\nThe response was interrupted. Please try again." } : m))
         setIsLoading(false)
@@ -242,6 +276,10 @@ export function AITutorDrawer({
       // Stream fetch failed, fall through to fallback
     }
 
+    if (abortController.signal.aborted) {
+      return
+    }
+
     // Synchronous fallback if streaming is unavailable
     try {
       const res = await apiClient.post<any, ApiResponse<{
@@ -249,7 +287,12 @@ export function AITutorDrawer({
         confidence?: number
         suggested_followups?: string[]
         citations?: string[]
-      }>>("/ai/tutor/ask", requestBody, institutionId ? { headers: { "X-Institution-ID": institutionId } } : undefined)
+      }>>("/ai/tutor/ask", requestBody, {
+        signal: abortController.signal,
+        ...(institutionId ? { headers: { "X-Institution-ID": institutionId } } : {}),
+      })
+
+      if (abortController.signal.aborted) return
 
       const tutorData = res.data
       const tutorMessage: TutorMessage = {
@@ -264,6 +307,7 @@ export function AITutorDrawer({
 
       setMessages((prev) => [...prev, tutorMessage])
     } catch {
+      if (abortController.signal.aborted) return
       const fallbackMessage: TutorMessage = {
         id: `tutor-fb-${Date.now()}`,
         sender: "tutor",
@@ -273,11 +317,14 @@ export function AITutorDrawer({
       }
       setMessages((prev) => [...prev, fallbackMessage])
     } finally {
-      setIsLoading(false)
+      if (!abortController.signal.aborted) setIsLoading(false)
     }
   }
 
   const handleClearHistory = () => {
+    abortControllerRef.current?.abort()
+    abortControllerRef.current = null
+    setIsLoading(false)
     setMessages([
       {
         id: `welcome-${Date.now()}`,
@@ -292,6 +339,12 @@ export function AITutorDrawer({
     ])
     toast.info("Tutor conversation restarted.")
   }
+
+  const hasStreamingTutorText =
+    isLoading &&
+    messages.length > 0 &&
+    messages[messages.length - 1]?.sender === "tutor" &&
+    messages[messages.length - 1].text.trim().length > 0
 
   if (!isOpen) return null
 
@@ -411,7 +464,9 @@ export function AITutorDrawer({
 
       {/* Messages Scroll Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.map((msg) => (
+        {messages
+          .filter((msg) => !(isLoading && msg.sender === "tutor" && msg.text.trim().length === 0))
+          .map((msg) => (
           <div
             key={msg.id}
             className={cn(
@@ -423,7 +478,7 @@ export function AITutorDrawer({
             <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground px-1">
               {msg.sender === "tutor" ? (
                 <>
-                  <Bot className="size-3 text-indigo-400" />
+                  <Bot className="size-3 text-primary" />
                   <span className="font-semibold text-foreground">LearnioX AI Tutor</span>
                 </>
               ) : (
@@ -442,8 +497,8 @@ export function AITutorDrawer({
                   : "bg-card border border-border/80 text-foreground rounded-bl-xs"
               )}
             >
-              <div className="whitespace-pre-wrap leading-relaxed">
-                {msg.text}
+              <div className="whitespace-pre-wrap leading-relaxed break-words">
+                {msg.sender === "tutor" ? renderFormattedText(msg.text) : msg.text}
               </div>
 
               {/* Citations */}
@@ -472,9 +527,9 @@ export function AITutorDrawer({
                       key={idx}
                       type="button"
                       onClick={() => handleSendMessage(followup)}
-                      className="group flex items-center justify-between text-left px-3 py-1.5 rounded-lg bg-card/60 hover:bg-card border border-border/60 hover:border-primary/40 text-[11px] text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+                      className="group flex items-center justify-between gap-2 text-left px-3 py-2 rounded-lg bg-card/60 hover:bg-card border border-border/60 hover:border-primary/40 text-[11px] text-muted-foreground hover:text-foreground transition-all cursor-pointer"
                     >
-                      <span className="truncate pr-2">{followup}</span>
+                      <span className="leading-snug whitespace-normal break-words">{followup}</span>
                       <ChevronRight className="size-3 text-muted-foreground group-hover:text-primary shrink-0 transition-transform group-hover:translate-x-0.5" />
                     </button>
                   ))}
@@ -484,10 +539,10 @@ export function AITutorDrawer({
           </div>
         ))}
 
-        {isLoading && (
+        {isLoading && !hasStreamingTutorText && (
           <div className="flex flex-col gap-1.5 mr-auto items-start max-w-[85%]">
             <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground px-1">
-              <Bot className="size-3 text-indigo-400" />
+              <Bot className="size-3 text-primary" />
               <span className="font-semibold text-foreground">LearnioX AI Tutor</span>
               <span>•</span>
               <span>Thinking...</span>
