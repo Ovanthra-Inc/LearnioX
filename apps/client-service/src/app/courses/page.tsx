@@ -82,7 +82,6 @@ function CoursesContent() {
     const timer = setTimeout(() => setSearch(searchQuery.trim()), 300)
     return () => clearTimeout(timer)
   }, [searchQuery])
-  const { courses: allCourses, isLoading, error } = useCourses({ search })
 
   // Dynamic course categories fetched directly from PostgreSQL database
   const { data: dbCategories = [] } = useQuery({
@@ -96,6 +95,35 @@ function CoursesContent() {
       }
     },
   })
+
+  // Resolve selected category slug (or UUID) to backend Category UUID for server-side filtering
+  const resolvedCategoryId = useMemo(() => {
+    if (selectedCategory === "all") return undefined
+    const matched = dbCategories.find(
+      (cat: any) => cat.slug === selectedCategory || cat.id === selectedCategory
+    )
+    if (matched?.id) return String(matched.id)
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selectedCategory)) {
+      return selectedCategory
+    }
+    return undefined
+  }, [dbCategories, selectedCategory])
+
+  // Unfiltered catalog query (up to 100) for facet counts, plus server-filtered query when category/level active
+  const { courses: catalogCourses, isLoading: isCatalogLoading, error: catalogError } = useCourses({
+    search,
+    limit: 100,
+  })
+  const { courses: filteredServerCourses, isLoading: isFilteredLoading, error: filteredError } = useCourses({
+    search,
+    category: resolvedCategoryId,
+    level: selectedLevel !== "ALL" ? selectedLevel : undefined,
+    limit: 100,
+  })
+  const hasServerFilter = Boolean(resolvedCategoryId) || selectedLevel !== "ALL"
+  const allCourses = hasServerFilter ? filteredServerCourses : catalogCourses
+  const isLoading = hasServerFilter ? isFilteredLoading : isCatalogLoading
+  const error = hasServerFilter ? filteredError : catalogError
 
   // Sync local filter state when URL searchParams change externally (e.g. Link click, Back/Forward)
   const currentSearchParamsStr = searchParams.toString()
@@ -155,13 +183,14 @@ function CoursesContent() {
   // Dynamic categories list with live course counts derived directly from PostgreSQL
   const categoriesList = useMemo(() => {
     const list = [
-      { id: "all", label: "All Categories", count: allCourses.length },
+      { id: "all", label: "All Categories", count: catalogCourses.length },
     ]
     if (dbCategories.length > 0) {
       dbCategories.forEach((cat: any) => {
         const slug = cat.slug
-        const count = allCourses.filter((course) => {
+        const count = catalogCourses.filter((course) => {
           return (
+            course.category?.id === cat.id ||
             (course as any).category_slug === slug ||
             (course as any).category_id === cat.id ||
             (slug === "full-stack" && (course.title.toLowerCase().includes("full-stack") || course.title.toLowerCase().includes("react"))) ||
@@ -177,9 +206,9 @@ function CoursesContent() {
       })
     }
     return list
-  }, [dbCategories, allCourses])
+  }, [dbCategories, catalogCourses])
 
-  // Filter courses by search, category, level, price, and duration
+  // Apply client-side price/duration/sort refinements (and fallback category/level matching only if server filter didn't resolve)
   const filteredCourses = useMemo(() => {
     let result = allCourses.filter((course) => {
       // Search matching
@@ -194,10 +223,11 @@ function CoursesContent() {
         course.level?.toUpperCase() === selectedLevel ||
         course.level === "ALL LEVELS"
 
-      // Dynamic Category matching against database slugs
+      // Skip keyword fallback when PostgreSQL already filtered by category UUID
       let matchesCategory = true
-      if (selectedCategory !== "all") {
+      if (selectedCategory !== "all" && !resolvedCategoryId) {
         matchesCategory =
+          course.category?.id === selectedCategory ||
           (course as any).category_slug === selectedCategory ||
           (course as any).category_id === selectedCategory ||
           (selectedCategory === "full-stack" && (course.title.toLowerCase().includes("full-stack") || course.title.toLowerCase().includes("react"))) ||
@@ -237,7 +267,7 @@ function CoursesContent() {
     }
 
     return result
-  }, [allCourses, searchQuery, selectedCategory, selectedLevel, selectedPrice, selectedDuration, selectedSort])
+  }, [allCourses, searchQuery, selectedCategory, resolvedCategoryId, selectedLevel, selectedPrice, selectedDuration, selectedSort])
 
   // Pagination calculation
   const totalPages = Math.max(1, Math.ceil(filteredCourses.length / ITEMS_PER_PAGE))

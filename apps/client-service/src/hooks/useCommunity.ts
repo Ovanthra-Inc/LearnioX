@@ -16,6 +16,7 @@ import { toast } from "sonner"
 export interface UseCommunityOptions {
   institutionId?: string
   courseId?: string
+  preferredCourseId?: string
 }
 
 export function useCommunity(
@@ -37,6 +38,7 @@ export function useCommunity(
 
   const institutionId = options?.institutionId
   const courseId = options?.courseId
+  const preferredCourseId = options?.preferredCourseId
 
   // ─── 1. Query Channels ──────────────────────────────────────────────────────
   const {
@@ -69,10 +71,19 @@ export function useCommunity(
   useEffect(() => {
     if (initialChannelId && channelsData.some((c) => c.id === initialChannelId)) {
       setActiveChannelId(initialChannelId)
-    } else if (channelsData.length > 0 && (!activeChannelId || !channelsData.some((c) => c.id === activeChannelId))) {
+    } else if (preferredCourseId) {
+      const courseChannel = channelsData.find(
+        (c) => c.courseId === preferredCourseId || (c as any).course_id === preferredCourseId
+      )
+      if (courseChannel) {
+        setActiveChannelId(courseChannel.id)
+        return
+      }
+    }
+    if (channelsData.length > 0 && (!activeChannelId || !channelsData.some((c) => c.id === activeChannelId))) {
       setActiveChannelId(channelsData[0].id)
     }
-  }, [initialChannelId, channelsData, activeChannelId])
+  }, [initialChannelId, preferredCourseId, channelsData, activeChannelId])
 
   const activeChannel = useMemo(() => {
     return channelsData.find((c) => c.id === activeChannelId) || channelsData[0] || null

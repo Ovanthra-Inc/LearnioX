@@ -85,14 +85,6 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
 
   const theme = thumbnailThemes[index % thumbnailThemes.length]
 
-  // Map course id / slug to community channel id
-  const communityChannelId =
-    course.id === "c2" || course.slug?.includes("ai")
-      ? "comm-ai-rag"
-      : course.id === "c3" || course.slug?.includes("devops")
-      ? "comm-dist-sys"
-      : "comm-fullstack"
-
   return (
     <article className="group relative flex flex-col sm:flex-row items-stretch overflow-hidden rounded-xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs transition-all duration-200 hover:border-primary/50 hover:shadow-md gap-4 sm:gap-5">
       {/* LEFT: Course Thumbnail Section */}
@@ -196,7 +188,7 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
           <div className="flex items-center gap-2">
             {/* Community Connect Icon Button */}
             <Link
-              href={`/community?channel=${communityChannelId}`}
+              href={`/community?course=${encodeURIComponent(course.id)}`}
               title="Connect to Course Community Channel"
               className="relative z-10 inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary shadow-2xs hover:bg-primary hover:text-primary-foreground transition-all cursor-pointer"
             >

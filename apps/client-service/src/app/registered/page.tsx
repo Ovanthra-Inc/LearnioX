@@ -64,107 +64,7 @@ interface EnrolledCourse {
   status: "IN_PROGRESS" | "COMPLETED"
   certificateId?: string
   certificateIssuedAt?: string
-  communityChannelId: string
 }
-
-const REGISTERED_COURSES: EnrolledCourse[] = [
-  {
-    id: "enr-1",
-    courseId: "c1",
-    title: "Full-Stack Web Development & Microservices Mastery",
-    slug: "full-stack-microservices",
-    subtitle: "Next.js 14, Python FastAPI, PostgreSQL 16, Redis and Docker multi-tenant architectures.",
-    institutionName: "Ovanthra Institute of Technology",
-    level: "INTERMEDIATE",
-    thumbnailTheme: {
-      bg: "from-blue-600/20 via-indigo-600/20 to-purple-600/20",
-      border: "border-indigo-500/30",
-      iconColor: "text-indigo-400",
-      accent: "bg-indigo-500/10 text-indigo-400",
-    },
-    totalModules: 8,
-    totalLessons: 32,
-    completedLessons: 22,
-    progressPercentage: 68,
-    lastAccessedLesson: "Module 4: Docker Compose & Ingress Routing",
-    lastAccessedAt: "2 hours ago",
-    status: "IN_PROGRESS",
-    communityChannelId: "comm-fullstack",
-  },
-  {
-    id: "enr-2",
-    courseId: "c2",
-    title: "Applied AI, LLMs & Retrieval Augmented Generation (RAG)",
-    slug: "applied-ai-llm-rag",
-    subtitle: "Enterprise vectors, pgvector, LangChain pipelines, fine-tuning and agentic AI systems.",
-    institutionName: "Ovanthra Institute of Technology",
-    level: "ADVANCED",
-    thumbnailTheme: {
-      bg: "from-purple-600/20 via-fuchsia-600/20 to-pink-600/20",
-      border: "border-fuchsia-500/30",
-      iconColor: "text-fuchsia-400",
-      accent: "bg-fuchsia-500/10 text-fuchsia-400",
-    },
-    totalModules: 6,
-    totalLessons: 24,
-    completedLessons: 9,
-    progressPercentage: 38,
-    lastAccessedLesson: "Module 2: Chunking Strategies & Vector Distance Metrics",
-    lastAccessedAt: "Yesterday",
-    status: "IN_PROGRESS",
-    communityChannelId: "comm-ai-rag",
-  },
-  {
-    id: "enr-3",
-    courseId: "c3",
-    title: "Distributed Systems & Cloud DevOps Engineering",
-    slug: "distributed-systems-devops",
-    subtitle: "Kubernetes orchestration, automated CI/CD pipelines, Nginx ingress proxy and observability.",
-    institutionName: "Global Cloud Engineering Academy",
-    level: "ALL LEVELS",
-    thumbnailTheme: {
-      bg: "from-emerald-600/20 via-teal-600/20 to-cyan-600/20",
-      border: "border-emerald-500/30",
-      iconColor: "text-emerald-400",
-      accent: "bg-emerald-500/10 text-emerald-400",
-    },
-    totalModules: 7,
-    totalLessons: 28,
-    completedLessons: 28,
-    progressPercentage: 100,
-    lastAccessedLesson: "Module 7: Capstone Cluster Deployment & Blue-Green Rollouts",
-    lastAccessedAt: "Aug 15, 2026",
-    status: "COMPLETED",
-    certificateId: "LX-CERT-2026-98214",
-    certificateIssuedAt: "August 15, 2026",
-    communityChannelId: "comm-dist-sys",
-  },
-  {
-    id: "enr-4",
-    courseId: "c4",
-    title: "High Performance Database Design & Indexing",
-    slug: "high-performance-database-design",
-    subtitle: "PostgreSQL 16 tuning, async SQLAlchemy sessions, connection pooling and execution query plans.",
-    institutionName: "Global Cloud Engineering Academy",
-    level: "INTERMEDIATE",
-    thumbnailTheme: {
-      bg: "from-amber-600/20 via-orange-600/20 to-rose-600/20",
-      border: "border-amber-500/30",
-      iconColor: "text-amber-400",
-      accent: "bg-amber-500/10 text-amber-400",
-    },
-    totalModules: 5,
-    totalLessons: 18,
-    completedLessons: 18,
-    progressPercentage: 100,
-    lastAccessedLesson: "Module 5: B-Tree vs BRIN Indexing Benchmarks",
-    lastAccessedAt: "Aug 10, 2026",
-    status: "COMPLETED",
-    certificateId: "LX-CERT-2026-77312",
-    certificateIssuedAt: "August 10, 2026",
-    communityChannelId: "comm-fullstack",
-  },
-]
 
 export default function RegisteredPage() {
   const router = useRouter()
@@ -259,7 +159,6 @@ export default function RegisteredPage() {
           status: (isCompleted ? "COMPLETED" : "IN_PROGRESS") as "IN_PROGRESS" | "COMPLETED",
           certificateId: certificate?.verification_code,
           certificateIssuedAt: certificate?.issued_at ? new Date(certificate.issued_at).toLocaleDateString() : undefined,
-          communityChannelId: `comm-${enr.course_id.slice(0, 8)}`,
         }
       })
     }
@@ -611,7 +510,7 @@ export default function RegisteredPage() {
 
                         {/* Community Connect Button */}
                         <Link
-                          href={`/community?channel=${course.communityChannelId}`}
+                          href={`/community?course=${encodeURIComponent(course.courseId)}`}
                           className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary px-3 py-1.5 text-xs font-bold shadow-2xs transition-all cursor-pointer"
                         >
                           <MessagesSquare className="size-3.5" />

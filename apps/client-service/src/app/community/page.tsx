@@ -21,6 +21,7 @@ function CommunityContent() {
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth()
   const searchParams = useSearchParams()
   const initialChannelParam = searchParams.get("channel") || undefined
+  const preferredCourseParam = searchParams.get("course") || undefined
 
   // Zero-login public channel browsing allowed per platform vision
   // Authentication is only required when performing member-specific actions
@@ -49,7 +50,7 @@ function CommunityContent() {
     clearHistory,
     blockOrReport,
     createChannel,
-  } = useCommunity(initialChannelParam)
+  } = useCommunity(initialChannelParam, { preferredCourseId: preferredCourseParam })
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [mobileShowChat, setMobileShowChat] = useState(false)

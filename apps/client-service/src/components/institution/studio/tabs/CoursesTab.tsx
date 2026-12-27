@@ -82,7 +82,7 @@ export function CoursesTab({ courses, onCreateCourse, onAddLesson, onPublishCour
                   <Link href={`/courses/${c.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline px-2 py-1">
                     <span>Preview</span><ExternalLink className="size-3" />
                   </Link>
-                  <Link href={`/community?channel=comm-fullstack`} className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-secondary/80">
+                  <Link href={`/community?course=${encodeURIComponent(c.id)}`} className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-secondary/80">
                     <MessageSquare className="size-3 text-primary" /><span>Community</span>
                   </Link>
                 </>
