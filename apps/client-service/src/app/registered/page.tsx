@@ -371,14 +371,14 @@ export default function RegisteredPage() {
             <div className="rounded-2xl border border-border/80 bg-card/60 p-4 sm:p-5 space-y-2 shadow-xs">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="text-xs font-semibold">Certifications</span>
-                <div className="flex size-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <div className="flex size-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                   <Award className="size-3.5" />
                 </div>
               </div>
               <div className="text-2xl sm:text-3xl font-black text-foreground font-sans">
                 {registeredCoursesList.filter((c) => Boolean(c.certificateId)).length}
               </div>
-              <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
                 Only issued certificates are counted
               </p>
             </div>
