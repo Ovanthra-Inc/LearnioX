@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useEffect, useMemo, useState } from "react"
+import { createPortal } from "react-dom"
 import Link from "next/link"
 import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
@@ -301,10 +302,10 @@ export default function BillingPage() {
                 <Receipt className="size-4 text-primary" />
               </div>
               <p className="text-2xl font-bold text-foreground font-mono">
-                {loadingPurchases ? "—" : successfulPurchases.length}
+                {loadingPurchases || purchasesError ? "—" : successfulPurchases.length}
               </p>
               <p className="text-[11px] text-muted-foreground">
-                {purchases.length} total order records
+                {purchasesError ? "Unable to load orders" : `${purchases.length} total order records`}
               </p>
             </div>
 
@@ -314,7 +315,7 @@ export default function BillingPage() {
                 <CreditCard className="size-4 text-success" />
               </div>
               <p className="text-xl font-bold text-foreground font-mono truncate">
-                {loadingPurchases
+                {loadingPurchases || purchasesError
                   ? "—"
                   : spendByCurrency.length === 0
                     ? formatMoney(0, "INR")
@@ -331,7 +332,7 @@ export default function BillingPage() {
                 <Layers className="size-4 text-info" />
               </div>
               <p className="text-2xl font-bold text-foreground font-mono">
-                {loadingSubscriptions ? "—" : activeMemberSubsCount}
+                {loadingSubscriptions || subscriptionsError ? "—" : activeMemberSubsCount}
               </p>
               <p className="text-[11px] text-muted-foreground">
                 Institution membership passes
@@ -344,7 +345,7 @@ export default function BillingPage() {
                 <Building2 className="size-4 text-warning" />
               </div>
               <p className="text-2xl font-bold text-foreground font-mono">
-                {loadingInstitutions ? "—" : institutions.length}
+                {loadingInstitutions || institutionsError ? "—" : institutions.length}
               </p>
               <p className="text-[11px] text-muted-foreground">
                 Organizations with billing control
@@ -704,6 +705,24 @@ export default function BillingPage() {
             </section>
           )}
         </main>
+
+        {selectedPurchase && typeof document !== "undefined" && createPortal(
+          <div data-billing-print className="hidden">
+            <style>{`@media print {
+              body:has(> [data-billing-print]) { overflow: visible !important; }
+              body:has(> [data-billing-print]) > :not([data-billing-print]) { display: none !important; }
+              [data-billing-print] { display: block !important; color: black; background: white; padding: 24px; }
+            }`}</style>
+            <h1>LearnioX Payment Receipt</h1>
+            <p>Course: {courseById.get(selectedPurchase.course_id)?.title || selectedPurchase.course_id}</p>
+            <p>Amount: {formatMoney(selectedPurchase.amount, selectedPurchase.currency)}</p>
+            <p>Status: {selectedPurchase.status}</p>
+            <p>Purchased on: {formatDate(selectedPurchase.created_at)}</p>
+            <p>Order ID: {selectedPurchase.purchase_id}</p>
+            {selectedPurchase.payment_id && <p>Payment reference: {selectedPurchase.payment_id}</p>}
+          </div>,
+          document.body
+        )}
 
         {/* Payment Receipt Modal */}
         <Dialog open={Boolean(selectedPurchase)} onOpenChange={(open) => !open && setSelectedPurchase(null)}>
