@@ -218,8 +218,12 @@ export default function InstitutionCoursesPage() {
           
           {/* Brand & Breadcrumbs */}
           <div className="flex items-center gap-3 min-w-0">
-            <SidebarTrigger className="md:hidden -ml-1 size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer" />
-            <div className="hidden sm:block md:hidden h-4 w-px bg-border/80" />
+            <div className="md:hidden">
+              <div className="flex items-center gap-2.5">
+                <SidebarTrigger className="-ml-1 size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer" />
+                <div className="hidden sm:block h-4 w-px bg-border/80" />
+              </div>
+            </div>
             <Link
               href={`/institution/slug/${slug}`}
               className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors pr-3 border-r border-border shrink-0"

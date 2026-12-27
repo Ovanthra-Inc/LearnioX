@@ -13,6 +13,7 @@ import {
   Sun,
 } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 
 import {
   Avatar,
@@ -41,6 +42,7 @@ export function NavUser({
     avatar: string
   }
 }) {
+  const router = useRouter()
   const { user: authUser, isAuthenticated, logout } = useAuth()
   const { resolvedTheme, setTheme } = useTheme()
 
@@ -77,9 +79,10 @@ export function NavUser({
     avatar: user?.avatar || authUser?.picture || "",
   }
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
+    await logout()
     toast.info("Signed out successfully")
+    router.replace("/login")
   }
 
   const initials = activeUser.name

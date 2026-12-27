@@ -1,7 +1,7 @@
 "use client"
 
 import React from "react"
-import { SidebarTrigger } from "@/components/ui/sidebar"
+import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
 import { NotificationBell } from "@/components/layout/notification-bell"
 import { NavUser } from "@/components/nav-user"
 import { cn } from "@/lib/utils"
@@ -23,6 +23,9 @@ export function AppTopBar({
   showDesktopTrigger = false,
   className,
 }: AppTopBarProps) {
+  const { isMobile } = useSidebar()
+  const showTrigger = showDesktopTrigger || isMobile
+
   return (
     <header
       className={cn(
@@ -31,19 +34,15 @@ export function AppTopBar({
       )}
     >
       <div className="flex min-w-0 items-center gap-2.5">
-        <SidebarTrigger
-          className={cn(
-            "-ml-1 size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer",
-            !showDesktopTrigger && "md:hidden"
-          )}
-        />
-        {(title || left) && (
-          <div
-            className={cn(
-              "hidden sm:block h-4 w-px shrink-0 bg-border/80",
-              !showDesktopTrigger && "md:hidden"
-            )}
-          />
+        {showTrigger && (
+          <div className={showDesktopTrigger ? "flex items-center gap-2.5" : "md:hidden"}>
+            <div className="flex items-center gap-2.5">
+              <SidebarTrigger className="-ml-1 size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer" />
+              {(title || left) && (
+                <div className="hidden sm:block h-4 w-px shrink-0 bg-border/80" />
+              )}
+            </div>
+          </div>
         )}
         {left}
         {!left && title && (
