@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import {
   BookOpen,
   Layers,
@@ -137,7 +136,7 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
               <h3 className="text-sm sm:text-base font-bold tracking-tight text-foreground font-sans group-hover:text-primary transition-colors line-clamp-1">
                 <Link
                   href={`/courses/${course.id}`}
-                  className="after:absolute after:inset-0 after:z-0 focus:outline-none"
+                  className="after:absolute after:inset-0 after:z-0 focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   {course.title}
                 </Link>

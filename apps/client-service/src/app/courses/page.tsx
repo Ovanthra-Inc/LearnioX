@@ -101,6 +101,7 @@ function CoursesContent() {
   const currentSearchParamsStr = searchParams.toString()
   const pendingUrlRef = useRef<string | null>(null)
   const isFirstMountRef = useRef(true)
+  const syncingFromUrlRef = useRef(false)
 
   useEffect(() => {
     if (isFirstMountRef.current) {
@@ -111,20 +112,27 @@ function CoursesContent() {
       pendingUrlRef.current = null
       return
     }
-    const nextSearch = searchParams.get("search") || ""
-    const nextTrack = searchParams.get("track")
+    pendingUrlRef.current = null
+    syncingFromUrlRef.current = true
+    const params = new URLSearchParams(currentSearchParamsStr)
+    const nextSearch = params.get("search") || ""
+    const nextTrack = params.get("track")
     const nextTrackCat = nextTrack && TRACK_MAP[nextTrack] ? TRACK_MAP[nextTrack].category : null
     setSearchQuery(nextSearch)
     setSearch(nextSearch.trim())
-    setSelectedCategory(searchParams.get("category") || nextTrackCat || "all")
-    setSelectedLevel(searchParams.get("level")?.toUpperCase() || "ALL")
-    setSelectedPrice((searchParams.get("price") as any) || "ALL")
-    setSelectedSort((searchParams.get("sort") as any) || "POPULAR")
+    setSelectedCategory(params.get("category") || nextTrackCat || "all")
+    setSelectedLevel(params.get("level")?.toUpperCase() || "ALL")
+    setSelectedPrice((params.get("price") as any) || "ALL")
+    setSelectedSort((params.get("sort") as any) || "POPULAR")
     setCurrentPage(1)
-  }, [currentSearchParamsStr, searchParams])
+  }, [currentSearchParamsStr])
 
   // Keep URL parameters in sync via Next.js router without breaking history state
   useEffect(() => {
+    if (syncingFromUrlRef.current) {
+      syncingFromUrlRef.current = false
+      return
+    }
     if (search !== searchQuery.trim()) return
     const params = new URLSearchParams()
     if (search) params.set("search", search)
