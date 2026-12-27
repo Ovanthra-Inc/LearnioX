@@ -253,6 +253,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         icon: Headphones,
       },
       {
+        title: "Billing",
+        url: "/dashboard/billing",
+        icon: CreditCard,
+      },
+      {
         title: "Settings",
         url: "/dashboard/settings",
         icon: Settings,
