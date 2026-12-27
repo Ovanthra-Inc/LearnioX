@@ -117,7 +117,7 @@ export function QnAPanel({
               <div className="flex items-center justify-between text-[10px] text-muted-foreground">
                 <span>Asked by {q.asker_name}</span>
                 {q.is_answered && (
-                  <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold">
+                  <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold">
                     <CheckCircle className="w-3 h-3" /> Answered
                   </span>
                 )}
@@ -126,7 +126,7 @@ export function QnAPanel({
               {/* Answer Box if answered */}
               {q.is_answered && q.answer_text && (
                 <div className="mt-2 p-2.5 rounded-lg bg-muted/60 border-l-2 border-emerald-500 text-foreground text-xs">
-                  <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold mb-0.5">
+                  <div className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold mb-0.5">
                     {q.answered_by_name || 'Instructor'} Answer:
                   </div>
                   <p className="whitespace-pre-wrap text-muted-foreground">{q.answer_text}</p>
