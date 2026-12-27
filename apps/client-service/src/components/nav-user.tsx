@@ -7,7 +7,10 @@ import {
   CreditCard,
   LogIn,
   LogOut,
+  Moon,
+  Palette,
   Sparkles,
+  Sun,
 } from "lucide-react"
 import Link from "next/link"
 
@@ -26,6 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useAuth } from "@/hooks/useAuth"
+import { useTheme } from "@/providers/ThemeProvider"
 import { toast } from "sonner"
 
 export function NavUser({
@@ -38,16 +42,32 @@ export function NavUser({
   }
 }) {
   const { user: authUser, isAuthenticated, logout } = useAuth()
+  const { resolvedTheme, setTheme } = useTheme()
+
+  const toggleTheme = () => {
+    setTheme(resolvedTheme === "dark" ? "light" : "dark")
+  }
 
   if (!isAuthenticated && !user) {
     return (
-      <Link
-        href="/login"
-        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer shadow-xs"
-      >
-        <LogIn className="size-3.5" />
-        <span>Sign In</span>
-      </Link>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label="Toggle color theme"
+          title={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-secondary transition-colors cursor-pointer shadow-xs"
+        >
+          {resolvedTheme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+        </button>
+        <Link
+          href="/login"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer shadow-xs"
+        >
+          <LogIn className="size-3.5" />
+          <span>Sign In</span>
+        </Link>
+      </div>
     )
   }
 
@@ -132,6 +152,20 @@ export function NavUser({
               <Bell className="mr-2 h-4 w-4" />
               Notifications
             </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link href="/dashboard/settings?cat=appearance">
+              <Palette className="mr-2 h-4 w-4" />
+              Appearance & Themes
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={toggleTheme} className="cursor-pointer">
+            {resolvedTheme === "dark" ? (
+              <Sun className="mr-2 h-4 w-4" />
+            ) : (
+              <Moon className="mr-2 h-4 w-4" />
+            )}
+            {resolvedTheme === "dark" ? "Light Mode" : "Dark Mode"}
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
