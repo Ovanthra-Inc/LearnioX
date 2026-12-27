@@ -109,6 +109,20 @@ apiClient.interceptors.response.use(
       }
     }
 
-    return Promise.reject(error.response?.data || error);
+    if (error.response?.data && typeof error.response.data === 'object') {
+      const data = error.response.data as Record<string, any>;
+      const message =
+        (typeof data.message === 'string' && data.message) ||
+        (typeof data.detail === 'string' && data.detail) ||
+        error.message ||
+        'Request failed';
+      const enriched = Object.assign(new Error(message), data, {
+        status: error.response.status,
+        response: error.response,
+      });
+      return Promise.reject(enriched);
+    }
+
+    return Promise.reject(error);
   }
 );

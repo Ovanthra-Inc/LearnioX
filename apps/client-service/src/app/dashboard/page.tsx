@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/useAuth"
 import { useLearningProgress } from "@/hooks/useLearningProgress"
@@ -20,7 +21,7 @@ import { Loader2, Compass } from "lucide-react"
 export default function Page() {
   const router = useRouter()
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth()
-  const { activeCourse, courses, isLoading: isDataLoading } = useLearningProgress()
+  const { activeCourse, courses, isLoading: isDataLoading, isError: isDataError } = useLearningProgress()
 
   useEffect(() => {
     if (!isAuthLoading && !isAuthenticated) {
@@ -77,6 +78,20 @@ export default function Page() {
                         className="h-36 rounded-xl border border-border bg-card animate-pulse"
                       />
                     ))
+                  ) : isDataError ? (
+                    <div role="alert" className="rounded-xl border border-destructive/40 bg-card p-6 text-center space-y-2">
+                      <p className="text-sm font-semibold text-foreground">Unable to load courses right now.</p>
+                      <Link href="/courses" className="inline-block text-xs font-semibold text-primary hover:underline">
+                        Open course catalog
+                      </Link>
+                    </div>
+                  ) : courses.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-border bg-card/50 p-8 text-center space-y-2">
+                      <p className="text-sm font-semibold text-foreground">No published courses available yet.</p>
+                      <Link href="/courses" className="inline-block text-xs font-semibold text-primary hover:underline">
+                        Explore courses
+                      </Link>
+                    </div>
                   ) : (
                     courses.map((course, idx) => (
                       <CourseFeedItem key={course.id} course={course} index={idx} />

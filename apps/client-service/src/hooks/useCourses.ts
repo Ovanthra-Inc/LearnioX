@@ -29,6 +29,7 @@ export interface CourseListParams {
   limit?: number;
   pageSize?: number;
   category?: string;
+  level?: string;
   search?: string;
 }
 
@@ -36,16 +37,17 @@ export function useCourses(params: CourseListParams = {}) {
   const queryClient = useQueryClient();
   const page = params.page || 1;
   const limit = params.limit || params.pageSize || 20;
-  const { category, search } = params;
+  const { category, level, search } = params;
 
   // List public courses
   const { data: coursesData, isLoading, error } = useQuery({
-    queryKey: ['courses', { page, limit, category, search }],
+    queryKey: ['courses', { page, limit, category, level, search }],
     queryFn: async () => {
       const searchParams = new URLSearchParams();
       searchParams.append('page', String(page));
       searchParams.append('limit', String(limit));
       if (category) searchParams.append('category', category);
+      if (level) searchParams.append('level', level);
       if (search) searchParams.append('search', search);
 
       const res = await apiClient.get<any, ApiResponse<{ items: Course[]; total: number }>>(
