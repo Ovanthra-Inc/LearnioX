@@ -12,6 +12,7 @@ from app.core.exceptions import (
 from app.models.institution import Institution, InstitutionStatus, InstitutionVisibility
 from app.models.module_installation import InstitutionModuleInstallation
 from app.repositories.institution_repository import InstitutionRepository
+from app.repositories.role_repository import RoleRepository
 from app.repositories.storage_repository import StorageRepository
 from app.utils.text import slugify
 from app.schemas.institution import (
@@ -82,8 +83,11 @@ class InstitutionService:
             currency=payload.currency,
         )
 
-        # Create default settings record
+        # Create default settings and seed system RBAC roles for the new institution
         await self.repo.create_default_settings(inst.id)
+        await RoleRepository(self.db).seed_system_roles_for_institution(
+            institution_id=inst.id, created_by=owner_id
+        )
         return await self._to_response(inst)
 
     async def get_institution_by_id(self, institution_id: UUID) -> InstitutionResponse:
@@ -100,7 +104,7 @@ class InstitutionService:
         return await self._to_response(inst)
 
     async def list_my_institutions(self, owner_id: UUID) -> List[InstitutionResponse]:
-        institutions = await self.repo.list_by_owner(owner_id)
+        institutions = await self.repo.list_by_user(owner_id)
         return [await self._to_response(inst) for inst in institutions]
 
     async def list_institutions(

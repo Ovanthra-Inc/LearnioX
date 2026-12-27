@@ -117,6 +117,14 @@ class MemberService:
                 error_code="PENDING_INVITE_EXISTS",
             )
 
+        if payload.role_id is not None:
+            role_repo = RoleRepository(self.db)
+            role = await role_repo.get_role_by_id(payload.role_id, institution_id)
+            if not role:
+                raise NotFoundException(
+                    message="Role not found in this institution", error_code="ROLE_NOT_FOUND"
+                )
+
         token = self.generate_invite_token()
         expires_at = datetime.now(timezone.utc) + timedelta(days=7)
 
@@ -126,6 +134,7 @@ class MemberService:
             invited_by=inviter_id,
             invite_token=token,
             expires_at=expires_at,
+            role_id=payload.role_id,
         )
 
         return InviteResponse(
@@ -192,21 +201,29 @@ class MemberService:
         existing = await self.repo.get_member_by_user_and_inst(
             user_id=user.id, institution_id=invite.institution_id
         )
+        invite_role_id = getattr(invite, "role_id", None)
         if existing:
-            await self.repo.update_member(
-                existing,
-                {
-                    "status": MemberStatus.ACTIVE,
-                    "joined_at": now,
-                    "last_active_at": now,
-                },
-            )
+            update_fields = {
+                "status": MemberStatus.ACTIVE,
+                "joined_at": now,
+                "last_active_at": now,
+            }
+            if invite_role_id is not None:
+                update_fields["role_id"] = invite_role_id
+            member_record = await self.repo.update_member(existing, update_fields)
         else:
-            await self.repo.create_member(
+            member_record = await self.repo.create_member(
                 institution_id=invite.institution_id,
                 user_id=user.id,
                 status=MemberStatus.ACTIVE,
+                role_id=invite_role_id,
             )
+
+        if invite_role_id is not None:
+            role_repo = RoleRepository(self.db)
+            await role_repo.assign_member_role(member_record.id, invite_role_id)
+            from app.cache.redis_client import invalidate_member_perms
+            await invalidate_member_perms(invite.institution_id, user.id)
 
     async def reject_invitation(self, invite_token: str) -> None:
         invite = await self.repo.get_invite_by_token(invite_token)
