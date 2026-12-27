@@ -57,6 +57,7 @@ import {
 } from "@/components/institution/studio/tabs/LecturesTab"
 import { LiveStreamsTab } from "@/components/institution/studio/tabs/LiveStreamsTab"
 import { CoursesTab } from "@/components/institution/studio/tabs/CoursesTab"
+import { LessonMaterialEditor } from "@/components/institution/studio/lesson-material-editor"
 import { PromotionsTab } from "@/components/institution/studio/tabs/PromotionsTab"
 import { MembershipsTab } from "@/components/institution/studio/tabs/MembershipsTab"
 import { TracksTab } from "@/components/institution/studio/tabs/TracksTab"
@@ -91,6 +92,7 @@ export function YouTubeStudioView({
   >(initialStudioTab || "lectures")
   const [isCreatingCourse, setIsCreatingCourse] = useState(false)
   const [courseToAddLesson, setCourseToAddLesson] = useState<string | undefined>()
+  const [materialCourseId, setMaterialCourseId] = useState<string | null>(null)
   const [publishingCourseId, setPublishingCourseId] = useState<string | null>(null)
   const [localLectures, setLocalLectures] = useState<StudioLecture[]>([])
   const [searchQuery, setSearchQuery] = useState("")
@@ -573,6 +575,7 @@ export function YouTubeStudioView({
             setIsUploadModalOpen(true)
           }}
           onPublishCourse={handlePublishCourse}
+          onEditMaterials={setMaterialCourseId}
           publishingCourseId={publishingCourseId}
         />
       )}
@@ -638,6 +641,7 @@ export function YouTubeStudioView({
         initialCourseId={courseToAddLesson}
         onUploadComplete={handleLectureUpload}
       />
+      {materialCourseId && <LessonMaterialEditor courseId={materialCourseId} onClose={() => setMaterialCourseId(null)} />}
 
       <LiveControlRoomModal
         isOpen={isLiveModalOpen}

@@ -188,6 +188,19 @@ class EnrollmentRepository:
         )
         return res.scalars().first()
 
+    async def get_completed_lesson_ids(self, user_id: UUID, course_id: UUID) -> List[UUID]:
+        result = await self.db.execute(
+            select(LessonProgress.lesson_id)
+            .join(Lesson, LessonProgress.lesson_id == Lesson.id)
+            .join(CourseModule, Lesson.module_id == CourseModule.id)
+            .where(
+                LessonProgress.user_id == user_id,
+                CourseModule.course_id == course_id,
+                LessonProgress.status == LessonProgressStatus.COMPLETED,
+            )
+        )
+        return list(result.scalars().all())
+
     async def recalculate_course_progress(
         self, user_id: UUID, course_id: UUID, last_lesson_id: Optional[UUID] = None
     ) -> CourseProgress:

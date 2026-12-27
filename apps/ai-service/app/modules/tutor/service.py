@@ -1,130 +1,65 @@
-import logging
-from typing import Optional
-from app.core.config import settings
-from app.modules.tutor.schemas import DoubtQueryRequest, TutorAnswerResponse
-from app.modules.tutor.prompts import build_tutor_system_prompt
-from app.providers import get_llm_provider
-from app.providers.base import BaseLLMProvider
 import asyncio
 import json
+import logging
+import re
+from typing import Optional
+
+from app.core.config import settings
+from app.modules.tutor.prompts import build_tutor_system_prompt, retrieve_materials
+from app.modules.tutor.schemas import DoubtQueryRequest, TutorAnswerResponse
+from app.providers import get_llm_provider
+from app.providers.base import BaseLLMProvider
 
 logger = logging.getLogger("learniox.ai.modules.tutor.service")
 
 
 class TutorModuleService:
-    """
-    In-classroom 24/7 AI Tutor & Doubt Resolver Service.
-    Integrates with course vector context to answer student queries.
-    """
-
     def __init__(self, provider: Optional[BaseLLMProvider] = None):
         self._provider = provider or get_llm_provider()
 
     async def answer_doubt(self, req: DoubtQueryRequest) -> TutorAnswerResponse:
-        prompt = build_tutor_system_prompt(req)
-        timeout_seconds = getattr(settings, "AI_STREAMING_TIMEOUT_SECONDS", 10.0)
-
-        if self._provider.is_configured and self._provider.provider_name != "mock":
-            try:
-                data = await asyncio.wait_for(
-                    self._provider.generate_json(prompt),
-                    timeout=timeout_seconds,
-                )
-                return TutorAnswerResponse(
-                    doubt_id=req.doubt_id,
-                    answer=data.get("answer", "Here is an explanation of the concept."),
-                    confidence=float(data.get("confidence", 0.95)),
-                    suggested_followups=data.get("suggested_followups", []),
-                    citations=data.get("citations", []),
-                )
-            except asyncio.TimeoutError:
-                logger.warning(
-                    f"LLM tutor answer timed out after {timeout_seconds}s deadline. Falling back to resilience simulation."
-                )
-            except Exception as exc:
-                logger.warning(f"LLM tutor answer failed ({exc}). Falling back to simulation.")
-
-        # Deterministic simulation fallback
-        return TutorAnswerResponse(
+        materials = retrieve_materials(req)
+        unavailable = TutorAnswerResponse(
             doubt_id=req.doubt_id,
-            answer=(
-                f"Great question regarding '{req.student_question}'. In LearnioX courses, this concept is central "
-                "to understanding how distributed systems decouple responsibilities. First, consider how inputs "
-                "propagate through the architecture; second, notice the boundary conditions that maintain consistency."
-            ),
-            confidence=0.90,
-            suggested_followups=[
-                "How does this approach compare with synchronous architectures?",
-                "What failure recovery mechanisms are recommended in high-throughput environments?",
-            ],
-            citations=["Lecture 3: Core Architecture (04:15 - 08:30)"],
+            answer="I cannot find enough supporting course material to answer this question. Try a more specific question or ask your instructor.",
+            confidence=0,
         )
+        if not materials:
+            return unavailable
+        if not self._provider.is_configured or self._provider.provider_name == "mock":
+            return unavailable.model_copy(update={"answer": "The AI tutor is currently unavailable. Please try again later."})
+        try:
+            data = await asyncio.wait_for(
+                self._provider.generate_json(build_tutor_system_prompt(req, materials)),
+                timeout=settings.AI_STREAMING_TIMEOUT_SECONDS,
+            )
+            source_ids = data.get("source_ids", [])
+            used = [m for m in materials if m.id in source_ids]
+            answer = data.get("answer")
+            if not isinstance(answer, str) or not answer.strip() or not used:
+                return unavailable
+            source_text = " ".join(m.text for m in used)
+            answer = re.sub(
+                r"\[\d{1,3}:\d{2}(?::\d{2})?\]",
+                lambda match: match.group() if match.group().strip("[]") in source_text else "",
+                answer,
+            )
+            return TutorAnswerResponse(
+                doubt_id=req.doubt_id,
+                answer=answer,
+                confidence=max(0, min(1, float(data.get("confidence", 0)))),
+                suggested_followups=[s for s in data.get("suggested_followups", []) if isinstance(s, str)][:3],
+                citations=list(dict.fromkeys(m.title for m in used)),
+            )
+        except Exception as exc:
+            logger.warning("Tutor generation failed: %s", type(exc).__name__)
+            return unavailable.model_copy(update={"answer": "The AI tutor is currently unavailable. Please try again later."})
 
     async def stream_doubt(self, req: DoubtQueryRequest):
-        """
-        Stream tutor explanation tokens as Server-Sent Events (SSE).
-        Enforces a 10s deadline on first-token/LLM generation with structured fallback.
-        Emits:
-          data: {"type": "token", "content": "..."}
-          ...
-          data: {"type": "done", "confidence": 0.95, "citations": [...], "suggested_followups": [...]}
-        """
-        prompt = build_tutor_system_prompt(req)
-        answer_data = None
-        timeout_seconds = getattr(settings, "AI_STREAMING_TIMEOUT_SECONDS", 10.0)
-
-        if self._provider.is_configured and self._provider.provider_name != "mock":
-            try:
-                answer_data = await asyncio.wait_for(
-                    self._provider.generate_json(prompt),
-                    timeout=timeout_seconds,
-                )
-            except asyncio.TimeoutError:
-                logger.warning(
-                    f"LLM streaming provider timed out after {timeout_seconds}s deadline. Falling back to structured resilience answer."
-                )
-                answer_data = None
-            except Exception as exc:
-                logger.warning(f"LLM streaming provider failed ({exc}). Using simulated stream.")
-
-        if not answer_data:
-            answer_text = (
-                f"Great question regarding '{req.student_question}'. In this lesson, this concept is central "
-                "to understanding how modular architectures decouple operational boundaries [03:45]. First, consider "
-                "how inputs propagate through each pipeline stage; second, notice the boundary conditions that maintain consistency [08:20]. "
-                "When scaling workloads, isolating failure domains ensures high availability without cascading crashes."
-            )
-            confidence = 0.92
-            citations = [
-                f"Lecture Context [03:45]",
-                f"Architecture Boundaries [08:20]",
-            ]
-            suggested_followups = [
-                "How does this approach compare with synchronous architectures? [11:10]",
-                "What failure recovery mechanisms are recommended in high-throughput environments?",
-            ]
-        else:
-            answer_text = answer_data.get("answer", "Here is an explanation of the concept.")
-            confidence = float(answer_data.get("confidence", 0.95))
-            citations = answer_data.get("citations", [])
-            suggested_followups = answer_data.get("suggested_followups", [])
-
-        # Stream words/tokens smoothly
-        words = answer_text.split(" ")
-        for i, word in enumerate(words):
-            chunk = word + (" " if i < len(words) - 1 else "")
-            payload = json.dumps({"type": "token", "content": chunk})
-            yield f"data: {payload}\n\n"
-            await asyncio.sleep(0.015)
-
-        # Emit completion metadata event
-        done_payload = json.dumps({
-            "type": "done",
-            "confidence": confidence,
-            "citations": citations,
-            "suggested_followups": suggested_followups,
-        })
-        yield f"data: {done_payload}\n\n"
+        result = await self.answer_doubt(req)
+        for word in re.findall(r"\S+\s*", result.answer):
+            yield f"data: {json.dumps({'type': 'token', 'content': word})}\n\n"
+        yield f"data: {json.dumps({'type': 'done', 'confidence': result.confidence, 'citations': result.citations, 'suggested_followups': result.suggested_followups})}\n\n"
 
 
 tutor_module_service = TutorModuleService()
