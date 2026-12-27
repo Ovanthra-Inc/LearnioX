@@ -18,6 +18,11 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
+ARG NEXT_PUBLIC_API_BASE_URL=https://localhost/api/v1
+ARG NEXT_PUBLIC_LIVE_WS_URL=wss://localhost/api/v1/live/ws
+
+ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
+ENV NEXT_PUBLIC_LIVE_WS_URL=${NEXT_PUBLIC_LIVE_WS_URL}
 ENV NEXT_TELEMETRY_DISABLED 1
 ENV NODE_ENV production
 

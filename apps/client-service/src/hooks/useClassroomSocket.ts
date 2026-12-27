@@ -95,10 +95,12 @@ export function useClassroomSocket({
 
     setStatus(retryCountRef.current > 0 ? 'RECONNECTING' : 'CONNECTING');
 
+    const configuredWsBase = process.env.NEXT_PUBLIC_LIVE_WS_URL?.replace(/\/$/, '');
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = window.location.port === '3000' ? `${window.location.hostname}:80` : window.location.host;
+    const host = window.location.port === '3000' ? window.location.hostname : window.location.host;
+    const wsBase = configuredWsBase || `${protocol}//${host}/api/v1/live/ws`;
     const ticketParam = `?ticket=${encodeURIComponent(ticket)}`;
-    const wsUrl = `${protocol}//${host}/api/v1/live/ws/${sessionId}${ticketParam}`;
+    const wsUrl = `${wsBase}/${sessionId}${ticketParam}`;
 
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;

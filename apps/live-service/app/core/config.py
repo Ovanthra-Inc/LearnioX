@@ -89,10 +89,11 @@ class LiveSettings(BaseSettings):
 
     # CORS
     CORS_ORIGINS: List[str] = [
+        "https://localhost",
+        "http://localhost",
         "http://localhost:3000",
         "http://localhost:8000",
         "http://localhost:8080",
-        "http://localhost",
     ]
 
     @model_validator(mode="after")
