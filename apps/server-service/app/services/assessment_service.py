@@ -144,6 +144,38 @@ class AssessmentService:
             return None
         return f"/api/v1/storage/files/{file_id}/preview"
 
+    async def _resolve_institution_id_for_lesson(
+        self,
+        lesson: Optional[object],
+        curriculum_repo: Optional[object] = None,
+        course_repo: Optional[object] = None,
+    ) -> Optional[str]:
+        """Resolve the owning institution UUID string for AI service tenant checks."""
+        if not lesson:
+            return None
+        c_repo = curriculum_repo or self.curriculum_repo
+        crs_repo = course_repo or self.course_repo
+        module = await c_repo.get_module_by_id(lesson.module_id)
+        if not module:
+            return None
+        course = await crs_repo.get_course_by_id(module.course_id)
+        if not course or not getattr(course, "institution_id", None):
+            return None
+        return str(course.institution_id)
+
+    @staticmethod
+    def _build_ai_headers(user_id: UUID, institution_id: Optional[str]) -> Dict[str, str]:
+        headers: Dict[str, str] = {
+            "X-User-ID": str(user_id),
+            "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", "") or "",
+        }
+        if institution_id:
+            headers["X-Institution-ID"] = institution_id
+        rid = __import__("app.core.logging_config", fromlist=["get_request_id"]).get_request_id()
+        if rid:
+            headers["X-Request-ID"] = rid
+        return headers
+
     # Quiz Services
     async def create_quiz(
         self, lesson_id: UUID, user_id: UUID, payload: CreateQuizRequest
@@ -498,15 +530,12 @@ class AssessmentService:
 
         generated_item = None
         try:
+            inst_id = await self._resolve_institution_id_for_lesson(lesson)
             client = get_http_client()
             res = await client.post(
                 f"{ai_service_url}/api/v1/ai/assessments/generate",
                 json=req_payload,
-                headers={
-                    "X-User-ID": str(user_id),
-                    "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
-                    **({"X-Request-ID": rid} if (rid := __import__("app.core.logging_config", fromlist=["get_request_id"]).get_request_id()) else {}),
-                },
+                headers=self._build_ai_headers(user_id, inst_id),
             )
             if res.status_code == 200:
                 resp_json = res.json()
@@ -760,15 +789,13 @@ class AssessmentService:
         }
 
         try:
+            lesson = await self.curriculum_repo.get_lesson_by_id(assignment.lesson_id)
+            inst_id = await self._resolve_institution_id_for_lesson(lesson)
             client = get_http_client()
             res = await client.post(
                 f"{ai_service_url}/api/v1/ai/assessments/grade",
                 json=payload,
-                headers={
-                    "X-User-ID": str(submission.student_id),
-                    "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
-                    **({"X-Request-ID": rid} if (rid := __import__("app.core.logging_config", fromlist=["get_request_id"]).get_request_id()) else {}),
-                },
+                headers=self._build_ai_headers(submission.student_id, inst_id),
             )
             if res.status_code == 200:
                 resp_json = res.json()
@@ -910,16 +937,21 @@ class AssessmentService:
                 }
 
                 # 3. Call AI Service with resilient timeout and connection reuse
+                from app.repositories.curriculum_repository import CurriculumRepository
+                from app.repositories.course_repository import CourseRepository
+
+                c_repo = CurriculumRepository(session)
+                crs_repo = CourseRepository(session)
+                lesson = await c_repo.get_lesson_by_id(assignment.lesson_id)
+                inst_id = await self._resolve_institution_id_for_lesson(
+                    lesson, curriculum_repo=c_repo, course_repo=crs_repo
+                )
                 grade_data = None
                 client = get_http_client()
                 res = await client.post(
                     f"{ai_service_url}/api/v1/ai/assessments/grade",
                     json=payload,
-                    headers={
-                        "X-User-ID": str(sub.student_id),
-                        "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
-                        **({"X-Request-ID": rid} if (rid := __import__("app.core.logging_config", fromlist=["get_request_id"]).get_request_id()) else {}),
-                    },
+                    headers=self._build_ai_headers(sub.student_id, inst_id),
                 )
                 if res.status_code == 200:
                     grade_data = res.json().get("data", {})
@@ -1036,15 +1068,14 @@ class AssessmentService:
 
                 generated_item = None
                 try:
+                    inst_id = await self._resolve_institution_id_for_lesson(
+                        lesson, curriculum_repo=curriculum_repo, course_repo=CourseRepository(session)
+                    )
                     client = get_http_client()
                     res = await client.post(
                         f"{ai_service_url}/api/v1/ai/assessments/generate",
                         json=req_payload,
-                        headers={
-                            "X-User-ID": str(user_id),
-                            "X-Internal-Key": getattr(settings, "INTERNAL_API_KEY", ""),
-                            **({"X-Request-ID": rid} if (rid := __import__("app.core.logging_config", fromlist=["get_request_id"]).get_request_id()) else {}),
-                        },
+                        headers=self._build_ai_headers(user_id, inst_id),
                     )
                     if res.status_code == 200:
                         items = res.json().get("data", {}).get("items", [])

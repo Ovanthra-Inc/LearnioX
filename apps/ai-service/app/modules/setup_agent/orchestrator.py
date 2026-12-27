@@ -231,6 +231,7 @@ class SetupAgentOrchestrator:
         creator_id: Optional[str] = None,
         auth_token: Optional[str] = None,
         request_id: Optional[str] = None,
+        institution_id: Optional[str] = None,
     ) -> SetupAgentResponse:
         """
         Executes each step in the plan via asynchronous inter-service HTTP calls.
@@ -246,6 +247,8 @@ class SetupAgentOrchestrator:
             headers["Authorization"] = f"Bearer {auth_token}"
         if creator_id:
             headers["X-User-ID"] = str(creator_id)
+        if institution_id:
+            headers["X-Institution-ID"] = str(institution_id)
         if settings.INTERNAL_API_KEY:
             headers["X-Internal-Key"] = settings.INTERNAL_API_KEY
 
@@ -256,13 +259,18 @@ class SetupAgentOrchestrator:
                 try:
                     # ── Step 1: Provision Course ───────────────────────────────
                     if step.action == "PROVISION_COURSE":
+                        target_inst_id = step.parameters.get("institution_id") or institution_id
+                        price_val = step.parameters.get("price", 0.0)
                         payload = {
                             "title": step.parameters["title"],
                             "slug": step.parameters["slug"],
                             "description": step.parameters.get("description", ""),
-                            "price": step.parameters.get("price", 0.0),
+                            "price": price_val,
+                            "access_type": step.parameters.get(
+                                "access_type", "PAID" if float(price_val or 0) > 0 else "FREE"
+                            ),
                             "level": step.parameters.get("level", "BEGINNER"),
-                            "institution_id": step.parameters.get("institution_id"),
+                            "institution_id": target_inst_id,
                         }
                         try:
                             res = await self._post_with_retry(
@@ -298,7 +306,7 @@ class SetupAgentOrchestrator:
                                 "type": ch.get("type", "COURSE_CHANNEL"),
                                 "is_public": ch.get("is_public", True),
                                 "course_id": created_entities.get("course_id"),
-                                "institution_id": step.parameters.get("institution_id"),
+                                "institution_id": step.parameters.get("institution_id") or institution_id,
                             }
                             try:
                                 res = await self._post_with_retry(
@@ -334,6 +342,7 @@ class SetupAgentOrchestrator:
                     # ── Step 3: Schedule Live Classroom ────────────────────────
                     elif step.action == "SCHEDULE_LIVE":
                         live_payload = {
+                            "institution_id": step.parameters.get("institution_id") or institution_id,
                             "title": step.parameters["title"],
                             "course_id": created_entities.get("course_id"),
                             "duration_minutes": step.parameters.get("duration_minutes", 90),

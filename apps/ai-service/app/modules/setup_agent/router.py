@@ -38,6 +38,14 @@ async def generate_setup_plan(request: SetupAgentRequest):
     )
 
 
+def _extract_auth_token(http_req: Request) -> str | None:
+    auth_header = http_req.headers.get("authorization", "")
+    token = auth_header.replace("Bearer ", "").strip() if auth_header else ""
+    if not token:
+        token = (http_req.cookies.get("access_token") or "").strip()
+    return token or None
+
+
 @router.post(
     "/execute",
     summary="Execute Turnkey Academy Plan (Saga Multi-Service Provisioning)",
@@ -53,8 +61,8 @@ async def execute_setup_plan(
     """
     user_id = http_req.headers.get("x-user-id")
     request_id = http_req.headers.get("x-request-id")
-    auth_header = http_req.headers.get("authorization", "")
-    auth_token = auth_header.replace("Bearer ", "").strip() if auth_header else None
+    auth_token = _extract_auth_token(http_req)
+    institution_id = http_req.headers.get("x-institution-id")
 
     logger.info(f"Executing setup plan '{request.plan.title}' with {len(request.plan.steps)} steps for user {user_id}")
     result = await orchestrator.execute_plan(
@@ -62,6 +70,7 @@ async def execute_setup_plan(
         creator_id=user_id,
         auth_token=auth_token,
         request_id=request_id,
+        institution_id=institution_id,
     )
     return APIResponse.ok(
         data=result,
@@ -85,13 +94,13 @@ async def generate_and_execute(
     """
     user_id = http_req.headers.get("x-user-id")
     request_id = http_req.headers.get("x-request-id")
-    auth_header = http_req.headers.get("authorization", "")
-    auth_token = auth_header.replace("Bearer ", "").strip() if auth_header else None
+    auth_token = _extract_auth_token(http_req)
+    institution_id = request.institution_id or http_req.headers.get("x-institution-id")
 
     logger.info(f"Autonomous setup invoked for prompt: '{request.prompt[:60]}...'")
     plan = await orchestrator.generate_plan(
         prompt=request.prompt,
-        institution_id=request.institution_id,
+        institution_id=institution_id,
     )
 
     result = await orchestrator.execute_plan(
@@ -99,6 +108,7 @@ async def generate_and_execute(
         creator_id=user_id,
         auth_token=auth_token,
         request_id=request_id,
+        institution_id=institution_id,
     )
     return APIResponse.ok(
         data=result,
