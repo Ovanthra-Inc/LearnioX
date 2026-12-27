@@ -414,6 +414,19 @@ class CurriculumService:
         )
         return await self._to_lesson_content_response(content)
 
+    async def update_lesson_material(
+        self, lesson_id: UUID, user_id: UUID, text_content: Optional[str]
+    ) -> LessonContentResponse:
+        await self._verify_lesson_ownership(lesson_id, user_id)
+        content = await self.repo.get_lesson_content(lesson_id)
+        if not content:
+            raise NotFoundException(message="Content not found", error_code="CONTENT_NOT_FOUND")
+        if content.content_type == ContentType.TEXT and not (text_content or "").strip():
+            raise ValidationException(message="Text content cannot be empty", error_code="MISSING_TEXT_CONTENT")
+        content.text_content = text_content
+        await self.db.flush()
+        return await self._to_lesson_content_response(content)
+
     async def get_content(self, lesson_id: UUID) -> LessonContentResponse:
         content = await self.repo.get_lesson_content(lesson_id)
         if not content:

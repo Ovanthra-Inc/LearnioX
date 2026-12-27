@@ -16,10 +16,11 @@ interface CoursesTabProps {
   onCreateCourse: () => void
   onAddLesson: (courseId: string) => void
   onPublishCourse: (courseId: string) => void
+  onEditMaterials: (courseId: string) => void
   publishingCourseId?: string | null
 }
 
-export function CoursesTab({ courses, onCreateCourse, onAddLesson, onPublishCourse, publishingCourseId }: CoursesTabProps) {
+export function CoursesTab({ courses, onCreateCourse, onAddLesson, onPublishCourse, onEditMaterials, publishingCourseId }: CoursesTabProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -65,6 +66,7 @@ export function CoursesTab({ courses, onCreateCourse, onAddLesson, onPublishCour
             </div>
 
             <div className="flex items-center gap-2">
+              <button type="button" onClick={() => onEditMaterials(c.id)} className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold">Edit transcripts</button>
               {isDraft ? (
                 <>
                   <button type="button" onClick={() => onAddLesson(c.id)} className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-secondary/80">

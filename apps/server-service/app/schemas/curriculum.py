@@ -75,6 +75,10 @@ class AttachContentRequest(BaseModel):
     content_type: str = Field("VIDEO", pattern="^(VIDEO|PDF|FILE|LINK|TEXT)$")
 
 
+class UpdateLessonMaterialRequest(BaseModel):
+    text_content: Optional[str] = Field(..., max_length=200000)
+
+
 class LessonContentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

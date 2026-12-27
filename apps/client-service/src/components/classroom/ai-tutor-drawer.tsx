@@ -37,6 +37,7 @@ interface AITutorDrawerProps {
   lessonId: string
   lessonTitle: string
   lessonContext?: string
+  materials?: { id: string; title: string; text: string }[]
   onSeekVideo?: (seconds: number) => void
 }
 
@@ -48,41 +49,6 @@ const TONE_LABELS: Record<ExplanationTone, { label: string; icon: string; desc: 
   detailed: { label: "Detailed", icon: "📚", desc: "Comprehensive in-depth theory" },
 }
 
-function parseTimestampToSeconds(str: string): number | null {
-  const clean = str.replace(/[\[\]]/g, "").trim()
-  const parts = clean.split(":").map(Number)
-  if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-    return parts[0] * 60 + parts[1]
-  }
-  if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
-    return parts[0] * 3600 + parts[1] * 60 + parts[2]
-  }
-  return null
-}
-
-function renderTextWithTimestamps(text: string, onSeek?: (sec: number) => void) {
-  const regex = /(\[?\b\d{1,2}:\d{2}(?::\d{2})?\b\]?)/g
-  const parts = text.split(regex)
-  return parts.map((part, i) => {
-    const sec = parseTimestampToSeconds(part)
-    if (sec !== null && onSeek) {
-      return (
-        <button
-          key={i}
-          type="button"
-          onClick={() => onSeek(sec)}
-          title={`Seek video to ${part}`}
-          className="inline-flex items-center gap-1 mx-1 px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold bg-primary/15 text-primary hover:bg-primary/25 border border-primary/30 transition-colors cursor-pointer"
-        >
-          <Clock className="size-2.5 inline shrink-0" />
-          <span>{part.replace(/[\[\]]/g, "")}</span>
-        </button>
-      )
-    }
-    return <span key={i}>{part}</span>
-  })
-}
-
 export function AITutorDrawer({
   isOpen,
   onClose,
@@ -92,7 +58,7 @@ export function AITutorDrawer({
   lessonId,
   lessonTitle,
   lessonContext,
-  onSeekVideo,
+  materials = [],
 }: AITutorDrawerProps) {
   // Personalized explanation tone preference
   const [tone, setTone] = useState<ExplanationTone>("socratic")
@@ -128,13 +94,11 @@ export function AITutorDrawer({
       id: "welcome-1",
       sender: "tutor",
       text: `Hello! I'm your LearnioX 24/7 AI Teaching Assistant for **${courseTitle}**. I have context on **${lessonTitle}**. Ask me any conceptual doubt, request an intuitive analogy, or ask for code walkthroughs!`,
-      confidence: 1.0,
       suggested_followups: [
         "What are the core takeaways of this lesson?",
         "Can you explain the main concept with a real-world analogy?",
         "What are common edge cases or anti-patterns to avoid?",
       ],
-      citations: [`Lecture: ${lessonTitle}`],
       timestamp: "Just now",
     },
   ])
@@ -170,13 +134,29 @@ export function AITutorDrawer({
     const tutorMsgId = `tutor-${Date.now()}`
     let streamedText = ""
 
-    // Contextual instruction based on selected tone
-    const toneInstructions: Record<ExplanationTone, string> = {
-      socratic: "[Tone instruction: Socratic mode. Guide the student with leading questions and hints before giving complete answers.]",
-      concise: "[Tone instruction: Concise mode. Be direct, code-centric, and minimize preamble.]",
-      detailed: "[Tone instruction: Detailed mode. Provide comprehensive architectural depth, edge cases, and best practices.]",
+    // Send relevant excerpts so long courses do not produce oversized requests.
+    const terms = new Set(textToSend.toLowerCase().match(/\w{3,}/g) || [])
+    const selectedMaterials = materials.map((material) => {
+      let best = material.text.slice(0, 1600)
+      let score = -1
+      for (let start = 0; start < material.text.length; start += 1200) {
+        const chunk = material.text.slice(start, start + 1600)
+        const words = new Set(chunk.toLowerCase().match(/\w{3,}/g) || [])
+        const overlap = [...terms].filter((term) => words.has(term)).length
+        if (overlap > score) { score = overlap; best = chunk }
+      }
+      return { ...material, text: best, score }
+    }).sort((a, b) => b.score - a.score || Number(b.id === lessonId) - Number(a.id === lessonId))
+      .slice(0, 8).map(({ id, title, text }) => ({ id, title, text }))
+
+    const requestBody = {
+      student_question: textToSend,
+      course_id: courseId,
+      lesson_id: lessonId,
+      explanation_tone: tone,
+      context_snippet: lessonContext || "",
+      materials: selectedMaterials,
     }
-    const augmentedContext = `${lessonContext || `Lesson: ${lessonTitle} in course ${courseTitle}`}\n${toneInstructions[tone]}`
 
     // Attempt real-time SSE streaming from /api/v1/ai/tutor/ask/stream
     const abortController = new AbortController()
@@ -190,19 +170,14 @@ export function AITutorDrawer({
           Accept: "text/event-stream",
           ...(institutionId ? { "X-Institution-ID": institutionId } : {}),
         },
-        body: JSON.stringify({
-          student_question: textToSend,
-          course_id: courseId,
-          lesson_id: lessonId,
-          explanation_tone: tone,
-          context_snippet: augmentedContext,
-        }),
+        body: JSON.stringify(requestBody),
       })
 
       if (response.ok && response.body) {
         const reader = response.body.getReader()
         const decoder = new TextDecoder("utf-8")
         let buffer = ""
+        let finished = false
 
         // Mount initial empty tutor message
         setMessages((prev) => [
@@ -214,8 +189,6 @@ export function AITutorDrawer({
             timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           },
         ])
-        setIsLoading(false)
-
         while (true) {
           const { value, done } = await reader.read()
           if (done) break
@@ -234,6 +207,7 @@ export function AITutorDrawer({
                     prev.map((m) => (m.id === tutorMsgId ? { ...m, text: streamedText } : m))
                   )
                 } else if (eventData.type === "done") {
+                  finished = true
                   setMessages((prev) =>
                     prev.map((m) =>
                       m.id === tutorMsgId
@@ -242,7 +216,7 @@ export function AITutorDrawer({
                             text: streamedText,
                             citations: eventData.citations || [],
                             suggested_followups: eventData.suggested_followups || [],
-                            confidence: eventData.confidence ?? 0.95,
+                            confidence: eventData.confidence ?? 0,
                           }
                         : m
                     )
@@ -254,9 +228,17 @@ export function AITutorDrawer({
             }
           }
         }
+        if (!finished) throw new Error("Tutor response interrupted")
+        setIsLoading(false)
         return
       }
     } catch {
+      if (streamedText) {
+        setMessages((prev) => prev.map((m) => m.id === tutorMsgId ? { ...m, text: streamedText + "\n\nThe response was interrupted. Please try again." } : m))
+        setIsLoading(false)
+        return
+      }
+      setMessages((prev) => prev.filter((m) => m.id !== tutorMsgId))
       // Stream fetch failed, fall through to fallback
     }
 
@@ -267,20 +249,14 @@ export function AITutorDrawer({
         confidence?: number
         suggested_followups?: string[]
         citations?: string[]
-      }>>("/ai/tutor/ask", {
-        student_question: textToSend,
-        course_id: courseId,
-        lesson_id: lessonId,
-        explanation_tone: tone,
-        context_snippet: augmentedContext,
-      }, institutionId ? { headers: { "X-Institution-ID": institutionId } } : undefined)
+      }>>("/ai/tutor/ask", requestBody, institutionId ? { headers: { "X-Institution-ID": institutionId } } : undefined)
 
       const tutorData = res.data
       const tutorMessage: TutorMessage = {
         id: tutorMsgId,
         sender: "tutor",
-        text: tutorData?.answer || "I have analyzed your doubt based on the lecture material.",
-        confidence: tutorData?.confidence ?? 0.95,
+        text: tutorData?.answer || "The tutor could not provide an answer. Please try again.",
+        confidence: tutorData?.confidence ?? 0,
         suggested_followups: tutorData?.suggested_followups || [],
         citations: tutorData?.citations || [],
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
@@ -288,24 +264,11 @@ export function AITutorDrawer({
 
       setMessages((prev) => [...prev, tutorMessage])
     } catch {
-      // Deterministic fallback explanation if offline with tone styling
-      let fallbackText = `Regarding **"${textToSend}"**: In this lecture on **${lessonTitle}**, focus on how state transitions and boundaries are structured [04:15]. Breaking the problem down step-by-step ensures resilience across asynchronous lifecycles [08:30].`
-      if (tone === "socratic") {
-        fallbackText = `Regarding **"${textToSend}"**: In this lesson on **${lessonTitle}**, consider: what condition triggers the state transition at [04:15]? Before writing remediation code, how would you test whether that boundary holds under load [08:30]?`
-      } else if (tone === "concise") {
-        fallbackText = `**Key Takeaway for "${textToSend}"**:\n• Enforce state transition checks at [04:15].\n• Wrap async lifecycle watchers with circuit breaker boundaries [08:30].`
-      }
-
       const fallbackMessage: TutorMessage = {
         id: `tutor-fb-${Date.now()}`,
         sender: "tutor",
-        text: fallbackText,
-        confidence: 0.9,
-        suggested_followups: [
-          "How can I test this behavior with unit tests?",
-          "What is the recommended design pattern here?",
-        ],
-        citations: [`Lesson: ${lessonTitle} [04:15]`],
+        text: "The AI tutor is currently unavailable. Please try again later.",
+        confidence: 0,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       }
       setMessages((prev) => [...prev, fallbackMessage])
@@ -480,7 +443,7 @@ export function AITutorDrawer({
               )}
             >
               <div className="whitespace-pre-wrap leading-relaxed">
-                {renderTextWithTimestamps(msg.text, onSeekVideo)}
+                {msg.text}
               </div>
 
               {/* Citations */}
@@ -489,7 +452,7 @@ export function AITutorDrawer({
                   <Clock className="size-3 text-primary shrink-0" />
                   {msg.citations.map((cite, cIdx) => (
                     <span key={cIdx} className="inline-flex items-center gap-1">
-                      {renderTextWithTimestamps(cite, onSeekVideo)}
+                      {cite}
                       {cIdx < msg.citations!.length - 1 && <span className="opacity-40">•</span>}
                     </span>
                   ))}

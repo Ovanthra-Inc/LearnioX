@@ -392,6 +392,7 @@ class EnrollmentService:
             total_lessons=c_prog.total_lessons,
             progress_percentage=c_prog.progress_percentage,
             last_lesson_id=c_prog.last_lesson_id,
+            completed_lesson_ids=await self.repo.get_completed_lesson_ids(user_id, course_id),
         )
 
     async def get_course_completion(self, user_id: UUID, course_id: UUID) -> CompletionResponse:

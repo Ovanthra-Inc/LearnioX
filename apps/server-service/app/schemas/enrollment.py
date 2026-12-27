@@ -78,6 +78,7 @@ class CourseProgressResponse(BaseModel):
     total_lessons: int
     progress_percentage: float
     last_lesson_id: Optional[UUID] = None
+    completed_lesson_ids: List[UUID] = Field(default_factory=list)
 
 
 class CompletionResponse(BaseModel):

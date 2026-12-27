@@ -24,6 +24,7 @@ from app.schemas.curriculum import (
     ResourceResponse,
     ScheduleLessonRequest,
     UpdateLessonRequest,
+    UpdateLessonMaterialRequest,
 )
 from app.services.access_service import AccessService
 from app.services.curriculum_service import CurriculumService
@@ -227,6 +228,23 @@ async def update_lesson_content(
         lesson_id=lesson_id, user_id=current_user.id, payload=body
     )
     return APIResponse.ok(data=result, message="Lesson content updated successfully")
+
+
+@router.patch(
+    "/lessons/{lesson_id}/material",
+    summary="Update lesson transcript or notes",
+    response_model=APIResponse[LessonContentResponse],
+)
+async def update_lesson_material(
+    lesson_id: UUID,
+    body: UpdateLessonMaterialRequest,
+    current_user: User = Depends(get_current_active_user),
+    service: CurriculumService = Depends(get_curriculum_service),
+):
+    result = await service.update_lesson_material(
+        lesson_id=lesson_id, user_id=current_user.id, text_content=body.text_content
+    )
+    return APIResponse.ok(data=result, message="Lesson material updated successfully")
 
 
 @router.delete(

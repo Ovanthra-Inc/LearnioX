@@ -184,15 +184,10 @@ export function useCourseStructure(courseId: string) {
     queryKey: ['course-structure', courseId],
     queryFn: async () => {
       if (!courseId || courseId === 'default') return null;
-      try {
-        const res = await apiClient.get<any, ApiResponse<CourseStructure>>(
-          `/courses/${courseId}/structure`
-        );
-        return res.data;
-      } catch (e) {
-        console.error('Failed to fetch course structure:', e);
-        return null;
-      }
+      const res = await apiClient.get<any, ApiResponse<CourseStructure>>(
+        `/courses/${courseId}/structure`
+      );
+      return res.data;
     },
     enabled: Boolean(courseId) && courseId !== 'default',
   });
