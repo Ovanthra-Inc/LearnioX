@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useRef } from "react"
 import {
   ArrowLeft,
   Check,
@@ -124,47 +124,140 @@ export function CourseCreateStepper({
   const [hasPendingDraft, setHasPendingDraft] = useState(false)
   const [pendingDraftData, setPendingDraftData] = useState<any>(null)
 
-  // Check for unsaved drafts on mount
+  const draftEndpoint = `/courses/wizard-drafts/${institutionId}`
+  const [legacyConflict, setLegacyConflict] = useState<any>(null)
+  const draftVersion = useRef<number | null>(null)
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  const [draftReady, setDraftReady] = useState(false)
+  const [draftStatus, setDraftStatus] = useState("Loading draft")
+  const blocked = useRef(false)
+  const stopped = useRef(false)
+
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(DRAFT_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (parsed && (parsed.title || parsed.modules?.length > 1)) {
-          setPendingDraftData(parsed)
-          setHasPendingDraft(true)
+    let active = true
+    setDraftReady(false)
+    blocked.current = false
+    stopped.current = false
+    draftVersion.current = null
+    setHasPendingDraft(false)
+    setPendingDraftData(null)
+    setLegacyConflict(null)
+    apiClient.get<any, any>(draftEndpoint).then(res => {
+      if (!active) return
+      const server = res.data
+      draftVersion.current = server?.version ?? null
+      if (server) {
+        setPendingDraftData(server.draft_data)
+        setHasPendingDraft(true)
+      }
+      {
+        try {
+          const legacy = localStorage.getItem(DRAFT_KEY)
+          if (legacy) {
+            const parsed = JSON.parse(legacy)
+            if (parsed && (parsed.title || parsed.modules?.length > 1)) {
+              if (server) setLegacyConflict(parsed)
+              else setPendingDraftData(parsed)
+              setHasPendingDraft(true)
+            }
+          }
+        } catch {
+          toast.error("Existing local draft could not be read.")
         }
       }
-    } catch (e) {
-      console.warn("Failed to read course draft:", e)
-    }
-  }, [DRAFT_KEY])
+      setDraftStatus(server ? "Draft available" : "Ready to restore or save")
+      setDraftReady(true)
+    }).catch(() => {
+      if (!active) return
+      blocked.current = true
+      try {
+        const legacy = localStorage.getItem(DRAFT_KEY)
+        if (legacy) {
+          const parsed = JSON.parse(legacy)
+          if (parsed && (parsed.title || parsed.modules?.length > 1)) {
+            setPendingDraftData(parsed)
+            setHasPendingDraft(true)
+            setDraftStatus("Server draft unavailable; local draft available")
+            return
+          }
+        }
+      } catch {
+        toast.error("Existing local draft could not be read.")
+      }
+      setDraftStatus("Draft load failed; reopen to retry")
+    })
+    return () => { active = false; stopped.current = true }
+  }, [draftEndpoint, DRAFT_KEY])
 
-  // Periodic Auto-Save
-  useEffect(() => {
-    if (!title.trim() && modules.length <= 1) return
-    const draft = {
-      title,
-      tagline,
-      description,
-      category,
-      level,
-      thumbnailUrl,
-      enableCommunitySync,
-      modules,
-      isFree,
-      price,
-      enableCertificate,
-      objectives,
-      visibility,
-      savedAt: new Date().toISOString(),
-    }
+  const snapshot = () => ({
+    title, tagline, description, category, level, thumbnailUrl,
+    enableCommunitySync, modules, isFree, price, enableCertificate,
+    objectives, visibility, step, savedAt: new Date().toISOString(),
+  })
+
+  const clearLegacyDraft = () => {
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
-    } catch (e) {
-      console.warn("Failed to auto-save draft:", e)
+      localStorage.removeItem(DRAFT_KEY)
+    } catch {
+      // The server copy is authoritative once a save succeeds.
     }
-  }, [title, tagline, description, category, level, thumbnailUrl, enableCommunitySync, modules, isFree, price, enableCertificate, objectives, visibility, DRAFT_KEY])
+  }
+
+  const saveDraft = (draft: ReturnType<typeof snapshot>, manual = false) => {
+    saveQueue.current = saveQueue.current.then(async () => {
+      if (stopped.current || blocked.current || !draftReady || hasPendingDraft) {
+        if (manual) toast.error("Resolve or reload the existing draft before saving.")
+        return
+      }
+      setDraftStatus("Saving…")
+      try {
+        const res = await apiClient.put<any, any>(draftEndpoint, {
+          draft_data: draft, version: draftVersion.current,
+        })
+        draftVersion.current = res.data.version
+        setDraftStatus("Saved")
+        clearLegacyDraft()
+        if (manual) toast.success("Draft saved successfully!")
+      } catch (error: any) {
+        const status = error?.response?.status ?? error?.status
+        const conflictDetail = error?.detail ?? error?.response?.data?.detail ?? ""
+        if (
+          status === 409 ||
+          error?.error?.code === "CONFLICT" ||
+          String(conflictDetail).includes("reload before saving")
+        ) {
+          blocked.current = true
+        }
+        setDraftStatus(blocked.current ? "Draft conflict; reopen to reload" : "Save failed; retry")
+        if (manual || blocked.current) toast.error("Draft not saved to server. Keep this page open to preserve your edits.")
+      }
+    })
+    return saveQueue.current
+  }
+
+  useEffect(() => {
+    if (!draftReady || hasPendingDraft || isPublishing || (!title.trim() && modules.length <= 1)) return
+    const timer = setTimeout(() => { void saveDraft(snapshot()) }, 2000)
+    return () => clearTimeout(timer)
+  }, [title, tagline, description, category, level, thumbnailUrl, enableCommunitySync, modules, isFree, price, enableCertificate, objectives, visibility, step, draftReady, hasPendingDraft, isPublishing, draftEndpoint])
+
+  const clearServerDraft = async () => {
+    stopped.current = true
+    await saveQueue.current
+    try {
+      if (draftVersion.current !== null) {
+        await apiClient.delete(draftEndpoint, { params: { version: draftVersion.current } })
+      }
+      draftVersion.current = null
+      clearLegacyDraft()
+      return true
+    } catch {
+      toast.error("Server draft could not be cleared. Reopen to review it.")
+      return false
+    } finally {
+      stopped.current = false
+    }
+  }
 
   // AI Quiz Generation & Thumbnail Upload States
   const [generatingQuizLessonId, setGeneratingQuizLessonId] = useState<string | null>(null)
@@ -363,7 +456,7 @@ export function CourseCreateStepper({
       )
       // Clean up draft after successful publishing
       try {
-        localStorage.removeItem(DRAFT_KEY)
+        await clearServerDraft()
       } catch (e) {
         console.warn("Failed to clear draft:", e)
       }
@@ -418,34 +511,12 @@ export function CourseCreateStepper({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => {
-              const draft = {
-                title,
-                tagline,
-                description,
-                category,
-                level,
-                thumbnailUrl,
-                enableCommunitySync,
-                modules,
-                isFree,
-                price,
-                enableCertificate,
-                objectives,
-                visibility,
-                savedAt: new Date().toISOString(),
-              }
-              try {
-                localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
-                toast.success("Draft saved successfully!")
-              } catch {
-                toast.error("Failed to save draft.")
-              }
-            }}
+            onClick={() => { void saveDraft(snapshot(), true) }}
+            disabled={!draftReady || hasPendingDraft || isPublishing}
             className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 px-3.5 py-1.5 text-xs font-semibold text-foreground transition-colors cursor-pointer"
           >
             <Save className="size-3.5" />
-            <span>Save Draft</span>
+            <span>Save Draft · {draftStatus}</span>
           </button>
 
           {step < 4 ? (
@@ -467,7 +538,7 @@ export function CourseCreateStepper({
             <button
               type="button"
               onClick={handlePublishCourse}
-              disabled={isPublishing}
+              disabled={isPublishing || hasPendingDraft}
               className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-5 py-1.5 text-xs font-bold text-primary-foreground shadow-md transition-transform active:scale-95 cursor-pointer disabled:opacity-50"
             >
               {isPublishing ? (
@@ -499,9 +570,18 @@ export function CourseCreateStepper({
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {legacyConflict && (
+              <button type="button" onClick={() => {
+                setPendingDraftData(legacyConflict)
+                setLegacyConflict(null)
+              }} className="px-2.5 py-1 rounded-lg bg-secondary font-semibold">
+                Select local draft ({legacyConflict.title || "Untitled"})
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
+                const restoringServerDraft = Boolean(legacyConflict)
                 if (pendingDraftData) {
                   if (pendingDraftData.title) setTitle(pendingDraftData.title)
                   if (pendingDraftData.tagline) setTagline(pendingDraftData.tagline)
@@ -514,18 +594,27 @@ export function CourseCreateStepper({
                   if (pendingDraftData.price) setPrice(pendingDraftData.price)
                   if (pendingDraftData.objectives) setObjectives(pendingDraftData.objectives)
                   if (pendingDraftData.visibility) setVisibility(pendingDraftData.visibility)
+                  if (typeof pendingDraftData.enableCommunitySync === "boolean") setEnableCommunitySync(pendingDraftData.enableCommunitySync)
+                  if (typeof pendingDraftData.enableCertificate === "boolean") setEnableCertificate(pendingDraftData.enableCertificate)
+                  if ([1, 2, 3, 4].includes(pendingDraftData.step)) setStep(pendingDraftData.step)
                   toast.success("Course draft restored successfully!")
                 }
+                if (restoringServerDraft) clearLegacyDraft()
+                setLegacyConflict(null)
                 setHasPendingDraft(false)
               }}
               className="px-2.5 py-1 rounded-lg bg-primary text-primary-foreground font-bold hover:bg-primary/90 cursor-pointer"
             >
-              Restore Draft
+              {legacyConflict ? "Restore server draft" : "Restore selected draft"}
             </button>
             <button
               type="button"
-              onClick={() => {
-                localStorage.removeItem(DRAFT_KEY)
+              onClick={async () => {
+                if (legacyConflict) {
+                  toast.error("Choose which draft to restore before discarding.")
+                  return
+                }
+                if (!(await clearServerDraft())) return
                 setHasPendingDraft(false)
                 setPendingDraftData(null)
                 toast.info("Draft discarded.")
@@ -1174,3 +1263,4 @@ export function CourseCreateStepper({
     </div>
   )
 }
+
