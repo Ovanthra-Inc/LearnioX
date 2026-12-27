@@ -7,6 +7,7 @@ import { useLearningProgress } from "@/hooks/useLearningProgress"
 import { AppSidebar } from "@/components/app-sidebar"
 import { NavUser } from "@/components/nav-user"
 import { NotificationBell } from "@/components/layout/notification-bell"
+import { AppTopBar } from "@/components/layout/app-top-bar"
 import { CourseProgressCard } from "@/components/dashboard/course-progress-card"
 import { CourseFeedItem } from "@/components/dashboard/course-feed-item"
 import { DashboardStickyWidget } from "@/components/dashboard/dashboard-sticky-widget"
@@ -39,18 +40,14 @@ export default function Page() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative flex h-svh flex-col overflow-hidden bg-background text-foreground">
-        {/* Mobile Top Avatar Floating Header (Visible on smaller screens) */}
-        <div className="lg:hidden absolute top-3 right-4 z-30 flex items-center gap-2">
-          <NotificationBell />
-          <NavUser />
-        </div>
+        <AppTopBar title="Home" className="lg:hidden" />
 
         {/* Desktop 2-Column Fixed-Viewport Layout */}
         <div className="flex flex-1 h-full overflow-hidden">
           
           {/* CENTER COLUMN: Independently Scrollable Main Feed */}
-          <main className="flex-1 h-full overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden px-4 sm:px-6 lg:px-8 pt-12 sm:pt-14 lg:pt-8 pb-16">
-            <div className="max-w-3xl xl:max-w-4xl mx-auto space-y-6">
+          <main className="flex-1 h-full overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-16">
+            <div className="max-w-4xl mx-auto space-y-6">
               
               {/* 1. Top Featured Course Progress Card */}
               <section aria-label="Current Course Progress">

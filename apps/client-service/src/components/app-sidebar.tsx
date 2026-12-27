@@ -26,6 +26,7 @@ import { useAuth } from "@/hooks/useAuth"
 import { NavMain } from "@/components/nav-main"
 import { NavSecondary } from "@/components/nav-secondary"
 import { SearchModal } from "@/components/search-modal"
+import { BrandLogo } from "@/components/layout/brand-logo"
 import {
   Sidebar,
   SidebarContent,
@@ -119,14 +120,9 @@ function AppSidebarHeader() {
         <div className="flex items-center gap-2 overflow-hidden group-data-[collapsible=icon]:hidden">
           <Link
             href={isAuthenticated ? "/dashboard" : "/"}
-            className="flex items-center gap-2 px-1 py-1 rounded-md text-sidebar-foreground hover:opacity-90 transition-opacity"
+            className="flex items-center px-1 py-1 rounded-md text-sidebar-foreground hover:opacity-90 transition-opacity group"
           >
-            <div className="flex aspect-square size-6 items-center justify-center rounded-md bg-primary text-primary-foreground font-bold shadow-xs">
-              <Sparkles className="size-3.5" />
-            </div>
-            <span className="truncate font-bold font-sans text-base tracking-tight text-sidebar-foreground">
-              Learnio<span className="text-primary font-bold">X</span>
-            </span>
+            <BrandLogo size="sm" />
           </Link>
         </div>
 

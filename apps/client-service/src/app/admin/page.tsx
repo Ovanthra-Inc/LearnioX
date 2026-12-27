@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient, ApiResponse } from "@/lib/api"
 import { useAuth } from "@/hooks/useAuth"
 import { AppSidebar } from "@/components/app-sidebar"
-import { NavUser } from "@/components/nav-user"
+import { AppTopBar } from "@/components/layout/app-top-bar"
 import {
   SidebarInset,
   SidebarProvider,
@@ -238,13 +238,10 @@ export default function AdminConsolePage() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground">
-        {/* Top-Right User Avatar */}
-        <div className="absolute top-4 right-4 sm:right-6 z-30 flex items-center gap-3">
-          <NavUser />
-        </div>
+        <AppTopBar title="Platform Admin" />
 
         {/* Admin Console Container */}
-        <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-16 space-y-8">
+        <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-16 space-y-8">
           
           {/* Header Banner */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/80 pb-6">

@@ -40,7 +40,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { AppSidebar } from '@/components/app-sidebar';
-import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { NavUser } from '@/components/nav-user';
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 
 interface InstitutionCourse {
@@ -207,29 +208,31 @@ export default function InstitutionCoursesPage() {
   };
 
   return (
-    <SidebarProvider defaultOpen={false}>
+    <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground w-full max-w-full overflow-x-clip">
         
         {/* Top Navigation Bar */}
-        <header className="sticky top-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/70">
-        <div className="flex justify-between items-center px-4 sm:px-8 py-3.5 max-w-7xl mx-auto w-full">
+        <header className="sticky top-0 z-50 bg-background/85 backdrop-blur-xl border-b border-border/80">
+        <div className="flex justify-between items-center h-14 px-4 sm:px-6 max-w-7xl mx-auto w-full">
           
           {/* Brand & Breadcrumbs */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <SidebarTrigger className="-ml-1 size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer" />
+            <div className="hidden sm:block h-4 w-px bg-border/80" />
             <Link
               href={`/institution/slug/${slug}`}
-              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors pr-3 border-r border-border"
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors pr-3 border-r border-border shrink-0"
             >
               <ChevronLeft className="size-4" />
-              <span>{institutionName} Profile</span>
+              <span className="hidden sm:inline">{institutionName} Profile</span>
             </Link>
 
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-sm sm:text-base tracking-tight text-foreground font-sans uppercase">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-bold text-sm sm:text-base tracking-tight text-foreground font-sans truncate">
                 {institutionName}
               </span>
-              <span className="text-muted-foreground text-xs hidden sm:inline">/ Course Discovery</span>
+              <span className="text-muted-foreground text-xs hidden sm:inline shrink-0">/ Course Discovery</span>
             </div>
           </div>
 
@@ -250,10 +253,11 @@ export default function InstitutionCoursesPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/dashboard/support"
-              className="px-4 py-2 rounded-lg text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs transition-opacity"
+              className="hidden sm:inline-flex px-3.5 py-1.5 rounded-lg text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs transition-opacity"
             >
               Contact Us
             </Link>
+            <NavUser />
           </div>
 
         </div>

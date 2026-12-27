@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient, ApiResponse } from "@/lib/api"
 import { AppSidebar } from "@/components/app-sidebar"
-import { NavUser } from "@/components/nav-user"
+import { AppTopBar } from "@/components/layout/app-top-bar"
 import {
   SidebarInset,
   SidebarProvider,
@@ -229,19 +229,15 @@ export default function ToolsHubPage() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative flex h-svh flex-col overflow-hidden bg-background text-foreground font-sans">
-        
-        {/* Floating Top Right User Avatar */}
-        <div className="hidden lg:flex absolute top-3 right-4 z-30 items-center gap-2">
-          <NavUser />
-        </div>
+        <AppTopBar title="Tools Hub" />
 
         {/* Scrollable Main Area */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
           
           {/* ========================================================================= */}
           {/* 1. HERO HEADER                                                            */}
           {/* ========================================================================= */}
-          <div className="max-w-6xl mx-auto space-y-4">
+          <div className="max-w-7xl mx-auto space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/80 pb-6">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2.5">
@@ -347,7 +343,7 @@ export default function ToolsHubPage() {
           {/* TAB 1: TOOLS CATALOG VIEW                                                 */}
           {/* ========================================================================= */}
           {activeTab === "catalog" && (
-            <div className="max-w-6xl mx-auto space-y-6">
+            <div className="max-w-7xl mx-auto space-y-6">
               
               {/* Category Filter Pills & Search */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">

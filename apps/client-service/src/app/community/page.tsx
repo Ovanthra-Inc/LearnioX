@@ -4,7 +4,7 @@ import React, { useState, useEffect, Suspense } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/useAuth"
 import { AppSidebar } from "@/components/app-sidebar"
-import { NavUser } from "@/components/nav-user"
+import { AppTopBar } from "@/components/layout/app-top-bar"
 import {
   SidebarInset,
   SidebarProvider,
@@ -71,14 +71,10 @@ function CommunityContent() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative flex h-svh flex-col overflow-hidden bg-background text-foreground">
-        
-        {/* Floating Top Right User Avatar (Clean, no global topbar) */}
-        <div className="hidden lg:flex absolute top-2.5 right-4 z-30 items-center gap-2">
-          <NavUser />
-        </div>
+        <AppTopBar title="Community Channels" />
 
         {/* 3-Column Layout: (App Sidebar -> Channels List -> Telegram Chat Area) */}
-        <div className="flex flex-1 h-full overflow-hidden">
+        <div className="flex flex-1 min-h-0 overflow-hidden">
           
           {/* ========================================================================= */}
           {/* COLUMN 1: Channels List (Middle column in desktop, full screen in mobile) */}

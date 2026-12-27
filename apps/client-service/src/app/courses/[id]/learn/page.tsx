@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { AppSidebar } from "@/components/app-sidebar"
-import { NavUser } from "@/components/nav-user"
+import { AppTopBar } from "@/components/layout/app-top-bar"
 import { AITutorDrawer } from "@/components/classroom/ai-tutor-drawer"
 import {
   SidebarInset,
@@ -631,13 +631,10 @@ export default function CourseLearningWorkspacePage() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground">
-        {/* Top-Right Floating Avatar (No Top Navbar) */}
-        <div className="absolute top-4 right-4 sm:right-6 z-30 flex items-center gap-3">
-          <NavUser />
-        </div>
+        <AppTopBar title="Course Player" />
 
         {/* 2-Column Main Learning Workspace */}
-        <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-14 pb-16">
+        <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-16">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             
             {/* ======================================================== */}
@@ -652,7 +649,7 @@ export default function CourseLearningWorkspacePage() {
                   className="inline-flex items-center gap-2 rounded-lg border border-border/80 bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer shadow-xs"
                 >
                   <ArrowLeft className="size-3.5" />
-                  <span>← Back to Course</span>
+                  <span>Back to Course</span>
                 </Link>
 
                 <button

@@ -19,7 +19,7 @@ import {
   Sparkles,
 } from "lucide-react"
 import { AppSidebar } from "@/components/app-sidebar"
-import { NavUser } from "@/components/nav-user"
+import { AppTopBar } from "@/components/layout/app-top-bar"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -104,34 +104,34 @@ export default function SupportPage() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative flex min-h-svh flex-col bg-background text-foreground">
-        {/* Header */}
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-border/40 bg-background/95 backdrop-blur px-6">
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/dashboard" className="text-xs uppercase tracking-wider font-mono">
-                  Dashboard
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage className="text-xs uppercase tracking-wider font-mono font-bold text-primary">
-                  Support & Help Center
-                </BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-          <div className="flex items-center gap-3">
+        <AppTopBar
+          left={
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem>
+                  <BreadcrumbLink href="/dashboard" className="text-xs font-medium text-muted-foreground hover:text-foreground">
+                    Dashboard
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  <BreadcrumbPage className="text-xs font-semibold text-foreground">
+                    Support & Help Center
+                  </BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
+          }
+          actions={
             <Badge variant="outline" className="hidden sm:inline-flex text-[10px] font-mono border-emerald-500/30 text-emerald-500 gap-1.5">
               <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
               Systems Operational (99.98%)
             </Badge>
-            <NavUser />
-          </div>
-        </header>
+          }
+        />
 
         {/* Main Content */}
-        <main className="flex-1 p-6 md:p-10 max-w-6xl mx-auto w-full space-y-10">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
           {/* Hero Banner */}
           <div className="rounded-xl border border-border/60 bg-gradient-to-br from-card via-card/80 to-primary/5 p-6 md:p-8 relative overflow-hidden">
             <div className="max-w-2xl space-y-3 relative z-10">
