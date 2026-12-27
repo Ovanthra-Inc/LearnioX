@@ -68,14 +68,14 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
     {
       bg: "from-emerald-600/20 via-teal-600/20 to-cyan-600/20",
       border: "border-emerald-500/30",
-      iconColor: "text-emerald-600 dark:text-emerald-400",
-      accent: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+      iconColor: "text-emerald-700 dark:text-emerald-400",
+      accent: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
     },
     {
       bg: "from-amber-600/20 via-orange-600/20 to-rose-600/20",
       border: "border-amber-500/30",
-      iconColor: "text-amber-600 dark:text-amber-400",
-      accent: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+      iconColor: "text-amber-700 dark:text-amber-400",
+      accent: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
     },
     {
       bg: "from-purple-600/20 via-fuchsia-600/20 to-pink-600/20",
