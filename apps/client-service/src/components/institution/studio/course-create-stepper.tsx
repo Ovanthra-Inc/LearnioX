@@ -207,23 +207,32 @@ export function CourseCreateStepper({
       }, { headers: { "X-Institution-ID": institutionId } })
 
       const items = res?.data?.items || []
-      const questions = items.map((it: any) => {
-        const rawOptions = Array.isArray(it.options) ? it.options : []
-        const normalizedOptions = rawOptions.length > 0
-          ? rawOptions.map((o: any) => (typeof o === "string" ? o : o?.text || String(o)))
-          : ["Option A", "Option B", "Option C", "Option D"]
-        const inferredIndex = it.correct_option_index !== undefined
-          ? it.correct_option_index
-          : (rawOptions.length > 0 && it.correct_option_id
-              ? Math.max(0, rawOptions.findIndex((o: any) => o?.id === it.correct_option_id))
-              : 0)
-        return {
-          question: it.question || it.instructions || it.title || it.prompt || "Concept Check",
-          options: normalizedOptions,
-          correct_option_index: inferredIndex,
-          explanation: it.rubric_guidelines || it.reference_solution || it.explanation || "Correct answer based on course context.",
-        }
-      })
+      const questions = items
+        .map((it: any) => {
+          const rawOptions = Array.isArray(it.options) ? it.options : []
+          const options = rawOptions
+            .map((option: any) => (typeof option === "string" ? option : option?.text || ""))
+            .filter((option: string) => option.trim().length > 0)
+          const correctOptionIndex = Number.isInteger(it.correct_option_index)
+            ? it.correct_option_index
+            : (it.correct_option_id
+                ? rawOptions.findIndex((option: any) => option?.id === it.correct_option_id)
+                : -1)
+
+          return {
+            question: String(it.question || it.instructions || it.title || it.prompt || "").trim(),
+            options,
+            correct_option_index: correctOptionIndex,
+            explanation: it.rubric_guidelines || it.reference_solution || it.explanation || undefined,
+          }
+        })
+        .filter((question: any) =>
+          question.question.length >= 3 &&
+          question.options.length >= 2 &&
+          Number.isInteger(question.correct_option_index) &&
+          question.correct_option_index >= 0 &&
+          question.correct_option_index < question.options.length
+        )
 
       setModules((prev) =>
         prev.map((m) => {
@@ -237,7 +246,11 @@ export function CourseCreateStepper({
         })
       )
 
-      toast.success(`Generated ${questions.length} questions for "${lesTitle}"! ✨`, { id: toastId })
+      if (questions.length > 0) {
+        toast.success(`Generated ${questions.length} questions for "${lesTitle}"! ✨`, { id: toastId })
+      } else {
+        toast.error("AI returned no valid questions. Please retry before publishing this quiz.", { id: toastId })
+      }
     } catch (error) {
       console.error("AI quiz generation failed:", error)
       toast.error("AI quiz generation failed. Please retry; no placeholder questions were added.", { id: toastId })
@@ -343,39 +356,100 @@ export function CourseCreateStepper({
 
       if (course?.id) {
         createdCourseId = course.id
+        const plannedLessonCount = modules.reduce((count, mod) => count + mod.lessons.length, 0)
+        let publishedLessonCount = 0
+
         for (const mod of modules) {
           const createdMod = await createModule({
             courseId: course.id,
             title: mod.title,
             is_free: isFree,
           })
-          if (createdMod?.id) {
-            for (const les of mod.lessons) {
-              const createdLesson = await createLesson({
-                moduleId: createdMod.id,
-                courseId: course.id,
-                title: les.title,
-                lesson_type: les.type,
-                visibility: isFree ? "PUBLIC" : "ENROLLED",
-                is_preview: false,
-              })
-              if (createdLesson?.id) {
-                await attachLessonContent({
-                  lessonId: createdLesson.id,
-                  textContent: les.generatedQuestions
-                    ? JSON.stringify(les.generatedQuestions)
-                    : `${les.title} (${les.duration})`,
-                  contentType: "TEXT",
-                })
-                await apiClient.patch(`/lessons/${createdLesson.id}/publish`)
-              }
+          if (!createdMod?.id) {
+            throw new Error(`Module "${mod.title}" could not be created.`)
+          }
+
+          for (const les of mod.lessons) {
+            const createdLesson = await createLesson({
+              moduleId: createdMod.id,
+              courseId: course.id,
+              title: les.title,
+              lesson_type: les.type,
+              visibility: isFree ? "PUBLIC" : "ENROLLED",
+              is_preview: false,
+            })
+            if (!createdLesson?.id) {
+              throw new Error(`Lesson "${les.title}" could not be created.`)
             }
+
+            // Only generated quizzes have real lesson content here. Other lesson types
+            // remain drafts until an instructor attaches their video, file, URL, or assignment.
+            if (les.type !== "QUIZ") continue
+
+            const questions = (les.generatedQuestions || []).filter((question) =>
+              question.question.trim().length >= 3 &&
+              Array.isArray(question.options) &&
+              question.options.length >= 2 &&
+              question.options.every((option) => option.trim().length > 0) &&
+              Number.isInteger(question.correct_option_index) &&
+              (question.correct_option_index as number) >= 0 &&
+              (question.correct_option_index as number) < question.options.length
+            )
+            if (questions.length === 0) continue
+
+            const quizResponse = await apiClient.post<any, any>(
+              `/lessons/${createdLesson.id}/quizzes`,
+              {
+                title: les.title,
+                description: `Interactive quiz for ${les.title}.`,
+                passing_marks: Math.ceil(questions.length * 0.7),
+                total_marks: questions.length,
+                time_limit: 0,
+                attempt_limit: 0,
+                shuffle_questions: false,
+                show_result: true,
+              }
+            )
+            const quiz = quizResponse?.data || quizResponse
+            if (!quiz?.id) {
+              throw new Error(`Quiz "${les.title}" could not be created.`)
+            }
+
+            for (const question of questions) {
+              await apiClient.post(`/quizzes/${quiz.id}/questions`, {
+                question: question.question.trim(),
+                question_type: "MCQ",
+                marks: 1,
+                explanation: question.explanation?.trim() || undefined,
+                options: (question.options || []).map((option, index) => ({
+                  option_text: option.trim(),
+                  is_correct: index === question.correct_option_index,
+                })),
+              })
+            }
+
+            await apiClient.patch(`/quizzes/${quiz.id}/publish`)
+            await attachLessonContent({
+              lessonId: createdLesson.id,
+              textContent: `Quiz: ${les.title}. This lesson contains ${questions.length} interactive questions.`,
+              contentType: "TEXT",
+            })
+            await apiClient.patch(`/lessons/${createdLesson.id}/publish`)
+            publishedLessonCount += 1
           }
         }
-      }
 
-      // Publishing is a separate backend transition; never claim success before it completes.
-      await apiClient.patch(`/courses/${course.id}/publish`)
+        if (publishedLessonCount === 0) {
+          throw new Error("No lesson has publishable content. Generate a valid quiz or add lesson content before publishing this course.")
+        }
+
+        // Publishing is a separate backend transition; never claim success before it completes.
+        await apiClient.patch(`/courses/${course.id}/publish`)
+
+        if (publishedLessonCount < plannedLessonCount) {
+          toast.info(`${plannedLessonCount - publishedLessonCount} lesson(s) remain drafts until real lesson content is attached.`)
+        }
+      }
 
       toast.success(
         enableCommunitySync
@@ -394,7 +468,7 @@ export function CourseCreateStepper({
       console.error("Failed to publish course:", err)
       const msg = err?.response?.data?.message || err?.message || "Failed to publish course"
       if (createdCourseId) {
-        toast.error(`Course setup stopped after creating draft ${createdCourseId}. It was not published. Contact support before retrying to avoid a duplicate course.`, { duration: 12000 })
+        toast.error(`Course setup stopped after creating draft ${createdCourseId}. ${msg}. It was not published; add the missing content before retrying.`, { duration: 12000 })
       } else {
         toast.error(`Course publication failed: ${msg}`)
       }
