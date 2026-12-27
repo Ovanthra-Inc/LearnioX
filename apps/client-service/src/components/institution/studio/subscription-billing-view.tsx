@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import {
   Check,
   X,
@@ -35,15 +35,28 @@ import { toast } from "sonner"
 interface SubscriptionBillingViewProps {
   institutionId: string
   institutionName: string
+  initialPlanCode?: string
 }
+
+const isPlatformPlanCode = (value?: string): value is PlatformPlanCode =>
+  value === "STARTER" || value === "PRO" || value === "SCALE" || value === "ENTERPRISE"
 
 export function SubscriptionBillingView({
   institutionId,
   institutionName,
+  initialPlanCode,
 }: SubscriptionBillingViewProps) {
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false)
   const [selectedCycle, setSelectedCycle] = useState<"MONTHLY" | "YEARLY">("YEARLY")
-  const [selectedPlanCode, setSelectedPlanCode] = useState<PlatformPlanCode>("SCALE")
+  const [selectedPlanCode, setSelectedPlanCode] = useState<PlatformPlanCode>(
+    isPlatformPlanCode(initialPlanCode) ? initialPlanCode : "SCALE"
+  )
+
+  useEffect(() => {
+    if (!isPlatformPlanCode(initialPlanCode)) return
+    setSelectedPlanCode(initialPlanCode)
+    setIsUpgradeModalOpen(true)
+  }, [initialPlanCode])
 
   const {
     data: overview,
