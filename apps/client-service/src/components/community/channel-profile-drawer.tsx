@@ -360,43 +360,43 @@ export function ChannelProfileDrawer({
             {/* TAB CONTENT 2: Shared Files & Resources */}
             {activeMediaTab === "files" && (
               <div className="space-y-2 pt-1">
-                <div className="rounded-xl border border-border/80 bg-card/60 p-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex size-8 items-center justify-center rounded-lg bg-red-500/10 text-red-400">
+                <div className="rounded-xl border border-border/80 bg-card/60 p-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
                       <FileText className="size-4" />
                     </div>
-                    <div>
-                      <h6 className="text-xs font-semibold text-foreground line-clamp-1">
+                    <div className="min-w-0 flex-1">
+                      <h6 className="text-xs font-semibold text-foreground truncate">
                         LearnioX_Microservices_Architecture_Specs_v2.pdf
                       </h6>
-                      <span className="text-[10px] text-muted-foreground">4.8 MB • PDF</span>
+                      <span className="text-[10px] text-muted-foreground block truncate">4.8 MB • PDF</span>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => toast.info("Downloading file...")}
-                    className="text-xs text-primary font-semibold hover:underline cursor-pointer"
+                    className="shrink-0 text-xs text-primary font-semibold hover:underline cursor-pointer"
                   >
                     Download
                   </button>
                 </div>
 
-                <div className="rounded-xl border border-border/80 bg-card/60 p-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex size-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-400">
+                <div className="rounded-xl border border-border/80 bg-card/60 p-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-info/10 text-info">
                       <Code2 className="size-4" />
                     </div>
-                    <div>
-                      <h6 className="text-xs font-semibold text-foreground line-clamp-1">
+                    <div className="min-w-0 flex-1">
+                      <h6 className="text-xs font-semibold text-foreground truncate">
                         database_session.py
                       </h6>
-                      <span className="text-[10px] text-muted-foreground">1.4 KB • Python Code</span>
+                      <span className="text-[10px] text-muted-foreground block truncate">1.4 KB • Python Code</span>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => toast.info("Opening code viewer...")}
-                    className="text-xs text-primary font-semibold hover:underline cursor-pointer"
+                    className="shrink-0 text-xs text-primary font-semibold hover:underline cursor-pointer"
                   >
                     View
                   </button>

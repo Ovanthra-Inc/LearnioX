@@ -218,8 +218,8 @@ export default function InstitutionCoursesPage() {
           
           {/* Brand & Breadcrumbs */}
           <div className="flex items-center gap-3 min-w-0">
-            <SidebarTrigger className="-ml-1 size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer" />
-            <div className="hidden sm:block h-4 w-px bg-border/80" />
+            <SidebarTrigger className="md:hidden -ml-1 size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer" />
+            <div className="hidden sm:block md:hidden h-4 w-px bg-border/80" />
             <Link
               href={`/institution/slug/${slug}`}
               className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors pr-3 border-r border-border shrink-0"
@@ -277,7 +277,7 @@ export default function InstitutionCoursesPage() {
                 className="w-full h-full object-cover opacity-35"
               />
               {/* Gradient Overlays for High Legibility */}
-              <div className="absolute inset-0 bg-gradient-to-r from-background via-background/90 to-background/30" />
+              <div className="absolute inset-0 bg-gradient-to-r from-background via-background/95 to-background/60" />
               <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent" />
             </div>
 
@@ -304,12 +304,12 @@ export default function InstitutionCoursesPage() {
                   </div>
 
                   <div className="flex items-center gap-1.5 bg-card/60 border border-border/80 px-3 py-1.5 rounded-lg">
-                    <GraduationCap className="size-4 text-emerald-400" />
+                    <GraduationCap className="size-4 text-success" />
                     <span className="capitalize">{featuredCourse.level} Level</span>
                   </div>
 
                   <div className="flex items-center gap-1.5 bg-card/60 border border-border/80 px-3 py-1.5 rounded-lg">
-                    <Star className="size-4 text-amber-400 fill-amber-400" />
+                    <Star className="size-4 text-warning fill-warning" />
                     <span className="text-foreground font-semibold">{featuredCourse.rating || 'Unrated'}</span>
                     <span className="text-muted-foreground">({featuredCourse.reviewsCount} Reviews)</span>
                   </div>
@@ -321,7 +321,9 @@ export default function InstitutionCoursesPage() {
                     href={`/courses/${featuredCourse.id}`}
                     className="px-7 py-3 rounded-xl text-xs sm:text-sm font-bold bg-primary text-primary-foreground hover:bg-primary/90 shadow-md shadow-primary/20 transition-all cursor-pointer"
                   >
-                    Enroll Now ({featuredCourse.currency} {featuredCourse.price})
+                    {Number(featuredCourse.price) <= 0
+                      ? "Enroll Now (Free)"
+                      : `Enroll Now (${featuredCourse.currency} ${featuredCourse.price})`}
                   </Link>
                   <a
                     href="#catalog"
