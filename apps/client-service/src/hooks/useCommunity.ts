@@ -35,6 +35,7 @@ export function useCommunity(
   const [isProfileDrawerOpen, setIsProfileDrawerOpen] = useState<boolean>(false)
   const [typingUsers, setTypingUsers] = useState<string[]>([])
   const wsRef = useRef<WebSocket | null>(null)
+  const appliedChannelRequest = useRef<string | null>(null)
 
   const institutionId = options?.institutionId
   const courseId = options?.courseId
@@ -69,14 +70,16 @@ export function useCommunity(
 
   // Synchronize activeChannelId once channels load
   useEffect(() => {
-    if (initialChannelId && channelsData.some((c) => c.id === initialChannelId)) {
-      setActiveChannelId(initialChannelId)
-    } else if (preferredCourseId) {
-      const courseChannel = channelsData.find(
-        (c) => c.courseId === preferredCourseId || (c as any).course_id === preferredCourseId
-      )
-      if (courseChannel) {
-        setActiveChannelId(courseChannel.id)
+    const request = JSON.stringify([initialChannelId, preferredCourseId])
+    if (channelsData.length > 0 && appliedChannelRequest.current !== request) {
+      appliedChannelRequest.current = request
+      const requestedChannel =
+        channelsData.find((c) => c.id === initialChannelId) ||
+        (preferredCourseId && channelsData.find(
+          (c) => c.courseId === preferredCourseId || (c as any).course_id === preferredCourseId
+        ))
+      if (requestedChannel) {
+        setActiveChannelId(requestedChannel.id)
         return
       }
     }
