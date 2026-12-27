@@ -133,14 +133,13 @@ class UserRepository:
         )
 
     async def update_last_login(self, user_id: UUID, method: str = "email_password") -> None:
-        await self.db.execute(
-            update(User)
-            .where(User.id == user_id)
-            .values(
-                last_login=datetime.now(timezone.utc),
-                last_login_method=method,
-            )
-        )
+        user = await self.get_by_id(user_id)
+        if not user:
+            return
+        user.last_login = datetime.now(timezone.utc)
+        user.last_login_method = method
+        await self.db.flush()
+        await self.db.refresh(user)
 
     async def mark_oauth_verified_login(
         self,
@@ -149,22 +148,18 @@ class UserRepository:
         provider_id: Optional[str] = None,
         picture: Optional[str] = None,
     ) -> None:
-        values: Dict[str, Any] = {
-            "last_login": datetime.now(timezone.utc),
-            "last_login_method": f"{provider}_oauth",
-        }
+        user.last_login = datetime.now(timezone.utc)
+        user.last_login_method = f"{provider}_oauth"
         if not user.is_verified:
-            values["is_verified"] = True
-            values["verification_token"] = None
-            values["verification_token_expires_at"] = None
             user.is_verified = True
+            user.verification_token = None
+            user.verification_token_expires_at = None
         if provider_id and not user.provider_id:
-            values["provider_id"] = provider_id
             user.provider_id = provider_id
         if picture and not user.picture:
-            values["picture"] = picture
             user.picture = picture
-        await self.db.execute(update(User).where(User.id == user.id).values(**values))
+        await self.db.flush()
+        await self.db.refresh(user)
 
     async def log_auth_audit(
         self,
