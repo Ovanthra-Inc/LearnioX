@@ -89,7 +89,7 @@ app.add_middleware(
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Institution-ID", "Accept"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Institution-ID", "X-CSRF-Token", "Accept"],
 )
 app.add_middleware(GatewayMetricsMiddleware, service_name="api-gateway")
 

@@ -201,16 +201,17 @@ async def proxy_handler(request: Request, path: str):
             breaker.record_success()
         # 4xx client responses (400, 401, 404, 422) do not alter backend server health counters
 
-        # Filter out hop-by-hop headers
+        # Filter out hop-by-hop headers while preserving multi-value headers (e.g. Set-Cookie)
         excluded_headers = {"date", "server", "transfer-encoding", "content-length", "connection"}
-        response_headers = {k: v for k, v in res.headers.items() if k.lower() not in excluded_headers}
-
-        return StreamingResponse(
+        response = StreamingResponse(
             res.aiter_raw(),
             status_code=res.status_code,
-            headers=response_headers,
             background=res.aclose,
         )
+        for k, v in res.headers.multi_items():
+            if k.lower() not in excluded_headers:
+                response.headers.append(k, v)
+        return response
 
     except httpx.ConnectError:
         breaker.record_failure()

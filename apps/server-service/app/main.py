@@ -154,7 +154,13 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-_CSRF_EXEMPT_PREFIXES = ("/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/payments/webhook", "/api/v1/internal")
+_CSRF_EXEMPT_PREFIXES = (
+    "/api/v1/auth/login",
+    "/api/v1/auth/signup",
+    "/api/v1/payments/webhook",
+    "/api/v1/webhooks",
+    "/api/v1/internal",
+)
 
 
 @app.middleware("http")
@@ -163,12 +169,12 @@ async def csrf_protection_middleware(request: Request, call_next):
         path = request.url.path
         if not any(path.startswith(p) for p in _CSRF_EXEMPT_PREFIXES):
             has_bearer = (request.headers.get("authorization") or "").startswith("Bearer ")
-            has_internal = bool(request.headers.get("x-internal-key"))
-            csrf_cookie = request.cookies.get("csrf_token")
-            if csrf_cookie and not has_bearer and not has_internal and ("access_token" in request.cookies or "refresh_token" in request.cookies):
+            has_session_cookies = "access_token" in request.cookies or "refresh_token" in request.cookies
+            if has_session_cookies and not has_bearer:
+                csrf_cookie = request.cookies.get("csrf_token") or ""
                 csrf_header = request.headers.get("x-csrf-token") or ""
                 import hmac
-                if not hmac.compare_digest(csrf_header, csrf_cookie):
+                if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_header, csrf_cookie):
                     return JSONResponse(
                         status_code=403,
                         content={"success": False, "message": "CSRF token missing or invalid", "data": None, "error": {"code": "CSRF_INVALID", "details": []}},
