@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/providers/ThemeProvider';
 import { useCourses } from '@/hooks/useCourses';
@@ -36,19 +35,17 @@ import { cn } from '@/lib/utils';
 
 export default function HomePage() {
   const { isAuthenticated, user } = useAuth();
-  const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [heroSearch, setHeroSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
 
   const { courses, isLoading: isCoursesLoading, error: coursesError } = useCourses({ page: 1, pageSize: 6 });
 
   const handleHeroSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (heroSearch.trim()) {
-      router.push(`/courses?search=${encodeURIComponent(heroSearch.trim())}`);
-    } else {
+    const form = e.currentTarget as HTMLFormElement;
+    const search = String(new FormData(form).get('search') || '').trim();
+    if (!search) {
+      e.preventDefault();
       setIsSearchOpen(true);
     }
   };
@@ -201,15 +198,14 @@ export default function HomePage() {
           </div>
 
           {/* Hero Instant Search Bar */}
-          <form role="search" onSubmit={handleHeroSearchSubmit} className="max-w-2xl mx-auto">
+          <form role="search" action="/courses" method="get" onSubmit={handleHeroSearchSubmit} className="max-w-2xl mx-auto">
             <div className="relative flex flex-wrap items-center rounded-2xl border border-border/90 bg-card/80 backdrop-blur-xl p-2 shadow-2xl focus-within:border-primary transition-all">
               <Search className="size-5 text-muted-foreground ml-3 shrink-0" />
               <input
                 type="text"
                 id="course-search"
+                name="search"
                 aria-label="Search courses"
-                value={heroSearch}
-                onChange={(e) => setHeroSearch(e.target.value)}
                 placeholder="What do you want to learn? (e.g. Distributed Systems, FastAPI, AI Agents...)"
                 className="min-w-0 scroll-mt-24 flex-1 bg-transparent px-3 py-2 text-base focus-visible:ring-2 sm:text-sm text-foreground placeholder:text-muted-foreground outline-none font-sans"
               />
