@@ -2,7 +2,6 @@ import html
 from typing import List
 from uuid import UUID
 from fastapi import APIRouter, Depends, Response, status
-from weasyprint import HTML
 
 from app.api.deps import get_certificate_service, get_current_active_user
 from app.core.response import APIResponse
@@ -81,11 +80,10 @@ async def download_certificate(
         f"<p>Certificate ID: <code>{safe_num}</code> | Issued: {issued}</p>"
         "</body></html>"
     )
-    pdf = HTML(string=doc).write_pdf()
     return Response(
-        content=pdf,
-        media_type="application/pdf",
+        content=doc,
+        media_type="text/html; charset=utf-8",
         headers={
-            "Content-Disposition": f'attachment; filename="certificate-{cert.certificate_number}.pdf"'
+            "Content-Disposition": f'attachment; filename="certificate-{cert.certificate_number}.html"'
         },
     )

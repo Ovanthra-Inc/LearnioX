@@ -11,7 +11,7 @@ from app.services.assessment_service import AssessmentService
 
 
 @pytest.mark.asyncio
-async def test_download_certificate_returns_pdf_attachment():
+async def test_download_certificate_returns_html_attachment():
     cert = CertificateVerifyResponse(
         valid=True,
         certificate_number="CERT-2026-XYZ",
@@ -25,9 +25,10 @@ async def test_download_certificate_returns_pdf_attachment():
 
     response = await download_certificate(certificate_number="CERT-2026-XYZ", service=mock_service)
     assert response.status_code == 200
-    assert response.headers["content-type"] == "application/pdf"
-    assert response.headers["content-disposition"].endswith('certificate-CERT-2026-XYZ.pdf"')
-    assert response.body.startswith(b"%PDF-")
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert response.headers["content-disposition"].endswith('certificate-CERT-2026-XYZ.html"')
+    assert b"Alice Learner" in response.body
+    assert b"CERT-2026-XYZ" in response.body
 
 
 @pytest.mark.asyncio

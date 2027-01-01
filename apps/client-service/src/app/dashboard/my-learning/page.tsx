@@ -92,7 +92,7 @@ function CertificateCard({ cert }: { cert: any }) {
             className="flex items-center gap-1 text-[10px] font-bold text-amber-500 hover:text-amber-400 transition-colors"
           >
             <Download className="size-3" />
-            Download PDF
+            Download Certificate
           </a>
         )}
         <button
