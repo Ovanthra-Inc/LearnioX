@@ -235,15 +235,16 @@ async def proxy_handler(request: Request, path: str):
                 "error": {"code": "GATEWAY_TIMEOUT", "details": []},
             },
         )
-    except Exception as e:
+    except Exception:
         breaker.record_failure()
+        logger.exception("Unhandled gateway proxy exception while forwarding %s %s", request.method, full_path)
         return JSONResponse(
             status_code=500,
             content={
                 "success": False,
-                "message": f"Gateway proxy exception: {str(e)}",
+                "message": "An unexpected internal gateway error occurred.",
                 "data": None,
-                "error": {"code": "GATEWAY_ERROR", "details": [str(e)]},
+                "error": {"code": "GATEWAY_ERROR", "details": []},
             },
         )
 
