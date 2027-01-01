@@ -38,6 +38,7 @@ import {
   Compass,
   TrendingUp,
   ExternalLink,
+  Download,
   Share2,
   Sparkles,
   Star,
@@ -83,6 +84,15 @@ function CertificateCard({ cert }: { cert: any }) {
           >
             <ExternalLink className="size-3" />
             View Certificate
+          </a>
+        )}
+        {cert.pdf_url && (
+          <a
+            href={cert.pdf_url}
+            className="flex items-center gap-1 text-[10px] font-bold text-amber-500 hover:text-amber-400 transition-colors"
+          >
+            <Download className="size-3" />
+            Download Certificate
           </a>
         )}
         <button
