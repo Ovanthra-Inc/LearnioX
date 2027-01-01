@@ -323,3 +323,21 @@ async def test_institution_statistics_and_landing_page_http_endpoints(override_d
     assert stats_res.json()["data"]["total_courses"] == 6
     assert stats_res.json()["data"]["total_students"] == 240
     assert stats_res.json()["data"]["average_rating"] == 4.9
+
+
+@pytest.mark.asyncio
+async def test_invalidate_institution_profile_clears_admin_and_public_statistics_keys():
+    """invalidate_institution_profile removes profile and both statistics cache keys directly."""
+    from unittest.mock import patch
+    from app.cache import redis_client
+
+    inst_id = uuid.uuid4()
+    mock_redis = MagicMock()
+    mock_redis.delete = AsyncMock()
+
+    with patch("app.cache.redis_client.get_redis", new_callable=AsyncMock, return_value=mock_redis):
+        await redis_client.invalidate_institution_profile(inst_id)
+
+    mock_redis.delete.assert_any_await(f"inst:{inst_id}:profile")
+    mock_redis.delete.assert_any_await(f"inst:{inst_id}:statistics:admin")
+    mock_redis.delete.assert_any_await(f"inst:{inst_id}:statistics:public")

@@ -271,4 +271,5 @@ async def invalidate_institution_profile(institution_id: Any) -> None:
     if redis is None:
         return
     await cache_delete(redis, f"inst:{institution_id}:profile")
-    await cache_delete_pattern(redis, f"inst:{institution_id}:statistics:*")
+    await cache_delete(redis, tenant_key(institution_id, "statistics", "admin"))
+    await cache_delete(redis, tenant_key(institution_id, "statistics", "public"))
