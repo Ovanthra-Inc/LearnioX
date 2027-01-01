@@ -68,40 +68,6 @@ export function ChannelProfileDrawer({
     }
   }
 
-  // Sample members list for directory
-  const SAMPLE_MEMBERS = [
-    {
-      id: "m1",
-      name: "Dr. Sarah Chen",
-      role: "INSTRUCTOR",
-      title: "Lead Systems Architect & Instructor",
-      isOnline: true,
-      avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-    },
-    {
-      id: "m2",
-      name: "Kavya Patel",
-      role: "TA",
-      title: "Teaching Assistant (FastAPI & DB)",
-      isOnline: true,
-      avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=100&auto=format&fit=crop&q=80",
-    },
-    {
-      id: "m3",
-      name: "Marcus Aurelius",
-      role: "INSTITUTION_ADMIN",
-      title: "Ovanthra Academic Dean",
-      isOnline: false,
-    },
-    {
-      id: "m4",
-      name: "Devon Vance",
-      role: "STUDENT",
-      title: "Peer Student",
-      isOnline: true,
-    },
-  ]
-
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       {/* Backdrop */}
@@ -409,59 +375,18 @@ export function ChannelProfileDrawer({
 
             {/* TAB CONTENT 3: Member Directory */}
             {activeMediaTab === "members" && (
-              <div className="space-y-2 pt-1">
-                {SAMPLE_MEMBERS.map((member) => (
-                  <div
-                    key={member.id}
-                    className="flex items-center justify-between rounded-xl border border-border/60 bg-card/50 p-2.5"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="relative">
-                        <div className="relative flex size-8 items-center justify-center rounded-full bg-secondary font-bold text-xs text-foreground overflow-hidden">
-                          {member.avatar ? (
-                            <AppImage
-                              src={member.avatar}
-                              alt={member.name}
-                              fill
-                              sizes="32px"
-                              className="size-full object-cover"
-                            />
-                          ) : (
-                            getInitials(member.name)
-                          )}
-                        </div>
-                        {member.isOnline && (
-                          <span className="absolute bottom-0 right-0 size-2.5 rounded-full bg-emerald-500 ring-1 ring-background" />
-                        )}
-                      </div>
-
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-bold text-foreground font-sans">
-                            {member.name}
-                          </span>
-                          <span
-                            className={cn(
-                              "rounded px-1 py-0.2 text-[9px] font-semibold uppercase",
-                              member.role === "INSTRUCTOR"
-                                ? "bg-amber-500/15 text-amber-400"
-                                : member.role === "TA"
-                                ? "bg-purple-500/15 text-purple-400"
-                                : member.role === "INSTITUTION_ADMIN"
-                                ? "bg-blue-500/15 text-blue-400"
-                                : "bg-secondary text-muted-foreground"
-                            )}
-                          >
-                            {member.role}
-                          </span>
-                        </div>
-                        <span className="text-[10px] text-muted-foreground">
-                          {member.title}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+              <div className="rounded-xl border border-dashed border-border/80 bg-card/40 px-4 py-8 text-center space-y-2">
+                <div className="mx-auto flex size-10 items-center justify-center rounded-full bg-secondary text-muted-foreground">
+                  <Users className="size-4" />
+                </div>
+                <p className="text-xs font-semibold text-foreground">
+                  {channel.memberCount > 0
+                    ? `${channel.memberCount.toLocaleString()} ${channel.memberCount === 1 ? "member" : "members"} in this channel`
+                    : "No member directory loaded yet"}
+                </p>
+                <p className="text-[11px] text-muted-foreground leading-relaxed max-w-xs mx-auto">
+                  The live member directory isn&apos;t connected for this channel yet. Member counts update automatically from channel enrollment.
+                </p>
               </div>
             )}
 

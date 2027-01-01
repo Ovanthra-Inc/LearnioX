@@ -21,6 +21,13 @@ import {
 import { StudioLecture } from "@/types/studio"
 import { AppImage } from "@/components/ui/app-image"
 import { toast } from "sonner"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 export interface ColumnSettings {
   visibility: boolean
@@ -92,17 +99,18 @@ export function LecturesTab({
 
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-muted-foreground font-semibold">Visibility:</span>
-          <select
-            value={visibilityFilter}
-            onChange={(e) => setVisibilityFilter(e.target.value)}
-            className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground outline-none focus:border-primary cursor-pointer font-sans"
-          >
-            <option value="ALL">All Visibilities</option>
-            <option value="PUBLIC">Public & Free</option>
-            <option value="ENROLLED_ONLY">Enrolled Only</option>
-            <option value="SCHEDULED">Scheduled</option>
-            <option value="DRAFT">Draft</option>
-          </select>
+          <Select value={visibilityFilter} onValueChange={setVisibilityFilter}>
+            <SelectTrigger className="h-8 w-40 rounded-lg font-sans">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All Visibilities</SelectItem>
+              <SelectItem value="PUBLIC">Public &amp; Free</SelectItem>
+              <SelectItem value="ENROLLED_ONLY">Enrolled Only</SelectItem>
+              <SelectItem value="SCHEDULED">Scheduled</SelectItem>
+              <SelectItem value="DRAFT">Draft</SelectItem>
+            </SelectContent>
+          </Select>
 
           {/* Column Visibility Customizer */}
           <div className="relative">

@@ -11,6 +11,13 @@ import {
   SidebarProvider,
 } from "@/components/ui/sidebar"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   Boxes,
   Cpu,
   Radio,
@@ -476,35 +483,43 @@ export default function ToolsHubPage() {
                   </p>
                 </div>
 
-                <label className="block space-y-1.5 text-xs">
+                <div className="block space-y-1.5 text-xs">
                   <span className="font-semibold text-foreground">Institution workspace</span>
-                  <select
-                    value={activeInstitutionId}
-                    onChange={(event) => {
-                      const nextId = event.target.value
+                  <Select
+                    value={activeInstitutionId || undefined}
+                    onValueChange={(nextId) => {
                       setActiveInstitutionId(nextId)
                       if (nextId) localStorage.setItem("learniox_active_institution_id", nextId)
                     }}
                     disabled={ownedInstitutions.length === 0}
-                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground outline-none focus:border-primary disabled:opacity-60"
                   >
-                    {ownedInstitutions.length === 0 && <option value="">No institution available</option>}
-                    {ownedInstitutions.map((institution) => (
-                      <option key={institution.id} value={institution.id}>{institution.name}</option>
-                    ))}
-                  </select>
-                </label>
+                    <SelectTrigger className="w-full rounded-xl">
+                      <SelectValue placeholder="No institution available" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ownedInstitutions.map((institution) => (
+                        <SelectItem key={institution.id} value={institution.id}>
+                          {institution.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
                 {/* Endpoint Selector & Method */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  <select
+                  <Select
                     value={playgroundMethod}
-                    onChange={(e) => setPlaygroundMethod(e.target.value as any)}
-                    className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-bold text-foreground outline-none cursor-pointer"
+                    onValueChange={(val) => setPlaygroundMethod(val as "GET" | "POST")}
                   >
-                    <option value="GET">GET</option>
-                    <option value="POST">POST</option>
-                  </select>
+                    <SelectTrigger className="sm:w-28 rounded-xl bg-secondary font-bold text-foreground">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="GET">GET</SelectItem>
+                      <SelectItem value="POST">POST</SelectItem>
+                    </SelectContent>
+                  </Select>
 
                   <div className="flex-1 relative">
                     <input

@@ -738,7 +738,7 @@ export function TelegramChatArea({
           </div>
         ) : (
           filteredMessages.map((msg) => {
-            const isMe = Boolean(currentUserId && String(msg.senderId) === String(currentUserId)) || msg.senderId === "u-current-user"
+            const isMe = Boolean(currentUserId && String(msg.senderId) === String(currentUserId))
 
             return (
               <div

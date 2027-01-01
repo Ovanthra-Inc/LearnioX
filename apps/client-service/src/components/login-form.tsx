@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -13,7 +14,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/hooks/useAuth"
-import { Loader2, CheckCircle2, ArrowLeft, MailCheck } from "lucide-react"
+import { Loader2, CheckCircle2, ArrowLeft, MailCheck, Eye, EyeOff } from "lucide-react"
 import { toast } from "sonner"
 
 export type AuthMode = "login" | "signup" | "forgot_password"
@@ -42,6 +43,7 @@ export function LoginForm({
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
 
   // State indicators
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
@@ -253,7 +255,7 @@ export function LoginForm({
             <Input
               id="email"
               type="email"
-              placeholder="m@example.com"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -264,22 +266,34 @@ export function LoginForm({
           <Field>
             <div className="flex items-center">
               <FieldLabel htmlFor="password">Password</FieldLabel>
-              <button
-                type="button"
-                onClick={() => setMode("forgot_password")}
-                className="ml-auto text-sm underline-offset-4 hover:underline text-muted-foreground hover:text-foreground cursor-pointer bg-transparent border-0 p-0"
+              <Link
+                href="/forgot-password"
+                className="ml-auto text-sm underline-offset-4 hover:underline text-muted-foreground hover:text-foreground"
               >
                 Forgot your password?
+              </Link>
+            </div>
+            <div className="relative">
+              <Input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                disabled={isSubmitting}
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-0 flex items-center justify-center px-3 text-muted-foreground hover:text-foreground cursor-pointer"
+                disabled={isSubmitting}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <Input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              disabled={isSubmitting}
-            />
           </Field>
 
           <Field>
@@ -318,13 +332,12 @@ export function LoginForm({
 
             <FieldDescription className="text-center mt-2">
               Don&apos;t have an account?{" "}
-              <button
-                type="button"
-                onClick={() => setMode("signup")}
-                className="underline underline-offset-4 font-medium text-foreground hover:text-primary cursor-pointer bg-transparent border-0 p-0"
+              <Link
+                href="/auth/register"
+                className="underline underline-offset-4 font-medium text-foreground hover:text-primary"
               >
                 Sign up
-              </button>
+              </Link>
             </FieldDescription>
           </Field>
         </FieldGroup>
@@ -368,7 +381,7 @@ export function LoginForm({
             <Input
               id="signup-email"
               type="email"
-              placeholder="m@example.com"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -474,7 +487,7 @@ export function LoginForm({
           <Input
             id="forgot-email"
             type="email"
-            placeholder="m@example.com"
+            placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required

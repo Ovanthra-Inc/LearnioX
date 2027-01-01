@@ -97,7 +97,7 @@ export default function IndividualInstitutionProfilePage() {
             </div>
           ) : (
             <>
-              <header id="initiatives" className="overflow-hidden rounded-3xl border border-border/80 bg-card shadow-xs">
+              <section id="initiatives" className="overflow-hidden rounded-3xl border border-border/80 bg-card shadow-xs">
                 {academy.banner_url && (
                   <div className="relative h-56 sm:h-72 w-full overflow-hidden">
                     <AppImage className="object-cover" alt="" src={academy.banner_url} fill sizes="100vw" />
@@ -121,7 +121,7 @@ export default function IndividualInstitutionProfilePage() {
                     <p className="max-w-prose text-sm sm:text-base leading-relaxed text-muted-foreground">{academy.description}</p>
                   )}
                 </div>
-              </header>
+              </section>
 
               {stats && (
                 <dl id="impact" className="grid grid-cols-2 gap-4 sm:grid-cols-4">
