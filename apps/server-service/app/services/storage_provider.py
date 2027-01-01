@@ -22,6 +22,36 @@ from app.core.exceptions import NotFoundException, ValidationException
 logger = logging.getLogger("server-service.storage")
 
 
+def _format_size_limit(max_size: int) -> str:
+    if max_size >= 1024 * 1024:
+        return f"{max_size // (1024 * 1024)} MB"
+    if max_size >= 1024:
+        return f"{max_size // 1024} KB"
+    return f"{max_size} bytes"
+
+
+def _enforce_stream_size_limit(total_size: int, chunk_len: int, max_size: Optional[int]) -> None:
+    if max_size is not None and total_size + chunk_len > max_size:
+        raise ValidationException(
+            message=f"File size exceeds limit ({_format_size_limit(max_size)})",
+            error_code="FILE_TOO_LARGE",
+        )
+
+
+async def _read_and_validate_first_chunk(
+    upload_file: Any,
+    chunk_size: int,
+    max_size: Optional[int],
+    header_validator: Optional[Callable[[bytes], None]],
+) -> Tuple[bytes, bytes]:
+    first_chunk = await upload_file.read(chunk_size)
+    header_bytes = first_chunk[:16] if first_chunk else b""
+    _enforce_stream_size_limit(0, len(first_chunk), max_size)
+    if header_validator is not None:
+        header_validator(header_bytes)
+    return first_chunk, header_bytes
+
+
 class StorageProvider(ABC):
     """Abstract base class for storage providers."""
 
@@ -79,48 +109,41 @@ class LocalStorageProvider(StorageProvider):
         max_size: Optional[int] = None,
         header_validator: Optional[Callable[[bytes], None]] = None,
     ) -> Tuple[int, str, bytes]:
-        first_chunk = await upload_file.read(chunk_size)
-        header_bytes = first_chunk[:16] if first_chunk else b""
-
-        if max_size is not None and len(first_chunk) > max_size:
-            raise ValidationException(
-                message=f"File size exceeds limit ({max_size // (1024 * 1024)} MB)",
-                error_code="FILE_TOO_LARGE",
-            )
-
-        if header_validator is not None:
-            header_validator(header_bytes)
+        first_chunk, header_bytes = await _read_and_validate_first_chunk(
+            upload_file=upload_file,
+            chunk_size=chunk_size,
+            max_size=max_size,
+            header_validator=header_validator,
+        )
 
         target_dir = self.base_dir / folder
-        target_dir.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(target_dir.mkdir, parents=True, exist_ok=True)
         file_path = target_dir / stored_name
 
         hasher = hashlib.sha256()
         total_size = 0
 
+        file_handle = await asyncio.to_thread(open, file_path, "wb")
+        completed = False
         try:
-            with open(file_path, "wb") as f:
-                if first_chunk:
-                    await asyncio.to_thread(f.write, first_chunk)
-                    hasher.update(first_chunk)
-                    total_size += len(first_chunk)
+            if first_chunk:
+                await asyncio.to_thread(file_handle.write, first_chunk)
+                hasher.update(first_chunk)
+                total_size += len(first_chunk)
 
-                while True:
-                    chunk = await upload_file.read(chunk_size)
-                    if not chunk:
-                        break
-                    if max_size is not None and total_size + len(chunk) > max_size:
-                        raise ValidationException(
-                            message=f"File size exceeds limit ({max_size // (1024 * 1024)} MB)",
-                            error_code="FILE_TOO_LARGE",
-                        )
-                    await asyncio.to_thread(f.write, chunk)
-                    hasher.update(chunk)
-                    total_size += len(chunk)
-        except Exception:
-            if file_path.exists():
-                file_path.unlink(missing_ok=True)
-            raise
+            while True:
+                chunk = await upload_file.read(chunk_size)
+                if not chunk:
+                    break
+                _enforce_stream_size_limit(total_size, len(chunk), max_size)
+                await asyncio.to_thread(file_handle.write, chunk)
+                hasher.update(chunk)
+                total_size += len(chunk)
+            completed = True
+        finally:
+            await asyncio.to_thread(file_handle.close)
+            if not completed:
+                await asyncio.to_thread(file_path.unlink, missing_ok=True)
 
         return total_size, hasher.hexdigest(), header_bytes
 
@@ -205,15 +228,12 @@ class R2StorageProvider(StorageProvider):
                 header_validator=header_validator,
             )
 
-        first_chunk = await upload_file.read(chunk_size)
-        header_bytes = first_chunk[:16] if first_chunk else b""
-        if max_size is not None and len(first_chunk) > max_size:
-            raise ValidationException(
-                message=f"File size exceeds limit ({max_size // (1024 * 1024)} MB)",
-                error_code="FILE_TOO_LARGE",
-            )
-        if header_validator is not None:
-            header_validator(header_bytes)
+        first_chunk, header_bytes = await _read_and_validate_first_chunk(
+            upload_file=upload_file,
+            chunk_size=chunk_size,
+            max_size=max_size,
+            header_validator=header_validator,
+        )
 
         session = aioboto3.Session()
         key = f"{folder}/{stored_name}".replace("\\", "/")
@@ -244,11 +264,7 @@ class R2StorageProvider(StorageProvider):
             try:
                 chunk = first_chunk
                 while chunk:
-                    if max_size is not None and total_size + len(chunk) > max_size:
-                        raise ValidationException(
-                            message=f"File size exceeds limit ({max_size // (1024 * 1024)} MB)",
-                            error_code="FILE_TOO_LARGE",
-                        )
+                    _enforce_stream_size_limit(total_size, len(chunk), max_size)
 
                     hasher.update(chunk)
                     total_size += len(chunk)

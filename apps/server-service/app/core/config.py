@@ -137,7 +137,7 @@ class Settings(BaseSettings):
 
     # File Storage Configuration
     UPLOAD_DIR: str = "uploads"
-    MAX_FILE_SIZE_MB: int = 5120
+    MAX_FILE_SIZE_MB: int = 500
 
     # CORS Origins
     CORS_ORIGINS: List[str] = [

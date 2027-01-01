@@ -213,11 +213,8 @@ class StorageService:
         ext = self._validate_extension(original_name, category=category)
         max_size = SIZE_LIMITS.get(category) if category else None
         declared_size = getattr(upload_file, "size", None)
-        if declared_size is not None and max_size is not None and declared_size > max_size:
-            raise ValidationException(
-                message=f"File size exceeds category limit ({max_size // (1024*1024)} MB)",
-                error_code="FILE_TOO_LARGE",
-            )
+        if declared_size is not None:
+            self._validate_size(declared_size, category=category)
 
         stored_name = f"{uuid.uuid4()}{'.' + ext if ext else ''}"
 
@@ -254,13 +251,6 @@ class StorageService:
         folder = self._sanitize_folder(folder)
         category = category or "attachment"
 
-        # Validate category and extension before reading/persisting any bytes
-        orig_name = upload_file.filename or "unnamed_file"
-        self._validate_extension(orig_name, category=category)
-        declared_size = getattr(upload_file, "size", None)
-        if declared_size is not None:
-            self._validate_size(declared_size, category=category)
-
         # HIGH-02: Stream the file to disk/cloud storage in 1MB chunks (memory bounded <50MB)
         rel_path = None
         try:
@@ -268,8 +258,8 @@ class StorageService:
                 orig_name, stored_name, size, rel_path, checksum, mime_type, ext,
             ) = await self._save_upload_to_disk(upload_file, folder=folder, category=category)
 
-            # Defense-in-depth check of final streamed size
-            self._validate_file(orig_name, size, category=category)
+            # Defense-in-depth check of final actual streamed size
+            self._validate_size(size, category=category)
         except Exception:
             if rel_path:
                 await self.provider.delete_file(rel_path)
