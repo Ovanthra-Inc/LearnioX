@@ -333,4 +333,18 @@ async def test_gateway_metrics_bounds_unmatched_paths_and_labels_target_service(
     assert 'target_service="' in body
 
 
+def test_gateway_rate_limit_default_is_bounded(monkeypatch):
+    from app.core.config import GatewaySettings
+
+    monkeypatch.delenv("GATEWAY_RATE_LIMIT_DEFAULT", raising=False)
+    monkeypatch.delenv("GATEWAY_RATE_LIMIT_MAX", raising=False)
+    cfg = GatewaySettings(
+        _env_file=None,
+        SECRET_KEY="x" * 32,
+        INTERNAL_API_KEY="y" * 32,
+    )
+    assert cfg.GATEWAY_RATE_LIMIT_MAX == 300
+    assert cfg.GATEWAY_RATE_LIMIT_DEFAULT == "300/minute"
+
+
 
