@@ -1,8 +1,8 @@
 import time
 from prometheus_client import Counter, Gauge, Histogram, generate_latest, CONTENT_TYPE_LATEST
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
+from starlette.datastructures import Headers
 from starlette.responses import Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.logging_config import reset_request_id, set_request_id
 
@@ -68,39 +68,47 @@ DB_POOL_CHECKED_OUT = Gauge(
 )
 
 
-class PrometheusMetricsMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, service_name: str = "server-service"):
-        super().__init__(app)
+class PrometheusMetricsMiddleware:
+    def __init__(self, app: ASGIApp, service_name: str = "server-service") -> None:
+        self.app = app
         self.service_name = service_name
 
-    async def dispatch(self, request: Request, call_next):
-        if request.url.path in EXCLUDED_METRICS_PATHS:
-            return await call_next(request)
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope.get("path") in EXCLUDED_METRICS_PATHS:
+            await self.app(scope, receive, send)
+            return
 
-        rid = request.headers.get("x-request-id") or getattr(request.state, "request_id", None)
+        req_headers = Headers(scope=scope)
+        state = scope.get("state") or {}
+        rid = req_headers.get("x-request-id") or state.get("request_id")
         rid_token = set_request_id(rid)
         start_time = time.perf_counter()
-        route = request.scope.get("route")
-        endpoint = route.path if route else "__unmatched__"
-
         status_code = 500
+
+        async def send_capture(message: Message) -> None:
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = message["status"]
+            await send(message)
+
         try:
-            response = await call_next(request)
-            status_code = response.status_code
-            return response
+            await self.app(scope, receive, send_capture)
         finally:
             reset_request_id(rid_token)
             duration = time.perf_counter() - start_time
+            route = scope.get("route")
+            endpoint = route.path if route else "__unmatched__"
+            method = scope.get("method", "-")
             # Low-cardinality sanitized labels only: NO tokens, emails, or payloads
             HTTP_REQUESTS_TOTAL.labels(
                 service=self.service_name,
-                method=request.method,
+                method=method,
                 endpoint=endpoint,
                 status=str(status_code),
             ).inc()
             HTTP_REQUEST_DURATION_SECONDS.labels(
                 service=self.service_name,
-                method=request.method,
+                method=method,
                 endpoint=endpoint,
             ).observe(duration)
 
