@@ -64,7 +64,7 @@ class GatewaySettings(BaseSettings):
     GATEWAY_RATE_LIMIT_DEFAULT: str = "60000/minute"
 
     # Circuit Breaker Resilience Tuning
-    CIRCUIT_BREAKER_FAILURE_THRESHOLD: int = 100
+    CIRCUIT_BREAKER_FAILURE_THRESHOLD: int = 5
     CIRCUIT_BREAKER_RECOVERY_TIMEOUT: float = 10.0
 
     # CORS
