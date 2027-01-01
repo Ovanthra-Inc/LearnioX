@@ -140,7 +140,7 @@ export function VerifyEmailView({
             <Input
               id="resend-email"
               type="email"
-              placeholder="m@example.com"
+              placeholder="you@example.com"
               value={resendEmail}
               onChange={(e) => setResendEmail(e.target.value)}
               required

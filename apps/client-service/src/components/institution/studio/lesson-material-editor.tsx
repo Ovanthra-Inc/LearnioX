@@ -5,6 +5,13 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useCourseStructure } from "@/hooks/useCourses"
 import { apiClient } from "@/lib/api"
 import { toast } from "sonner"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 export function LessonMaterialEditor({ courseId, onClose }: { courseId: string; onClose: () => void }) {
   const { data, isLoading, isError, refetch } = useCourseStructure(courseId)
@@ -45,16 +52,28 @@ export function LessonMaterialEditor({ courseId, onClose }: { courseId: string; 
           <button type="button" onClick={() => void refetch()}>Retry loading lessons</button>
         ) : lessons.length === 0 ? <p>No video or PDF lessons with content are available yet.</p> : (
           <>
-            <label className="block text-sm">Lesson
-              <select className="mt-1 w-full rounded border border-border bg-background p-2" value={lessonId} disabled={saving} onChange={(event) => {
-                const id = event.target.value
-                setLessonId(id)
-                setText(lessons.find((lesson) => lesson.id === id)?.content?.text_content || "")
-              }}>
-                <option value="">Choose a lesson</option>
-                {lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
-              </select>
-            </label>
+            <div className="block text-sm space-y-1">
+              <span className="block">Lesson</span>
+              <Select
+                value={lessonId || undefined}
+                disabled={saving}
+                onValueChange={(id) => {
+                  setLessonId(id)
+                  setText(lessons.find((lesson) => lesson.id === id)?.content?.text_content || "")
+                }}
+              >
+                <SelectTrigger className="w-full rounded">
+                  <SelectValue placeholder="Choose a lesson" />
+                </SelectTrigger>
+                <SelectContent>
+                  {lessons.map((lesson) => (
+                    <SelectItem key={lesson.id} value={lesson.id}>
+                      {lesson.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             {selected && <>
               <label className="block text-sm">Transcript or notes
                 <textarea className="mt-1 w-full rounded border border-border bg-background p-2" rows={10} maxLength={200000} value={text} onChange={(event) => setText(event.target.value)} />

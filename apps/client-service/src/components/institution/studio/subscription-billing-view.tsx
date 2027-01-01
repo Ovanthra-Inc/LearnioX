@@ -33,6 +33,7 @@ import { PlatformPlanCode, SubscriptionCheckoutResponse } from "@/types/subscrip
 import { StripeCard } from "@/app/courses/[id]/stripe-card"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 
 interface SubscriptionBillingViewProps {
   institutionId: string
@@ -55,6 +56,7 @@ export function SubscriptionBillingView({
   )
   const [pendingCheckout, setPendingCheckout] = useState<SubscriptionCheckoutResponse | null>(null)
   const [paymentBusy, setPaymentBusy] = useState(false)
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false)
 
   useEffect(() => {
     if (!isPlatformPlanCode(initialPlanCode)) return
@@ -177,13 +179,15 @@ export function SubscriptionBillingView({
     }
   }
 
-  const handleCancel = async () => {
-    if (!confirm("Are you sure you want to cancel your plan at the end of the current billing cycle?")) {
-      return
-    }
+  const handleCancel = () => {
+    setConfirmCancelOpen(true)
+  }
+
+  const executeCancel = async () => {
     try {
       await cancelMutation.mutateAsync({ immediate: false, reason: "Creator studio request" })
       toast.success("Subscription scheduled for cancellation at period end.")
+      setConfirmCancelOpen(false)
       refetchOverview()
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || "Cancellation failed")
@@ -628,6 +632,17 @@ export function SubscriptionBillingView({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        onOpenChange={setConfirmCancelOpen}
+        title="Cancel subscription plan?"
+        description="Your current plan will remain active until the end of the billing cycle, after which it will not renew."
+        confirmLabel="Cancel Plan"
+        variant="destructive"
+        isLoading={cancelMutation.isPending}
+        onConfirm={executeCancel}
+      />
     </div>
   )
 }

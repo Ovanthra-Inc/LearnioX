@@ -15,6 +15,13 @@ import {
 } from "lucide-react"
 import { DiscordCategory, CommunityType } from "@/types/community"
 import { cn } from "@/lib/utils"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface CreateChannelModalProps {
   isOpen: boolean
@@ -209,23 +216,27 @@ export function CreateChannelModal({
           {(category === "COURSE_CHANNELS" || category === "DOUBT_DESKS") && courses.length > 0 && (
             <div className="space-y-1">
               <label className="font-bold text-foreground">Connected Curriculum Course</label>
-              <select
+              <Select
                 value={selectedCourseId}
-                onChange={(e) => {
-                  setSelectedCourseId(e.target.value)
-                  const course = courses.find((c) => c.id === e.target.value)
+                onValueChange={(value) => {
+                  setSelectedCourseId(value)
+                  const course = courses.find((c) => c.id === value)
                   if (course && !name) {
                     handleNameChange(course.title)
                   }
                 }}
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary cursor-pointer font-sans"
               >
-                {courses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full rounded-xl font-sans">
+                  <SelectValue placeholder="Select course" />
+                </SelectTrigger>
+                <SelectContent>
+                  {courses.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           )}
 

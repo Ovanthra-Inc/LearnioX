@@ -92,7 +92,7 @@ export function ForgotPasswordForm({
           <Input
             id="reset-email"
             type="email"
-            placeholder="m@example.com"
+            placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required

@@ -28,6 +28,13 @@ import {
 import { VideoVisibility, StudioLecture } from "@/types/studio"
 import { toast } from "sonner"
 import { AppImage } from "@/components/ui/app-image"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { useCurriculumMutations } from "@/hooks/useCourses"
 import { apiClient, ApiResponse } from "@/lib/api"
@@ -356,17 +363,18 @@ export function LectureUploadModal({
               {/* Course Assignment */}
               <div className="space-y-1">
                 <label className="font-bold text-foreground">Assign to Course Curriculum Track</label>
-                <select
-                  value={selectedCourseId}
-                  onChange={(e) => setSelectedCourseId(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-xs text-foreground outline-none focus:border-primary cursor-pointer font-sans"
-                >
-                  {courses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title}
-                    </option>
-                  ))}
-                </select>
+                <Select value={selectedCourseId} onValueChange={setSelectedCourseId}>
+                  <SelectTrigger className="w-full h-10 rounded-xl font-sans">
+                    <SelectValue placeholder="Select course track" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {courses.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {/* Thumbnail Selector */}
@@ -467,16 +475,17 @@ export function LectureUploadModal({
                 {hasSandbox && (
                   <div className="pt-2 pl-10 space-y-1">
                     <label className="font-bold text-foreground">Sandbox Template Environment</label>
-                    <select
-                      value={sandboxEnvironment}
-                      onChange={(e) => setSandboxEnvironment(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus:border-primary cursor-pointer"
-                    >
-                      <option value="Python 3.12 + FastAPI">Python 3.12 + FastAPI + PostgreSQL 16</option>
-                      <option value="Next.js 14 App Router">Next.js 14 App Router + Tailwind CSS</option>
-                      <option value="Docker Multi-Container">Docker Compose + Nginx Ingress</option>
-                      <option value="PyTorch + LangChain">PyTorch 2.2 + LangChain + pgvector</option>
-                    </select>
+                    <Select value={sandboxEnvironment} onValueChange={setSandboxEnvironment}>
+                      <SelectTrigger className="w-full rounded-lg bg-card">
+                        <SelectValue placeholder="Select environment" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Python 3.12 + FastAPI">Python 3.12 + FastAPI + PostgreSQL 16</SelectItem>
+                        <SelectItem value="Next.js 14 App Router">Next.js 14 App Router + Tailwind CSS</SelectItem>
+                        <SelectItem value="Docker Multi-Container">Docker Compose + Nginx Ingress</SelectItem>
+                        <SelectItem value="PyTorch + LangChain">PyTorch 2.2 + LangChain + pgvector</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 )}
               </div>
@@ -572,10 +581,10 @@ export function LectureUploadModal({
                       <FileCode className="size-4 text-primary" />
                       <div>
                         <div className="font-bold text-foreground">AI Speech-to-Text & Subtitles</div>
-                        <div className="text-[11px] text-muted-foreground">Generated English transcript (1,842 words) + multi-language captions</div>
+                        <div className="text-[11px] text-muted-foreground">Auto-transcription queued after lecture processing.</div>
                       </div>
                     </div>
-                    <span className="text-primary font-bold text-xs">Generated</span>
+                    <span className="text-primary font-bold text-xs">Queued</span>
                   </div>
                 </div>
               </div>

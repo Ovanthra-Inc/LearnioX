@@ -161,6 +161,8 @@ test.describe('Theme variant, auth refresh, landmarks & mobile nav @smoke', () =
     });
 
     await page.goto('/institution/slug/demo-acad');
+    await expect(page.getByRole('heading', { name: 'Demo Academy' })).toBeVisible();
+    await expect(page.locator('header')).toHaveCount(1);
     await expect(page.locator('header')).toBeVisible();
     await expect(page.locator('footer')).toContainText('Ovanthra Inc.');
     await expect(page.getByText('Free Intro Track')).toBeVisible();
@@ -174,5 +176,30 @@ test.describe('Theme variant, auth refresh, landmarks & mobile nav @smoke', () =
     await expect(page.getByText('Free', { exact: true }).first()).toBeVisible();
     await expect(page.getByPlaceholder(/Coupon code/i)).toHaveCount(0);
     await expect(page.getByText(/45 hours on-demand/i)).toHaveCount(0);
+  });
+
+  test('/login exposes password toggle, theme toggle, and real auth links', async ({ page }) => {
+    await page.route('**/api/v1/**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/auth/me')) return route.fulfill({ status: 401, json: {} });
+      return route.fulfill({ json: { success: true, data: [] } });
+    });
+
+    await page.goto('/login');
+    await expect(page.getByPlaceholder('you@example.com')).toBeVisible();
+
+    const passwordInput = page.locator('#password');
+    await expect(passwordInput).toHaveAttribute('type', 'password');
+    await page.getByRole('button', { name: 'Show password' }).click();
+    await expect(passwordInput).toHaveAttribute('type', 'text');
+    await page.getByRole('button', { name: 'Hide password' }).click();
+    await expect(passwordInput).toHaveAttribute('type', 'password');
+
+    await expect(page.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute('href', '/forgot-password');
+    await expect(page.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/auth/register');
+
+    const themeBtn = page.getByRole('button', { name: /Switch to (dark|light) mode/i });
+    await expect(themeBtn).toBeVisible();
+    await themeBtn.click();
   });
 });

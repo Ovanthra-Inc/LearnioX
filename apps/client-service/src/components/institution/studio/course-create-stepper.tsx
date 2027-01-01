@@ -31,6 +31,13 @@ import { useQuery } from "@tanstack/react-query"
 import { useCurriculumMutations } from "@/hooks/useCourses"
 import { apiClient } from "@/lib/api"
 import { AppImage } from "@/components/ui/app-image"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface LessonDraft {
   id: string
@@ -842,34 +849,36 @@ export function CourseCreateStepper({
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <label className="font-bold text-foreground text-xs">Category Track</label>
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary cursor-pointer font-sans"
-                    >
-                      {availableTracks && availableTracks.length > 0 ? (
-                        availableTracks.map((cat: any) => (
-                          <option key={cat.id} value={cat.name}>
-                            {cat.name} {cat.institution_id ? "★ (Academy Custom)" : ""}
-                          </option>
-                        ))
-                      ) : (
-                        <option value="General Curriculum">General Curriculum</option>
-                      )}
-                    </select>
+                    <Select value={category} onValueChange={setCategory}>
+                      <SelectTrigger className="w-full rounded-xl font-sans">
+                        <SelectValue placeholder="Select category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableTracks && availableTracks.length > 0 ? (
+                          availableTracks.map((cat: any) => (
+                            <SelectItem key={cat.id} value={cat.name}>
+                              {cat.name} {cat.institution_id ? "★ (Academy Custom)" : ""}
+                            </SelectItem>
+                          ))
+                        ) : (
+                          <SelectItem value="General Curriculum">General Curriculum</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div className="space-y-1">
                     <label className="font-bold text-foreground text-xs">Difficulty Level</label>
-                    <select
-                      value={level}
-                      onChange={(e) => setLevel(e.target.value)}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary cursor-pointer font-sans"
-                    >
-                      <option value="Beginner">Beginner</option>
-                      <option value="Intermediate">Intermediate</option>
-                      <option value="Advanced">Advanced</option>
-                    </select>
+                    <Select value={level} onValueChange={setLevel}>
+                      <SelectTrigger className="w-full rounded-xl font-sans">
+                        <SelectValue placeholder="Select level" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Beginner">Beginner</SelectItem>
+                        <SelectItem value="Intermediate">Intermediate</SelectItem>
+                        <SelectItem value="Advanced">Advanced</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
 
@@ -1067,29 +1076,34 @@ export function CourseCreateStepper({
                               </button>
                             )}
 
-                            <select
+                            <Select
                               value={les.type}
-                              onChange={(e) => {
-                                const newType = e.target.value as any
+                              onValueChange={(newType) => {
                                 setModules(
                                   modules.map((m) => {
                                     if (m.id !== mod.id) return m
                                     return {
                                       ...m,
-                                      lessons: m.lessons.map((l) => (l.id === les.id ? { ...l, type: newType } : l)),
+                                      lessons: m.lessons.map((l) =>
+                                        l.id === les.id ? { ...l, type: newType as LessonDraft["type"] } : l
+                                      ),
                                     }
                                   })
                                 )
                               }}
-                              className="rounded border border-border bg-background px-2 py-0.5 text-[11px] text-foreground"
                             >
-                              <option value="VIDEO">Video</option>
-                              <option value="ASSIGNMENT">Lab / Assignment</option>
-                              <option value="QUIZ">Quiz</option>
-                              <option value="PDF">PDF Reading</option>
-                              <option value="LIVE">Live Session</option>
-                              <option value="LINK">External Link</option>
-                            </select>
+                              <SelectTrigger className="h-7 w-36 rounded px-2 py-0.5 text-[11px]">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="VIDEO">Video</SelectItem>
+                                <SelectItem value="ASSIGNMENT">Lab / Assignment</SelectItem>
+                                <SelectItem value="QUIZ">Quiz</SelectItem>
+                                <SelectItem value="PDF">PDF Reading</SelectItem>
+                                <SelectItem value="LIVE">Live Session</SelectItem>
+                                <SelectItem value="LINK">External Link</SelectItem>
+                              </SelectContent>
+                            </Select>
 
                             <input
                               type="text"

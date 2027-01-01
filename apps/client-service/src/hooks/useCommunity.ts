@@ -320,7 +320,7 @@ export function useCommunity(
       const optimisticMsg: CommunityMessage = {
         id: tempId,
         channelId: activeChannelId,
-        senderId: user?.id || "u-current-user",
+        senderId: user?.id ? String(user.id) : "",
         senderName: user?.name || "You",
         senderAvatar: user?.picture || undefined,
         senderRole: ((user as any)?.role || "STUDENT") as any,

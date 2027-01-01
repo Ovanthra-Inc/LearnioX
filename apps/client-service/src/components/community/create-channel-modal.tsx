@@ -10,6 +10,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   CommunityType,
   COMMUNITY_TYPE_CONFIG,
 } from "@/types/community"
@@ -172,17 +179,18 @@ export function CreateChannelModal({
                 <BookOpen className="size-3.5 text-primary" />
                 <span>Link to Course Curriculum</span>
               </label>
-              <select
-                value={selectedCourseId}
-                onChange={(e) => setSelectedCourseId(e.target.value)}
-                className="w-full rounded-xl border border-border/80 bg-card px-3 py-2 text-xs sm:text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 font-sans cursor-pointer"
-              >
-                {AVAILABLE_COURSES.map((course) => (
-                  <option key={course.id} value={course.id}>
-                    {course.title}
-                  </option>
-                ))}
-              </select>
+              <Select value={selectedCourseId} onValueChange={setSelectedCourseId}>
+                <SelectTrigger className="w-full rounded-xl bg-card font-sans">
+                  <SelectValue placeholder="Select course" />
+                </SelectTrigger>
+                <SelectContent>
+                  {AVAILABLE_COURSES.map((course) => (
+                    <SelectItem key={course.id} value={course.id}>
+                      {course.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           )}
 

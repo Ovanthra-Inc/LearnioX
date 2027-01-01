@@ -21,6 +21,13 @@ import {
   Flame,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 interface InstitutionAnalyticsViewProps {
   institutionId: string;
@@ -212,25 +219,27 @@ export function InstitutionAnalyticsView({ institutionId }: InstitutionAnalytics
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={selectedFunnel}
-              onChange={(e) => setSelectedFunnel(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-muted border border-border text-foreground font-medium rounded-none"
-            >
-              <option value="learner_acquisition">Learner Acquisition & Purchase</option>
-              <option value="learning_activation">Learning Activation (Lesson 1 Completion)</option>
-              <option value="creator_activation">Creator Academy Activation</option>
-            </select>
+            <Select value={selectedFunnel} onValueChange={setSelectedFunnel}>
+              <SelectTrigger className="h-8 w-64 bg-muted text-xs font-medium">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="learner_acquisition">Learner Acquisition &amp; Purchase</SelectItem>
+                <SelectItem value="learning_activation">Learning Activation (Lesson 1 Completion)</SelectItem>
+                <SelectItem value="creator_activation">Creator Academy Activation</SelectItem>
+              </SelectContent>
+            </Select>
 
-            <select
-              value={funnelDays}
-              onChange={(e) => setFunnelDays(Number(e.target.value))}
-              className="px-2.5 py-1.5 text-xs bg-muted border border-border text-foreground font-medium rounded-none"
-            >
-              <option value={7}>Last 7 Days</option>
-              <option value={30}>Last 30 Days</option>
-              <option value={90}>Last 90 Days</option>
-            </select>
+            <Select value={String(funnelDays)} onValueChange={(value) => setFunnelDays(Number(value))}>
+              <SelectTrigger className="h-8 w-36 bg-muted text-xs font-medium">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="7">Last 7 Days</SelectItem>
+                <SelectItem value="30">Last 30 Days</SelectItem>
+                <SelectItem value="90">Last 90 Days</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 

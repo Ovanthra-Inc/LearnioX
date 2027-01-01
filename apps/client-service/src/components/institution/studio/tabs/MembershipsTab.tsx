@@ -3,6 +3,14 @@
 import React, { useState } from "react"
 import { Crown, Plus, Loader2, Copy, Check, Trash2 } from "lucide-react"
 import { toast } from "sonner"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface MembershipsTabProps {
   institutionId: string
@@ -27,6 +35,7 @@ export function MembershipsTab({
   const [newPlanPrice, setNewPlanPrice] = useState<number>(499)
   const [newBillingCycle, setNewBillingCycle] = useState<"MONTHLY" | "YEARLY" | "LIFETIME">("MONTHLY")
   const [copiedPlanId, setCopiedPlanId] = useState<string | null>(null)
+  const [planToDelete, setPlanToDelete] = useState<{ id: string; name: string } | null>(null)
 
   return (
     <div className="space-y-4">
@@ -73,15 +82,19 @@ export function MembershipsTab({
 
             <div className="space-y-1.5">
               <label className="text-[11px] font-bold text-muted-foreground uppercase">Billing Cycle</label>
-              <select
+              <Select
                 value={newBillingCycle}
-                onChange={(e) => setNewBillingCycle(e.target.value as any)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                onValueChange={(value) => setNewBillingCycle(value as "MONTHLY" | "YEARLY" | "LIFETIME")}
               >
-                <option value="MONTHLY">Monthly</option>
-                <option value="YEARLY">Yearly</option>
-                <option value="LIFETIME">Lifetime</option>
-              </select>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Select billing cycle" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="MONTHLY">Monthly</SelectItem>
+                  <SelectItem value="YEARLY">Yearly</SelectItem>
+                  <SelectItem value="LIFETIME">Lifetime</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">
@@ -228,12 +241,7 @@ export function MembershipsTab({
                 {isOwnerOrAdmin && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (confirm(`Delete membership plan "${plan.name}"?`)) {
-                        await deletePlanMutation.mutateAsync(plan.id)
-                        toast.success("Membership plan deleted")
-                      }
-                    }}
+                    onClick={() => setPlanToDelete({ id: plan.id, name: plan.name })}
                     className="text-muted-foreground hover:text-destructive p-1 transition-colors cursor-pointer"
                     title="Delete Plan"
                   >
@@ -245,6 +253,32 @@ export function MembershipsTab({
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={planToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPlanToDelete(null)
+        }}
+        title="Delete membership plan?"
+        description={
+          planToDelete
+            ? `Delete membership plan "${planToDelete.name}"? This action cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete Plan"
+        variant="destructive"
+        isLoading={deletePlanMutation.isPending}
+        onConfirm={async () => {
+          if (!planToDelete) return
+          try {
+            await deletePlanMutation.mutateAsync(planToDelete.id)
+            toast.success("Membership plan deleted")
+            setPlanToDelete(null)
+          } catch {
+            toast.error("Could not delete membership plan")
+          }
+        }}
+      />
     </div>
   )
 }

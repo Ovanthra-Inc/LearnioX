@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Radio,
   Users,
@@ -60,6 +61,7 @@ export default function LiveClassroomPage() {
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [incomingStroke, setIncomingStroke] = useState<any>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
 
   // Classroom Queries & Mutations
   const { data: classroom, isLoading } = useClassroom(classId);
@@ -450,16 +452,7 @@ export default function LiveClassroomPage() {
                 setActivePanel(activePanel === p ? null : p);
               }}
               onMuteAll={isHost ? handleMuteAll : undefined}
-              onEndSession={
-                isHost
-                  ? async () => {
-                      if (window.confirm('Are you sure you want to end this live class for everyone?')) {
-                        await mutations.endSession.mutateAsync(sessionId);
-                        router.push(`/institution/${classroom.institution_id}`);
-                      }
-                    }
-                  : undefined
-              }
+              onEndSession={isHost ? () => setConfirmEndOpen(true) : undefined}
               onLeave={() => {
                 setJoinState('lobby');
                 router.push(`/courses/${classroom.course_id || ''}`);
@@ -559,6 +552,25 @@ export default function LiveClassroomPage() {
           </aside>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmEndOpen}
+        onOpenChange={setConfirmEndOpen}
+        title="End live class?"
+        description="This will end the live session for all participants currently in the classroom."
+        confirmLabel="End Class"
+        variant="destructive"
+        isLoading={mutations.endSession.isPending}
+        onConfirm={async () => {
+          try {
+            await mutations.endSession.mutateAsync(sessionId);
+            setConfirmEndOpen(false);
+            router.push(`/institution/${classroom.institution_id}`);
+          } catch {
+            toast.error('Could not end the live class. Please try again.');
+          }
+        }}
+      />
     </div>
   );
 }

@@ -13,6 +13,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useClassroomMedia } from '@/hooks/useClassroomMedia';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 interface PreJoinLobbyProps {
   classroomTitle: string;
@@ -139,33 +146,43 @@ export function PreJoinLobby({
             {/* Camera Select */}
             <div className="space-y-1.5">
               <label className="text-muted-foreground font-semibold uppercase tracking-wider block">Camera</label>
-              <select
-                value={media.selectedVideoId}
-                onChange={(e) => media.setSelectedVideoId(e.target.value)}
-                className="w-full rounded-lg bg-background border border-input p-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              <Select
+                value={media.selectedVideoId || undefined}
+                onValueChange={media.setSelectedVideoId}
+                disabled={media.videoDevices.length === 0}
               >
-                {media.videoDevices.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full rounded-lg">
+                  <SelectValue placeholder="No camera detected" />
+                </SelectTrigger>
+                <SelectContent>
+                  {media.videoDevices.map((d) => (
+                    <SelectItem key={d.deviceId} value={d.deviceId}>
+                      {d.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Mic Select */}
             <div className="space-y-1.5">
               <label className="text-muted-foreground font-semibold uppercase tracking-wider block">Microphone</label>
-              <select
-                value={media.selectedAudioId}
-                onChange={(e) => media.setSelectedAudioId(e.target.value)}
-                className="w-full rounded-lg bg-background border border-input p-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              <Select
+                value={media.selectedAudioId || undefined}
+                onValueChange={media.setSelectedAudioId}
+                disabled={media.audioDevices.length === 0}
               >
-                {media.audioDevices.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full rounded-lg">
+                  <SelectValue placeholder="No microphone detected" />
+                </SelectTrigger>
+                <SelectContent>
+                  {media.audioDevices.map((d) => (
+                    <SelectItem key={d.deviceId} value={d.deviceId}>
+                      {d.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 

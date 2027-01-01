@@ -4,6 +4,14 @@ import React, { useState } from "react"
 import { Tag, Plus, Loader2, Copy, Check, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface PromotionsTabProps {
   institutionId: string
@@ -29,6 +37,7 @@ export function PromotionsTab({
   const [newMaxUsage, setNewMaxUsage] = useState<number>(0)
   const [newExpiresAt, setNewExpiresAt] = useState<string>("")
   const [copiedCouponId, setCopiedCouponId] = useState<string | null>(null)
+  const [couponToDelete, setCouponToDelete] = useState<{ id: string; code: string } | null>(null)
 
   return (
     <div className="space-y-4">
@@ -75,14 +84,18 @@ export function PromotionsTab({
 
             <div className="space-y-1.5">
               <label className="text-[11px] font-bold text-muted-foreground uppercase">Discount Type</label>
-              <select
+              <Select
                 value={newDiscountType}
-                onChange={(e) => setNewDiscountType(e.target.value as any)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                onValueChange={(value) => setNewDiscountType(value as "PERCENTAGE" | "FIXED")}
               >
-                <option value="PERCENTAGE">Percentage (%)</option>
-                <option value="FIXED">Fixed Amount (₹ / $)</option>
-              </select>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Select discount type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PERCENTAGE">Percentage (%)</SelectItem>
+                  <SelectItem value="FIXED">Fixed Amount (₹ / $)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">
@@ -234,12 +247,7 @@ export function PromotionsTab({
                 {isOwnerOrAdmin && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (confirm(`Delete coupon ${coupon.code}?`)) {
-                        await deleteCouponMutation.mutateAsync(coupon.id)
-                        toast.success("Coupon deleted")
-                      }
-                    }}
+                    onClick={() => setCouponToDelete({ id: coupon.id, code: coupon.code })}
                     className="text-muted-foreground hover:text-destructive p-1 transition-colors cursor-pointer"
                     title="Delete Coupon"
                   >
@@ -251,6 +259,32 @@ export function PromotionsTab({
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={couponToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setCouponToDelete(null)
+        }}
+        title="Delete coupon?"
+        description={
+          couponToDelete
+            ? `Delete coupon "${couponToDelete.code}"? This action cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete Coupon"
+        variant="destructive"
+        isLoading={deleteCouponMutation.isPending}
+        onConfirm={async () => {
+          if (!couponToDelete) return
+          try {
+            await deleteCouponMutation.mutateAsync(couponToDelete.id)
+            toast.success("Coupon deleted")
+            setCouponToDelete(null)
+          } catch {
+            toast.error("Could not delete coupon")
+          }
+        }}
+      />
     </div>
   )
 }
