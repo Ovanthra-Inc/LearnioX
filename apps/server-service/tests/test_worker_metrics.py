@@ -1,8 +1,10 @@
 import asyncio
+import inspect
 import threading
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from redis.asyncio import Redis
 
 from app import worker
 from app.core.metrics import WORKER_DLQ_TOTAL, WORKER_TASKS_TOTAL
@@ -120,3 +122,36 @@ async def test_worker_runs_synchronous_tasks_in_a_thread():
 
     assert worker_thread_ids
     assert worker_thread_ids[0] != main_thread_id
+
+
+@pytest.mark.asyncio
+async def test_worker_blmove_matches_redis_asyncio_signature():
+    mock_redis = MagicMock()
+    mock_redis.llen = AsyncMock(return_value=0)
+    mock_redis.rpoplpush = AsyncMock(return_value=None)
+    mock_redis.lrem = AsyncMock(return_value=1)
+    mock_redis.aclose = AsyncMock()
+    sig = inspect.signature(Redis.blmove)
+    bound_calls = []
+
+    async def strict_blmove(*args, **kwargs):
+        bound = sig.bind(mock_redis, *args, **kwargs)
+        bound.apply_defaults()
+        bound_calls.append(dict(bound.arguments))
+        worker._running = False
+        return None
+
+    mock_redis.blmove = strict_blmove
+    worker._running = True
+    with patch("app.worker.Redis.from_url", return_value=mock_redis), patch(
+        "app.worker.start_http_server"
+    ), patch("app.core.telemetry.setup_telemetry"):
+        await worker.run_worker()
+
+    assert len(bound_calls) == 1
+    call_args = bound_calls[0]
+    assert call_args["first_list"] == worker.QUEUE_NAME
+    assert call_args["second_list"] == worker.PROCESSING_QUEUE_NAME
+    assert call_args["timeout"] == 2
+    assert call_args["src"] == "LEFT"
+    assert call_args["dest"] == "RIGHT"
