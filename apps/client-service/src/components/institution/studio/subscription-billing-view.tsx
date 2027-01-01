@@ -33,7 +33,7 @@ import { PlatformPlanCode, SubscriptionCheckoutResponse } from "@/types/subscrip
 import dynamic from "next/dynamic"
 
 const StripeCard = dynamic(
-  () => import("@/app/courses/[id]/stripe-card").then((m) => m.StripeCard),
+  () => import("@/components/payments/stripe-card").then((m) => m.StripeCard),
   {
     ssr: false,
     loading: () => (
