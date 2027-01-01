@@ -131,7 +131,7 @@ export default function SupportPage() {
         />
 
         {/* Main Content */}
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+        <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
           {/* Hero Banner */}
           <div className="rounded-xl border border-border/60 bg-gradient-to-br from-card via-card/80 to-primary/5 p-6 md:p-8 relative overflow-hidden">
             <div className="max-w-2xl space-y-3 relative z-10">
@@ -355,7 +355,7 @@ export default function SupportPage() {
               </div>
             </div>
           </div>
-        </main>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   )

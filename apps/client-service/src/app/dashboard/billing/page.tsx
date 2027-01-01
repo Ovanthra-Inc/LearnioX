@@ -262,7 +262,7 @@ export default function BillingPage() {
           }
         />
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-16 max-w-6xl mx-auto w-full space-y-6">
+        <div className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-16 max-w-6xl mx-auto w-full space-y-6">
           {/* Header Banner */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -704,7 +704,7 @@ export default function BillingPage() {
               )}
             </section>
           )}
-        </main>
+        </div>
 
         {selectedPurchase && typeof document !== "undefined" && createPortal(
           <div data-billing-print className="hidden">

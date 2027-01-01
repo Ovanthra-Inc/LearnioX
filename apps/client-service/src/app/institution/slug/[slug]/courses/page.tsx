@@ -269,7 +269,7 @@ export default function InstitutionCoursesPage() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-grow w-full max-w-full overflow-x-clip">
+      <div className="flex-grow w-full max-w-full overflow-x-clip">
         
         {/* 1. HERO SECTION: FEATURED COURSE SHOWCASE */}
         {featuredCourse && (
@@ -622,7 +622,7 @@ export default function InstitutionCoursesPage() {
           </div>
         </section>
 
-      </main>
+      </div>
 
       {/* Institutional Footer */}
       <footer className="border-t border-border/70 bg-card/40 mt-auto py-16">

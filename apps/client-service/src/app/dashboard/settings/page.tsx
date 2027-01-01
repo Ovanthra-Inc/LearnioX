@@ -919,7 +919,7 @@ function SettingsContent() {
           </aside>
 
           {/* RIGHT COLUMN: Settings Form & Card Feed */}
-          <main className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-8 py-6 pb-20">
+          <div className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-8 py-6 pb-20">
             <div className="max-w-4xl mx-auto space-y-6">
               
               {/* Category Header Banner */}
@@ -1213,7 +1213,7 @@ function SettingsContent() {
               )}
 
             </div>
-          </main>
+          </div>
 
         </div>
 

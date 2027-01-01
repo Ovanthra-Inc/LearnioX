@@ -230,7 +230,7 @@ function InstitutionDiscoveryContent() {
         <AppTopBar title="Institutions" />
 
         {/* Main Discovery Container */}
-        <main className="flex-1 flex flex-col items-center py-6 sm:py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+        <div className="flex-1 flex flex-col items-center py-6 sm:py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
           
           {/* Hero Header Section */}
           <div className="text-center mb-10 max-w-3xl space-y-4">
@@ -730,7 +730,7 @@ function InstitutionDiscoveryContent() {
             </div>
           )}
 
-        </main>
+        </div>
 
         {/* Institutional Directory Footer */}
         <footer className="border-t border-border/60 bg-card/20 w-full mt-auto py-10">

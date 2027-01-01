@@ -31,6 +31,8 @@ import {
   ExternalLink,
   Laptop,
   Compass,
+  Menu,
+  X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -38,6 +40,7 @@ export default function HomePage() {
   const { isAuthenticated, user } = useAuth();
   const { resolvedTheme, setTheme } = useTheme();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('ALL');
 
   const { courses, isLoading: isCoursesLoading, error: coursesError } = useCourses({ page: 1, pageSize: 6 });
@@ -128,7 +131,16 @@ export default function HomePage() {
           </div>
 
           {/* Right Action Controls */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setIsSearchOpen(true)}
+              aria-label="Search courses and institutions"
+              className="flex sm:hidden size-9 items-center justify-center rounded-xl border border-border bg-secondary/50 text-foreground hover:bg-secondary transition-colors cursor-pointer"
+            >
+              <Search className="size-4" />
+            </button>
+
             <button
               type="button"
               onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
@@ -143,13 +155,13 @@ export default function HomePage() {
             {isAuthenticated ? (
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 sm:px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 transition-all cursor-pointer"
               >
                 <span>Dashboard</span>
                 <ArrowRight className="size-3.5" />
               </Link>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="hidden sm:flex items-center gap-2">
                 <Link
                   href="/login"
                   className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
@@ -165,8 +177,100 @@ export default function HomePage() {
                 </Link>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen((open) => !open)}
+              aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isMobileMenuOpen}
+              className="flex md:hidden size-9 items-center justify-center rounded-xl border border-border bg-secondary/50 text-foreground hover:bg-secondary transition-colors cursor-pointer"
+            >
+              {isMobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Navigation Drawer */}
+        {isMobileMenuOpen && (
+          <nav
+            aria-label="Mobile navigation"
+            className="md:hidden border-t border-border/80 bg-background/95 backdrop-blur-md px-4 py-3 space-y-1 shadow-lg"
+          >
+            <Link
+              href="/courses"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary transition-colors"
+            >
+              <span>Explore Tracks</span>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </Link>
+            <Link
+              href="/institution"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary transition-colors"
+            >
+              <span>Institutions</span>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </Link>
+            <Link
+              href="/tools"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <span className="inline-block size-1.5 rounded-full bg-emerald-500" />
+                Tools Hub
+              </span>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </Link>
+            <Link
+              href="/pricing"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary transition-colors"
+            >
+              <span>Pricing</span>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </Link>
+            {isAuthenticated ? (
+              <>
+                <Link
+                  href="/registered"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary transition-colors"
+                >
+                  <span>My Classroom</span>
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                </Link>
+                <Link
+                  href="/community"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary transition-colors"
+                >
+                  <span>Community</span>
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                </Link>
+              </>
+            ) : (
+              <div className="pt-2 mt-2 border-t border-border/60 grid grid-cols-2 gap-2">
+                <Link
+                  href="/login"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center justify-center rounded-xl border border-border bg-background px-3 py-2.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/auth/register"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center justify-center gap-1 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  <span>Start Free</span>
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              </div>
+            )}
+          </nav>
+        )}
       </header>
 
       {/* ========================================================================= */}
@@ -477,7 +581,7 @@ export default function HomePage() {
                 Launch Your Institution Workspace Today
               </h2>
               <p className="text-xs sm:text-sm text-muted-foreground max-w-xl mx-auto leading-relaxed">
-                Join engineering academies, independent educators, and creator collectives scaling their teaching autonomous with LearnioX.
+                Join engineering academies, independent educators, and creator collectives scaling their teaching autonomously with LearnioX.
               </p>
             </div>
 

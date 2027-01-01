@@ -69,13 +69,13 @@ export default function CreateCoursePage() {
         />
 
         {/* Studio Body with Multi-Step Creator */}
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 space-y-4">
+        <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 space-y-4">
           <CourseCreateStepper
             institutionId={institutionId}
             onCancel={() => router.push(`/institution/${institutionId}?tab=courses`)}
             onComplete={() => router.push(`/institution/${institutionId}?tab=courses`)}
           />
-        </main>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   )
