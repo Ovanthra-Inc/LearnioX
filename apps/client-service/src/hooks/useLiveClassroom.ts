@@ -216,6 +216,18 @@ export function useLiveClassroomMutations() {
     },
   });
 
+  const muteAllParticipants = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const res = (await apiClient.post(
+        `/live/sessions/${sessionId}/mute-all`
+      )) as unknown as ApiResponse<{ muted_count: number }>;
+      return res.data;
+    },
+    onSuccess: (_, sessionId) => {
+      queryClient.invalidateQueries({ queryKey: ['live-participants', sessionId] });
+    },
+  });
+
   const sendChatMessage = useMutation({
     mutationFn: async ({
       sessionId,
@@ -385,6 +397,7 @@ export function useLiveClassroomMutations() {
     endSession,
     createJoinTicket,
     admitDenyParticipants,
+    muteAllParticipants,
     sendChatMessage,
     createPoll,
     votePoll,

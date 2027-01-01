@@ -18,6 +18,7 @@ from app.models.classroom import (
     ClassroomWhiteboardSnapshot,
     ClassroomStatus,
     SessionStatus,
+    ParticipantRole,
     AdmissionStatus,
     AttendanceStatus,
 )
@@ -254,6 +255,42 @@ class ClassroomRepository:
         )
         await self.db.execute(stmt)
         await self.db.flush()
+
+    async def mute_all_students(self, session_id: UUID) -> int:
+        stmt = (
+            update(ClassroomParticipant)
+            .where(
+                and_(
+                    ClassroomParticipant.session_id == session_id,
+                    ClassroomParticipant.role.notin_(
+                        [
+                            ParticipantRole.HOST,
+                            ParticipantRole.INSTRUCTOR,
+                            ParticipantRole.CO_HOST,
+                        ]
+                    ),
+                )
+            )
+            .values(is_muted=True)
+        )
+        res = await self.db.execute(stmt)
+        await self.db.flush()
+        return int(res.rowcount or 0)
+
+    async def set_participant_muted(self, session_id: UUID, user_id: UUID, is_muted: bool) -> int:
+        stmt = (
+            update(ClassroomParticipant)
+            .where(
+                and_(
+                    ClassroomParticipant.session_id == session_id,
+                    ClassroomParticipant.user_id == user_id,
+                )
+            )
+            .values(is_muted=is_muted)
+        )
+        res = await self.db.execute(stmt)
+        await self.db.flush()
+        return int(res.rowcount or 0)
 
     async def record_participant_leave(self, session_id: UUID, user_id: UUID) -> None:
         now = datetime.now(timezone.utc)

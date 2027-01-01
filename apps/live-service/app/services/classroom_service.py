@@ -407,6 +407,21 @@ class ClassroomService:
             )
         return count
 
+    async def mute_all_participants(self, session_id: UUID, host_id: UUID) -> int:
+        """Mutes all non-leader participants in the session and notifies connected clients."""
+        await self.require_session_access(session_id, host_id, host_only=True)
+        count = await self.repo.mute_all_students(session_id)
+        await self.db.commit()
+        await ws_manager.publish_event(
+            str(session_id),
+            {
+                "type": "MUTE_ALL",
+                "muted_by": str(host_id),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        return count
+
     # ─── Chat Operations ───────────────────────────────────────────────────────
     async def send_chat_message(
         self,
