@@ -25,7 +25,12 @@ import { useAuth } from "@/hooks/useAuth"
 
 import { NavMain } from "@/components/nav-main"
 import { NavSecondary } from "@/components/nav-secondary"
-import { SearchModal } from "@/components/search-modal"
+import dynamic from "next/dynamic"
+
+const SearchModal = dynamic(
+  () => import("@/components/search-modal").then((m) => m.SearchModal),
+  { ssr: false }
+)
 import { BrandLogo } from "@/components/layout/brand-logo"
 import {
   Sidebar,

@@ -31,17 +31,19 @@ export interface CourseListParams {
   category?: string;
   level?: string;
   search?: string;
+  enabled?: boolean;
 }
 
 export function useCourses(params: CourseListParams = {}) {
   const queryClient = useQueryClient();
   const page = params.page || 1;
   const limit = params.limit || params.pageSize || 20;
-  const { category, level, search } = params;
+  const { category, level, search, enabled = true } = params;
 
   // List public courses
   const { data: coursesData, isLoading, error } = useQuery({
     queryKey: ['courses', { page, limit, category, level, search }],
+    enabled,
     queryFn: async () => {
       const searchParams = new URLSearchParams();
       searchParams.append('page', String(page));

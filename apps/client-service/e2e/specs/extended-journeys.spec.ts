@@ -18,8 +18,12 @@ test('course author saves a draft and opens curriculum @smoke', async ({ page })
     return route.fulfill(ok([]));
   });
   await page.goto('/institution/school/courses/create');
-  await page.getByPlaceholder(/Full-Stack Web Development/).fill('Queues and Streams');
-  await page.getByRole('button', { name: /Save Draft/ }).click();
+  const saveButton = page.getByRole('button', { name: /Save Draft/ });
+  await expect(saveButton).toBeEnabled();
+  const titleInput = page.getByPlaceholder(/Full-Stack Web Development/);
+  await titleInput.fill('Queues and Streams');
+  await expect(titleInput).toHaveValue('Queues and Streams');
+  await saveButton.click();
   await expect.poll(() => saved.length).toBeGreaterThan(0);
   expect(saved[0]).toMatchObject({ draft_data: { title: 'Queues and Streams' } });
   await page.getByRole('button', { name: 'Next', exact: true }).click();

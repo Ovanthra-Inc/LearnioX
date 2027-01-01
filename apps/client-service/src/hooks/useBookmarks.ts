@@ -13,8 +13,94 @@
  *   GET  /users/me/bookmarks                     → all bookmarks (if endpoint exists)
  */
 
+import { useCallback, useSyncExternalStore } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient, ApiResponse } from '@/lib/api';
+
+// ---------------------------------------------------------------------------
+// Course Wishlist Bookmarks (shared client store backed by localStorage)
+// ---------------------------------------------------------------------------
+
+const COURSE_BOOKMARKS_STORAGE_KEY = 'learniox_bookmarked_courses';
+const EMPTY_BOOKMARKS: string[] = [];
+const bookmarkListeners = new Set<() => void>();
+let cachedBookmarksRaw: string | null | undefined;
+let cachedBookmarks: string[] = EMPTY_BOOKMARKS;
+
+function readCourseBookmarksSnapshot(): string[] {
+  if (typeof window === 'undefined') return EMPTY_BOOKMARKS;
+  try {
+    const raw = window.localStorage.getItem(COURSE_BOOKMARKS_STORAGE_KEY);
+    if (raw === cachedBookmarksRaw) return cachedBookmarks;
+    cachedBookmarksRaw = raw;
+    const parsed = raw ? JSON.parse(raw) : EMPTY_BOOKMARKS;
+    cachedBookmarks = Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string')
+      : EMPTY_BOOKMARKS;
+    return cachedBookmarks;
+  } catch {
+    return EMPTY_BOOKMARKS;
+  }
+}
+
+function subscribeCourseBookmarks(listener: () => void): () => void {
+  bookmarkListeners.add(listener);
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === COURSE_BOOKMARKS_STORAGE_KEY) {
+      cachedBookmarksRaw = undefined;
+      listener();
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStorage);
+  }
+  return () => {
+    bookmarkListeners.delete(listener);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', handleStorage);
+    }
+  };
+}
+
+function writeCourseBookmarks(next: string[]) {
+  cachedBookmarksRaw = JSON.stringify(next);
+  cachedBookmarks = next;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(COURSE_BOOKMARKS_STORAGE_KEY, cachedBookmarksRaw);
+    } catch {
+      // ignore storage quota errors; keep in-memory cache in sync
+    }
+  }
+  bookmarkListeners.forEach((listener) => listener());
+}
+
+export function useCourseBookmarks() {
+  const bookmarkedIds = useSyncExternalStore(
+    subscribeCourseBookmarks,
+    readCourseBookmarksSnapshot,
+    () => EMPTY_BOOKMARKS
+  );
+
+  const isBookmarked = useCallback(
+    (courseId: string) => bookmarkedIds.includes(courseId),
+    [bookmarkedIds]
+  );
+
+  const toggleCourseBookmark = useCallback((courseId: string): boolean => {
+    const current = readCourseBookmarksSnapshot();
+    const exists = current.includes(courseId);
+    const next = exists ? current.filter((id) => id !== courseId) : [...current, courseId];
+    writeCourseBookmarks(next);
+    return !exists;
+  }, []);
+
+  return {
+    bookmarkedIds,
+    isBookmarked,
+    toggleCourseBookmark,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Types

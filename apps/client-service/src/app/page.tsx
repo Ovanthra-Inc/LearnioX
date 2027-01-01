@@ -5,7 +5,12 @@ import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/providers/ThemeProvider';
 import { useCourses } from '@/hooks/useCourses';
-import { SearchModal } from '@/components/search-modal';
+import dynamic from 'next/dynamic';
+
+const SearchModal = dynamic(
+  () => import('@/components/search-modal').then((m) => m.SearchModal),
+  { ssr: false }
+);
 import { BrandLogo } from '@/components/layout/brand-logo';
 import { AppImage } from '@/components/ui/app-image';
 import {
