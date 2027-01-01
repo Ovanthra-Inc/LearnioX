@@ -293,6 +293,22 @@ async def admit_deny_participants(
     }
 
 
+@router.post("/sessions/{session_id}/mute-all", response_model=Dict[str, Any])
+async def mute_all_participants(
+    session_id: UUID,
+    user_id: UUID = Depends(require_user_id),
+    service: ClassroomService = Depends(get_classroom_service),
+):
+    await _authorize_session(service, session_id, user_id, host_only=True)
+    count = await service.mute_all_participants(session_id=session_id, host_id=user_id)
+    return {
+        "success": True,
+        "message": f"Muted {count} student participant(s)",
+        "data": {"muted_count": count},
+        "error": None,
+    }
+
+
 # ─── Chat System ───────────────────────────────────────────────────────────────
 @router.get("/sessions/{session_id}/chat", response_model=Dict[str, Any])
 async def get_chat_history(

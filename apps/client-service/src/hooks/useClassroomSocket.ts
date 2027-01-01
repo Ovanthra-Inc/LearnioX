@@ -22,6 +22,8 @@ interface UseClassroomSocketProps {
   onWhiteboardSync?: (data: any) => void;
   onWhiteboardStroke?: (stroke: any) => void;
   onAdmissionUpdate?: (data: { userId: string; action: 'ADMIT' | 'DENY' }) => void;
+  onMuteAll?: (data: { mutedBy?: string }) => void;
+  onParticipantMuteUpdate?: (data: { userId: string; isMuted: boolean }) => void;
   onSessionEnded?: () => void;
 }
 
@@ -42,6 +44,8 @@ export function useClassroomSocket({
   onWhiteboardSync,
   onWhiteboardStroke,
   onAdmissionUpdate,
+  onMuteAll,
+  onParticipantMuteUpdate,
   onSessionEnded,
 }: UseClassroomSocketProps) {
   const [status, setStatus] = useState<SocketStatus>('DISCONNECTED');
@@ -66,6 +70,8 @@ export function useClassroomSocket({
     onWhiteboardSync,
     onWhiteboardStroke,
     onAdmissionUpdate,
+    onMuteAll,
+    onParticipantMuteUpdate,
     onSessionEnded,
   });
   handlersRef.current = {
@@ -83,6 +89,8 @@ export function useClassroomSocket({
     onWhiteboardSync,
     onWhiteboardStroke,
     onAdmissionUpdate,
+    onMuteAll,
+    onParticipantMuteUpdate,
     onSessionEnded,
   };
 
@@ -173,6 +181,15 @@ export function useClassroomSocket({
           case 'ADMISSION_UPDATE':
             h.onAdmissionUpdate?.(msg);
             break;
+          case 'MUTE_ALL':
+            h.onMuteAll?.({ mutedBy: msg.muted_by });
+            break;
+          case 'PARTICIPANT_MUTE_UPDATE':
+            h.onParticipantMuteUpdate?.({
+              userId: msg.user_id,
+              isMuted: Boolean(msg.is_muted),
+            });
+            break;
           case 'SESSION_ENDED':
             h.onSessionEnded?.();
             toast.warning('The live class has been ended by the host.');
@@ -238,10 +255,17 @@ export function useClassroomSocket({
     }
   }, []);
 
+  const sendMicState = useCallback((isMuted: boolean) => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'MIC_STATE', is_muted: isMuted }));
+    }
+  }, []);
+
   return {
     status,
     sendReaction,
     toggleHandRaise,
     sendWhiteboardStroke,
+    sendMicState,
   };
 }

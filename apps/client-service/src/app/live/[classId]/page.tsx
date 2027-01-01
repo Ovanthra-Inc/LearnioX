@@ -204,11 +204,46 @@ export default function LiveClassroomPage() {
     onWhiteboardStroke: (stroke) => {
       setIncomingStroke(stroke);
     },
+    onMuteAll: ({ mutedBy }) => {
+      setParticipants((prev) =>
+        prev.map((p) => {
+          const isLeader = p.role === 'HOST' || p.role === 'INSTRUCTOR' || p.role === 'CO_HOST';
+          return isLeader ? p : { ...p, is_muted: true };
+        })
+      );
+      const isLeaderSelf = isHostUser || ticketData?.role === 'CO_HOST';
+      if (!isLeaderSelf && (!mutedBy || String(mutedBy) !== String(ticketData?.user_id))) {
+        media.muteMic();
+        toast.info('The host muted all participants.');
+      }
+    },
+    onParticipantMuteUpdate: ({ userId, isMuted }) => {
+      setParticipants((prev) =>
+        prev.map((p) => (String(p.user_id) === String(userId) ? { ...p, is_muted: isMuted } : p))
+      );
+    },
     onSessionEnded: () => {
       setJoinState('lobby');
       toast.warning('The live class has concluded.');
     },
   });
+
+  // Mute All Student Participants (Host Only)
+  const handleMuteAll = useCallback(async () => {
+    if (!sessionId) return;
+    try {
+      await mutations.muteAllParticipants.mutateAsync(sessionId);
+      setParticipants((prev) =>
+        prev.map((p) => {
+          const isLeader = p.role === 'HOST' || p.role === 'INSTRUCTOR' || p.role === 'CO_HOST';
+          return isLeader ? p : { ...p, is_muted: true };
+        })
+      );
+      toast.success('Muted all student participants.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to mute participants.');
+    }
+  }, [sessionId, mutations.muteAllParticipants]);
 
   // Handle Join Action from Lobby
   const handleJoinFromLobby = async () => {
@@ -295,7 +330,10 @@ export default function LiveClassroomPage() {
   }
 
   // 4. In-Class Virtual Classroom Stage
-  const isHost = ticketData?.role === 'HOST' || ticketData?.role === 'INSTRUCTOR';
+  const isHost =
+    ticketData?.role === 'HOST' ||
+    ticketData?.role === 'INSTRUCTOR' ||
+    ticketData?.role === 'CO_HOST';
   const waitingCount = participants.filter((p) => p.admission_status === 'WAITING').length;
 
   return (
@@ -390,7 +428,19 @@ export default function LiveClassroomPage() {
               unreadChatCount={unreadChatCount}
               waitingCount={waitingCount}
               role={ticketData?.role || 'STUDENT'}
-              onToggleMic={media.toggleMic}
+              onToggleMic={async () => {
+                const nextMicOn = await media.toggleMic();
+                socket.sendMicState(!nextMicOn);
+                if (ticketData?.user_id) {
+                  setParticipants((prev) =>
+                    prev.map((p) =>
+                      String(p.user_id) === String(ticketData.user_id)
+                        ? { ...p, is_muted: !nextMicOn }
+                        : p
+                    )
+                  );
+                }
+              }}
               onToggleCamera={media.toggleCamera}
               onToggleScreenShare={media.toggleScreenShare}
               onToggleHandRaise={handleToggleHandRaise}
@@ -399,13 +449,7 @@ export default function LiveClassroomPage() {
                 if (p === 'chat') setUnreadChatCount(0);
                 setActivePanel(activePanel === p ? null : p);
               }}
-              onMuteAll={
-                isHost
-                  ? () => {
-                      toast.success('Muted all student participants.');
-                    }
-                  : undefined
-              }
+              onMuteAll={isHost ? handleMuteAll : undefined}
               onEndSession={
                 isHost
                   ? async () => {
@@ -487,6 +531,7 @@ export default function LiveClassroomPage() {
               <ParticipantsPanel
                 participants={participants}
                 role={ticketData?.role || 'STUDENT'}
+                onMuteAll={isHost ? handleMuteAll : undefined}
                 onAdmit={
                   isHost
                     ? async (uids) => {

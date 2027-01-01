@@ -124,13 +124,17 @@ export function useClassroomMedia() {
   }, [isCameraOn, isMicOn, localStream, selectedVideoId, refreshDevices]);
 
   // 4. Toggle Microphone
-  const toggleMic = useCallback(async () => {
+  const toggleMic = useCallback(async (): Promise<boolean> => {
     if (isMicOn) {
       if (localStream) {
-        localStream.getAudioTracks().forEach((track) => track.stop());
+        localStream.getAudioTracks().forEach((track) => {
+          track.enabled = false;
+          track.stop();
+        });
       }
       stopAudioMeter();
       setIsMicOn(false);
+      return false;
     } else {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -141,11 +145,24 @@ export function useClassroomMedia() {
         setIsMicOn(true);
         setupAudioMeter(stream);
         refreshDevices();
+        return true;
       } catch (err) {
         console.warn('Mic access denied or unavailable:', err);
+        return false;
       }
     }
   }, [isMicOn, isCameraOn, localStream, selectedAudioId, setupAudioMeter, stopAudioMeter, refreshDevices]);
+
+  const muteMic = useCallback(() => {
+    if (localStream) {
+      localStream.getAudioTracks().forEach((track) => {
+        track.enabled = false;
+        track.stop();
+      });
+    }
+    stopAudioMeter();
+    setIsMicOn(false);
+  }, [localStream, stopAudioMeter]);
 
   // 5. Toggle Screen Sharing
   const toggleScreenShare = useCallback(async () => {
@@ -223,6 +240,7 @@ export function useClassroomMedia() {
     connectionQuality,
     toggleCamera,
     toggleMic,
+    muteMic,
     toggleScreenShare,
     playSpeakerTestSound,
     refreshDevices,

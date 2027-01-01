@@ -216,6 +216,59 @@ async def classroom_websocket_endpoint(
                     },
                 )
 
+            # 3b. Participant Microphone State Update
+            elif event_type == "MIC_STATE":
+                is_muted = bool(data.get("is_muted", True))
+                raw_uid = user_info.get("user_id")
+                if not test_ticket and raw_uid:
+                    try:
+                        async with AsyncSessionLocal() as db:
+                            repo = ClassroomRepository(db)
+                            await repo.set_participant_muted(
+                                session_id=UUID(session_id),
+                                user_id=UUID(str(raw_uid)),
+                                is_muted=is_muted,
+                            )
+                            await db.commit()
+                    except (ValueError, TypeError):
+                        pass
+
+                await ws_manager.publish_event(
+                    session_id,
+                    {
+                        "type": "PARTICIPANT_MUTE_UPDATE",
+                        "user_id": str(raw_uid) if raw_uid else None,
+                        "is_muted": is_muted,
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    },
+                )
+
+            # 3c. Host Mute All Participants
+            elif event_type == "MUTE_ALL":
+                if user_info.get("role") not in ("HOST", "INSTRUCTOR", "CO_HOST"):
+                    continue
+                raw_uid = user_info.get("user_id")
+                if not test_ticket and raw_uid:
+                    try:
+                        async with AsyncSessionLocal() as db:
+                            classroom_service = ClassroomService(db)
+                            await classroom_service.mute_all_participants(
+                                session_id=UUID(session_id),
+                                host_id=UUID(str(raw_uid)),
+                            )
+                        continue
+                    except (PermissionError, ValueError):
+                        continue
+
+                await ws_manager.publish_event(
+                    session_id,
+                    {
+                        "type": "MUTE_ALL",
+                        "muted_by": str(raw_uid) if raw_uid else None,
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    },
+                )
+
             # 4. In-flight Whiteboard Stroke
             elif event_type == "WHITEBOARD_STROKE":
                 # Realtime ephemeral drawing path forwarded to participants with Lamport sequence ordering
