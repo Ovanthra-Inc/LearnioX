@@ -54,7 +54,7 @@ SIZE_LIMITS = {
     "image": 10 * 1024 * 1024,        # 10 MB
     "pdf": 100 * 1024 * 1024,         # 100 MB
     "doc": 200 * 1024 * 1024,         # 200 MB
-    "video": 5 * 1024 * 1024 * 1024,  # 5 GB
+    "video": 500 * 1024 * 1024,       # 500 MB (aligned with nginx client_max_body_size)
     "audio": 100 * 1024 * 1024,
     "attachment": 200 * 1024 * 1024,
 }
@@ -137,10 +137,9 @@ class StorageService:
         parts = filename.rsplit(".", 1)
         return parts[1].lower() if len(parts) > 1 else ""
 
-    def _validate_file(
+    def _validate_extension(
         self,
         filename: str,
-        size: int,
         category: Optional[str] = None,
     ) -> str:
         ext = self._get_extension(filename)
@@ -161,6 +160,11 @@ class StorageService:
                     message=f"Invalid extension '.{ext}' for category '{category}'. Allowed: {', '.join(allowed)}",
                     error_code="INVALID_EXTENSION",
                 )
+
+        return ext
+
+    def _validate_size(self, size: int, category: Optional[str] = None) -> None:
+        if category:
             limit = SIZE_LIMITS.get(category)
             if limit and size > limit:
                 raise ValidationException(
@@ -168,6 +172,14 @@ class StorageService:
                     error_code="FILE_TOO_LARGE",
                 )
 
+    def _validate_file(
+        self,
+        filename: str,
+        size: int,
+        category: Optional[str] = None,
+    ) -> str:
+        ext = self._validate_extension(filename, category=category)
+        self._validate_size(size, category=category)
         return ext
 
     # MED-05: Validate magic bytes against declared extension
@@ -187,17 +199,23 @@ class StorageService:
 
     # HIGH-02: Stream file to disk in chunks — avoids loading entire file into RAM
     async def _save_upload_to_disk(
-        self, upload_file: UploadFile, folder: str
+        self, upload_file: UploadFile, folder: str, category: Optional[str] = None
     ) -> Tuple[str, str, int, str, str, str, str]:
         """
-        Streams `upload_file` to disk using _CHUNK_SIZE chunks.
+        Streams `upload_file` to disk using _CHUNK_SIZE chunks after validating
+        category/extension, declared size, and magic bytes before persistence.
 
         Returns:
             (original_name, stored_name, total_size_bytes, relative_path,
              sha256_checksum, mime_type, extension)
         """
         original_name = upload_file.filename or "unnamed_file"
-        ext = self._get_extension(original_name)
+        ext = self._validate_extension(original_name, category=category)
+        max_size = SIZE_LIMITS.get(category) if category else None
+        declared_size = getattr(upload_file, "size", None)
+        if declared_size is not None:
+            self._validate_size(declared_size, category=category)
+
         stored_name = f"{uuid.uuid4()}{'.' + ext if ext else ''}"
 
         total_size, checksum, header_bytes = await self.provider.save_stream(
@@ -205,9 +223,11 @@ class StorageService:
             folder=folder,
             stored_name=stored_name,
             chunk_size=_CHUNK_SIZE,
+            max_size=max_size,
+            header_validator=lambda hdr: self._validate_magic_bytes(hdr, ext),
         )
 
-        # Validate magic bytes after first chunk
+        # Defense-in-depth verification
         self._validate_magic_bytes(header_bytes, ext)
 
         checksum = checksum
@@ -236,10 +256,10 @@ class StorageService:
         try:
             (
                 orig_name, stored_name, size, rel_path, checksum, mime_type, ext,
-            ) = await self._save_upload_to_disk(upload_file, folder=folder)
+            ) = await self._save_upload_to_disk(upload_file, folder=folder, category=category)
 
-            # Validate extension and size limits (size now known from streaming)
-            self._validate_file(orig_name, size, category=category)
+            # Defense-in-depth check of final actual streamed size
+            self._validate_size(size, category=category)
         except Exception:
             if rel_path:
                 await self.provider.delete_file(rel_path)

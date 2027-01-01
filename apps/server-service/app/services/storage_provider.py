@@ -14,12 +14,42 @@ import os
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from app.core.config import settings
 from app.core.exceptions import NotFoundException, ValidationException
 
 logger = logging.getLogger("server-service.storage")
+
+
+def _format_size_limit(max_size: int) -> str:
+    if max_size >= 1024 * 1024:
+        return f"{max_size // (1024 * 1024)} MB"
+    if max_size >= 1024:
+        return f"{max_size // 1024} KB"
+    return f"{max_size} bytes"
+
+
+def _enforce_stream_size_limit(total_size: int, chunk_len: int, max_size: Optional[int]) -> None:
+    if max_size is not None and total_size + chunk_len > max_size:
+        raise ValidationException(
+            message=f"File size exceeds limit ({_format_size_limit(max_size)})",
+            error_code="FILE_TOO_LARGE",
+        )
+
+
+async def _read_and_validate_first_chunk(
+    upload_file: Any,
+    chunk_size: int,
+    max_size: Optional[int],
+    header_validator: Optional[Callable[[bytes], None]],
+) -> Tuple[bytes, bytes]:
+    first_chunk = await upload_file.read(chunk_size)
+    header_bytes = first_chunk[:16] if first_chunk else b""
+    _enforce_stream_size_limit(0, len(first_chunk), max_size)
+    if header_validator is not None:
+        header_validator(header_bytes)
+    return first_chunk, header_bytes
 
 
 class StorageProvider(ABC):
@@ -32,6 +62,8 @@ class StorageProvider(ABC):
         folder: str,
         stored_name: str,
         chunk_size: int = 1024 * 1024,
+        max_size: Optional[int] = None,
+        header_validator: Optional[Callable[[bytes], None]] = None,
     ) -> Tuple[int, str, bytes]:
         """
         Streams file content to the storage target.
@@ -74,27 +106,44 @@ class LocalStorageProvider(StorageProvider):
         folder: str,
         stored_name: str,
         chunk_size: int = 1024 * 1024,
+        max_size: Optional[int] = None,
+        header_validator: Optional[Callable[[bytes], None]] = None,
     ) -> Tuple[int, str, bytes]:
+        first_chunk, header_bytes = await _read_and_validate_first_chunk(
+            upload_file=upload_file,
+            chunk_size=chunk_size,
+            max_size=max_size,
+            header_validator=header_validator,
+        )
+
         target_dir = self.base_dir / folder
-        target_dir.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(target_dir.mkdir, parents=True, exist_ok=True)
         file_path = target_dir / stored_name
 
         hasher = hashlib.sha256()
         total_size = 0
-        header_bytes = b""
-        first_chunk = True
 
-        with open(file_path, "wb") as f:
+        file_handle = await asyncio.to_thread(open, file_path, "wb")
+        completed = False
+        try:
+            if first_chunk:
+                await asyncio.to_thread(file_handle.write, first_chunk)
+                hasher.update(first_chunk)
+                total_size += len(first_chunk)
+
             while True:
                 chunk = await upload_file.read(chunk_size)
                 if not chunk:
                     break
-                if first_chunk:
-                    header_bytes = chunk[:16]
-                    first_chunk = False
-                await asyncio.to_thread(f.write, chunk)
+                _enforce_stream_size_limit(total_size, len(chunk), max_size)
+                await asyncio.to_thread(file_handle.write, chunk)
                 hasher.update(chunk)
                 total_size += len(chunk)
+            completed = True
+        finally:
+            await asyncio.to_thread(file_handle.close)
+            if not completed:
+                await asyncio.to_thread(file_path.unlink, missing_ok=True)
 
         return total_size, hasher.hexdigest(), header_bytes
 
@@ -162,121 +211,131 @@ class R2StorageProvider(StorageProvider):
         folder: str,
         stored_name: str,
         chunk_size: int = 1024 * 1024,
+        max_size: Optional[int] = None,
+        header_validator: Optional[Callable[[bytes], None]] = None,
     ) -> Tuple[int, str, bytes]:
         try:
             import aioboto3
-
-            session = aioboto3.Session()
-            key = f"{folder}/{stored_name}".replace("\\", "/")
-            mime_type = getattr(upload_file, "content_type", "application/octet-stream") or "application/octet-stream"
-
-            hasher = hashlib.sha256()
-            total_size = 0
-            header_bytes = b""
-            first_chunk = True
-
-            client_kwargs: Dict[str, Any] = {
-                "service_name": "s3",
-                "aws_access_key_id": self.access_key_id,
-                "aws_secret_access_key": self.secret_access_key,
-            }
-            if self.endpoint_url:
-                client_kwargs["endpoint_url"] = self.endpoint_url
-            if self.region_name:
-                client_kwargs["region_name"] = self.region_name
-
-            # S3 multipart threshold is 5MB. We accumulate chunks up to 5MB buffer.
-            # Memory per upload worker remains strictly bounded (<10MB).
-            part_threshold = 5 * 1024 * 1024
-            buffer = bytearray()
-            upload_id: Optional[str] = None
-            parts: list[Dict[str, Any]] = []
-            part_number = 1
-
-            async with session.client(**client_kwargs) as s3:
-                try:
-                    while True:
-                        chunk = await upload_file.read(chunk_size)
-                        if not chunk:
-                            break
-
-                        if first_chunk:
-                            header_bytes = chunk[:16]
-                            first_chunk = False
-
-                        hasher.update(chunk)
-                        total_size += len(chunk)
-                        buffer.extend(chunk)
-
-                        # If buffer exceeds 5MB threshold and we haven't hit EOF yet,
-                        # stream it as an S3 multipart part.
-                        if len(buffer) >= part_threshold:
-                            if upload_id is None:
-                                mp = await s3.create_multipart_upload(
-                                    Bucket=self.bucket_name,
-                                    Key=key,
-                                    ContentType=mime_type,
-                                )
-                                upload_id = mp["UploadId"]
-
-                            part_res = await s3.upload_part(
-                                Bucket=self.bucket_name,
-                                Key=key,
-                                UploadId=upload_id,
-                                PartNumber=part_number,
-                                Body=bytes(buffer),
-                            )
-                            parts.append({"PartNumber": part_number, "ETag": part_res["ETag"]})
-                            part_number += 1
-                            buffer.clear()
-
-                    # Final chunk handling:
-                    if upload_id is None:
-                        # File was smaller than part_threshold (< 5MB) - single put_object
-                        await s3.put_object(
-                            Bucket=self.bucket_name,
-                            Key=key,
-                            Body=bytes(buffer),
-                            ContentType=mime_type,
-                        )
-                    else:
-                        # Upload final remaining part if any bytes left
-                        if len(buffer) > 0:
-                            part_res = await s3.upload_part(
-                                Bucket=self.bucket_name,
-                                Key=key,
-                                UploadId=upload_id,
-                                PartNumber=part_number,
-                                Body=bytes(buffer),
-                            )
-                            parts.append({"PartNumber": part_number, "ETag": part_res["ETag"]})
-                            buffer.clear()
-
-                        await s3.complete_multipart_upload(
-                            Bucket=self.bucket_name,
-                            Key=key,
-                            UploadId=upload_id,
-                            MultipartUpload={"Parts": parts},
-                        )
-
-                except Exception as upload_err:
-                    if upload_id is not None:
-                        try:
-                            await s3.abort_multipart_upload(
-                                Bucket=self.bucket_name,
-                                Key=key,
-                                UploadId=upload_id,
-                            )
-                        except Exception:
-                            pass
-                    raise upload_err
-
-            return total_size, hasher.hexdigest(), header_bytes
-
         except ImportError:
             logger.warning("aioboto3 not installed. Falling back to local disk storage.")
             fallback = LocalStorageProvider()
-            return await fallback.save_stream(upload_file, folder, stored_name, chunk_size)
+            return await fallback.save_stream(
+                upload_file,
+                folder,
+                stored_name,
+                chunk_size,
+                max_size=max_size,
+                header_validator=header_validator,
+            )
+
+        first_chunk, header_bytes = await _read_and_validate_first_chunk(
+            upload_file=upload_file,
+            chunk_size=chunk_size,
+            max_size=max_size,
+            header_validator=header_validator,
+        )
+
+        session = aioboto3.Session()
+        key = f"{folder}/{stored_name}".replace("\\", "/")
+        mime_type = getattr(upload_file, "content_type", "application/octet-stream") or "application/octet-stream"
+
+        hasher = hashlib.sha256()
+        total_size = 0
+
+        client_kwargs: Dict[str, Any] = {
+            "service_name": "s3",
+            "aws_access_key_id": self.access_key_id,
+            "aws_secret_access_key": self.secret_access_key,
+        }
+        if self.endpoint_url:
+            client_kwargs["endpoint_url"] = self.endpoint_url
+        if self.region_name:
+            client_kwargs["region_name"] = self.region_name
+
+        # S3 multipart threshold is 5MB. We accumulate chunks up to 5MB buffer.
+        # Memory per upload worker remains strictly bounded (<10MB).
+        part_threshold = 5 * 1024 * 1024
+        buffer = bytearray()
+        upload_id: Optional[str] = None
+        parts: list[Dict[str, Any]] = []
+        part_number = 1
+
+        async with session.client(**client_kwargs) as s3:
+            try:
+                chunk = first_chunk
+                while chunk:
+                    _enforce_stream_size_limit(total_size, len(chunk), max_size)
+
+                    hasher.update(chunk)
+                    total_size += len(chunk)
+                    buffer.extend(chunk)
+
+                    # If buffer exceeds 5MB threshold and we haven't hit EOF yet,
+                    # stream it as an S3 multipart part.
+                    if len(buffer) >= part_threshold:
+                        if upload_id is None:
+                            mp = await s3.create_multipart_upload(
+                                Bucket=self.bucket_name,
+                                Key=key,
+                                ContentType=mime_type,
+                            )
+                            upload_id = mp["UploadId"]
+
+                        part_res = await s3.upload_part(
+                            Bucket=self.bucket_name,
+                            Key=key,
+                            UploadId=upload_id,
+                            PartNumber=part_number,
+                            Body=bytes(buffer),
+                        )
+                        parts.append({"PartNumber": part_number, "ETag": part_res["ETag"]})
+                        part_number += 1
+                        buffer.clear()
+
+                    chunk = await upload_file.read(chunk_size)
+
+                # Final chunk handling:
+                if upload_id is None:
+                    # File was smaller than part_threshold (< 5MB) - single put_object
+                    await s3.put_object(
+                        Bucket=self.bucket_name,
+                        Key=key,
+                        Body=bytes(buffer),
+                        ContentType=mime_type,
+                    )
+                else:
+                    # Upload final remaining part if any bytes left
+                    if len(buffer) > 0:
+                        part_res = await s3.upload_part(
+                            Bucket=self.bucket_name,
+                            Key=key,
+                            UploadId=upload_id,
+                            PartNumber=part_number,
+                            Body=bytes(buffer),
+                        )
+                        parts.append({"PartNumber": part_number, "ETag": part_res["ETag"]})
+                        buffer.clear()
+
+                    await s3.complete_multipart_upload(
+                        Bucket=self.bucket_name,
+                        Key=key,
+                        UploadId=upload_id,
+                        MultipartUpload={"Parts": parts},
+                    )
+
+            except Exception as upload_err:
+                if upload_id is not None:
+                    try:
+                        await s3.abort_multipart_upload(
+                            Bucket=self.bucket_name,
+                            Key=key,
+                            UploadId=upload_id,
+                        )
+                    except Exception:
+                        pass
+                raise upload_err
+
+        return total_size, hasher.hexdigest(), header_bytes
 
     async def delete_file(self, relative_path: str) -> bool:
         try:
