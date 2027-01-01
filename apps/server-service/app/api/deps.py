@@ -549,9 +549,9 @@ def get_enrollment_service(db: AsyncSession = Depends(get_db)):
     return EnrollmentService(db)
 
 
-def get_institution_service(db: AsyncSession = Depends(get_db)):
+def get_institution_service(db: AsyncSession = Depends(get_db), redis=Depends(get_redis)):
     from app.services.institution_service import InstitutionService
-    return InstitutionService(db)
+    return InstitutionService(db, redis=redis)
 
 
 def get_member_service(db: AsyncSession = Depends(get_db)):

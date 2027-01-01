@@ -473,17 +473,17 @@ async def delete_social_link(
 
 # Statistics & Landing Page Endpoints
 @router.get(
-    "/{id}/statistics",
+    "/{institution_id}/statistics",
     summary="Get Institution Summary Statistics (Admin Only)",
     response_model=APIResponse[InstitutionStatisticsResponse],
 )
 async def get_statistics(
-    id: UUID,
+    institution_id: UUID,
     # Statistics include revenue, enrollment counts — restrict to institution admins.
     _: bool = Depends(require_permission("analytics.view")),
     service: InstitutionService = Depends(get_institution_service),
 ):
-    result = await service.get_statistics(institution_id=id)
+    result = await service.get_statistics(institution_id=institution_id)
     return APIResponse.ok(data=result, message="Statistics retrieved successfully")
 
 

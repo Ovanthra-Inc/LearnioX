@@ -1,9 +1,13 @@
 from datetime import datetime, timezone
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 from uuid import UUID
-from sqlalchemy import exists, func, select, update, and_, delete
+from sqlalchemy import exists, func, or_, select, update, and_, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.analytics_event import AnalyticsEvent
+from app.models.course import Course, CourseStatus, CourseVisibility
+from app.models.curriculum import CourseModule, Lesson, LessonStatus
+from app.models.enrollment import Enrollment, EnrollmentStatus
 from app.models.institution import (
     Institution,
     InstitutionSettings,
@@ -12,6 +16,8 @@ from app.models.institution import (
     InstitutionVisibility,
 )
 from app.models.member import InstitutionMember, MemberStatus
+from app.models.review import CourseReview
+from app.models.role import Role, member_roles
 
 
 class InstitutionRepository:
@@ -270,3 +276,127 @@ class InstitutionRepository:
         await self.db.delete(link)
         await self.db.flush()
         return True
+
+    async def get_statistics(
+        self,
+        institution_id: UUID,
+        owner_id: Optional[UUID],
+        *,
+        published_only: bool = False,
+    ) -> Dict[str, object]:
+        """Compute real aggregated summary metrics for an institution."""
+        course_filters = [
+            Course.institution_id == institution_id,
+            Course.is_deleted == False,
+        ]
+        if published_only:
+            course_filters.extend(
+                [
+                    Course.status == CourseStatus.PUBLISHED,
+                    Course.visibility == CourseVisibility.PUBLIC,
+                ]
+            )
+
+        total_courses = (
+            await self.db.scalar(select(func.count(Course.id)).where(*course_filters))
+        ) or 0
+
+        total_students = (
+            await self.db.scalar(
+                select(func.count(func.distinct(Enrollment.user_id)))
+                .select_from(Enrollment)
+                .join(Course, Enrollment.course_id == Course.id)
+                .where(
+                    *course_filters,
+                    Enrollment.status.in_((EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED)),
+                )
+            )
+        ) or 0
+
+        lesson_filters = list(course_filters)
+        if published_only:
+            lesson_filters.extend(
+                [
+                    CourseModule.is_published == True,
+                    Lesson.status == LessonStatus.PUBLISHED,
+                ]
+            )
+
+        total_lessons = (
+            await self.db.scalar(
+                select(func.count(Lesson.id))
+                .select_from(Lesson)
+                .join(CourseModule, Lesson.module_id == CourseModule.id)
+                .join(Course, CourseModule.course_id == Course.id)
+                .where(*lesson_filters)
+            )
+        ) or 0
+
+        teaching_roles = ("Owner", "Admin", "Instructor")
+        member_instructors_res = await self.db.execute(
+            select(InstitutionMember.user_id)
+            .distinct()
+            .outerjoin(member_roles, member_roles.c.member_id == InstitutionMember.id)
+            .join(
+                Role,
+                or_(
+                    Role.id == member_roles.c.role_id,
+                    Role.id == InstitutionMember.role_id,
+                ),
+            )
+            .where(
+                InstitutionMember.institution_id == institution_id,
+                InstitutionMember.status == MemberStatus.ACTIVE,
+                Role.name.in_(teaching_roles),
+            )
+        )
+        member_instructor_ids = set(member_instructors_res.scalars().all())
+
+        creators_res = await self.db.execute(
+            select(Course.created_by)
+            .distinct()
+            .where(*course_filters, Course.created_by.isnot(None))
+        )
+        creator_ids = set(creators_res.scalars().all())
+
+        instructor_ids = set(member_instructor_ids) | creator_ids
+        if owner_id is not None:
+            instructor_ids.add(owner_id)
+        total_instructors = len(instructor_ids)
+
+        review_res = await self.db.execute(
+            select(
+                func.count(CourseReview.id),
+                func.avg(CourseReview.rating),
+            )
+            .select_from(CourseReview)
+            .join(Course, CourseReview.course_id == Course.id)
+            .where(
+                *course_filters,
+                CourseReview.is_approved == True,
+            )
+        )
+        review_row = review_res.first()
+        total_reviews = int((review_row[0] if review_row else 0) or 0)
+        avg_raw = review_row[1] if review_row else None
+        average_rating = round(float(avg_raw), 2) if avg_raw is not None else 0.0
+
+        view_events = ("course_viewed", "lesson_viewed", "institution_viewed")
+        total_views = (
+            await self.db.scalar(
+                select(func.count(AnalyticsEvent.id)).where(
+                    AnalyticsEvent.tenant_id == institution_id,
+                    AnalyticsEvent.event_name.in_(view_events),
+                )
+            )
+        ) or 0
+
+        return {
+            "total_courses": int(total_courses),
+            "total_students": int(total_students),
+            "total_instructors": int(total_instructors),
+            "total_views": int(total_views),
+            "total_lessons": int(total_lessons),
+            "total_reviews": total_reviews,
+            "average_rating": average_rating,
+        }
