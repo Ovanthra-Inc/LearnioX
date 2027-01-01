@@ -268,7 +268,12 @@ class SearchRepository:
         limit: int = 20,
     ) -> Tuple[List[dict], int]:
         query = (
-            select(User, Institution.name.label("institution_name"), InstitutionMember.institution_id)
+            select(
+                User.id.label("user_id"),
+                User.name.label("name"),
+                Institution.name.label("institution_name"),
+                InstitutionMember.institution_id,
+            )
             .join(InstitutionMember, User.id == InstitutionMember.user_id)
             .join(Institution, InstitutionMember.institution_id == Institution.id)
             .where(
@@ -281,7 +286,7 @@ class SearchRepository:
 
         if q:
             term = f"%{q.strip()}%"
-            query = query.where(or_(User.name.ilike(term), User.email.ilike(term)))
+            query = query.where(User.name.ilike(term))
 
         if institution_id:
             query = query.where(InstitutionMember.institution_id == institution_id)
@@ -294,16 +299,12 @@ class SearchRepository:
 
         items = []
         for row in res.all():
-            u = row[0]
-            inst_name = row[1]
-            inst_id = row[2]
             items.append(
                 {
-                    "user_id": u.id,
-                    "name": u.name,
-                    "email": u.email,
-                    "institution_id": inst_id,
-                    "institution_name": inst_name,
+                    "user_id": row[0],
+                    "name": row[1],
+                    "institution_id": row[3],
+                    "institution_name": row[2],
                     "role_name": "Instructor",
                 }
             )
