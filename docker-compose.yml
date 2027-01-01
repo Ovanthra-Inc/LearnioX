@@ -49,7 +49,7 @@ services:
 
   # 2.1 PgBouncer Connection Multiplexer (OPS-02)
   pgbouncer:
-    image: edoburu/pgbouncer:latest
+    image: edoburu/pgbouncer:v1.26.2-p0
     container_name: learniox-pgbouncer
     restart: always
     environment:
@@ -109,11 +109,12 @@ services:
       - learniox-network
 
   # 3.1 Background Distributed Task Worker (OPS-01)
+  # Add throughput with `docker compose up -d --scale task-worker=2` (or higher).
+  # Each replica recovers its own in-flight tasks after a restart.
   task-worker:
     build:
       context: ./apps/server-service
       dockerfile: Dockerfile
-    container_name: learniox-task-worker
     restart: always
     command: python -m app.worker
     healthcheck:
@@ -126,6 +127,7 @@ services:
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-learniox}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@pgbouncer:6432/${POSTGRES_DB:-learniox}
       - REDIS_URL=redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379/0
+      - WORKER_CONCURRENCY=${WORKER_CONCURRENCY:-2}
     depends_on:
       postgres:
         condition: service_healthy

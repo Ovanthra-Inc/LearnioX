@@ -108,6 +108,7 @@ export interface Certificate {
   user_id: string;
   issued_at: string;
   certificate_url?: string;
+  pdf_url?: string;
   verification_code?: string;
   course_title?: string;
   issuer?: string;

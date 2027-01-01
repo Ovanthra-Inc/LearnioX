@@ -56,7 +56,7 @@ export default function SupportPage() {
   const faqs = [
     {
       q: "How do I access course certificates upon completion?",
-      a: "Once you have completed 100% of the course lectures and passed the final module assessments, navigate to My Learning or the Course Overview to download your cryptographically signed PDF certificate.",
+      a: "Once you have completed 100% of the course lectures and passed the final module assessments, navigate to My Learning to view or download your certificate. You can print it and save it as a PDF from your browser.",
     },
     {
       q: "Can creators deploy courses on their own custom white-label domain?",

@@ -263,30 +263,135 @@ async def test_cached_authentication_rechecks_database_active_status():
 
 
 @pytest.mark.asyncio
-async def test_worker_drains_pending_retries_on_shutdown():
+async def test_worker_persists_retry_and_processes_other_work_during_backoff():
     import asyncio
     from app import worker
 
-    failing_env = worker.TaskEnvelope("send_verification_email", args=("u@example.com", "tok"), max_retries=3)
+    failing_env = worker.TaskEnvelope("retry_task", args=("value",), max_retries=3)
+    success_env = worker.TaskEnvelope("success_task", args=(), max_retries=3)
+    raw_payload = failing_env.to_json()
     mock_redis = AsyncMock()
-    mock_redis.blpop = AsyncMock(
-        side_effect=[
-            ("learniox:tasks:queue", failing_env.to_json()),
-            asyncio.CancelledError(),
-        ]
+    mock_redis.rpoplpush = AsyncMock(return_value=None)
+    mock_redis.llen = AsyncMock(return_value=0)
+    mock_redis.blmove = AsyncMock(
+        side_effect=[raw_payload, success_env.to_json(), asyncio.CancelledError()]
     )
-    mock_redis.rpush = AsyncMock()
+    mock_redis.lrem = AsyncMock(return_value=1)
     mock_redis.aclose = AsyncMock()
+
+    pipelines = []
+
+    def make_pipeline(transaction=True):
+        pipeline = MagicMock()
+        pipeline.execute = AsyncMock(return_value=[])
+        pipelines.append(pipeline)
+        return pipeline
+
+    mock_redis.pipeline = MagicMock(side_effect=make_pipeline)
+
+    async def fail_task(_value):
+        raise RuntimeError("temporary failure")
+
+    success_task = AsyncMock()
+
+    async def pause_until_cancelled(_delay):
+        await asyncio.Event().wait()
 
     worker._running = True
     with patch("app.worker.Redis.from_url", return_value=mock_redis), \
-         patch("app.worker.email_service.send_verification_email", side_effect=RuntimeError("smtp down")):
+         patch("app.worker.start_http_server"), \
+         patch("app.core.telemetry.setup_telemetry"), \
+         patch(
+             "app.worker.get_registered_task",
+             side_effect=lambda name: fail_task if name == "retry_task" else success_task,
+         ), \
+         patch("app.worker.asyncio.sleep", side_effect=pause_until_cancelled):
         await worker.run_worker()
 
-    mock_redis.rpush.assert_awaited_once()
-    pushed_queue, pushed_payload = mock_redis.rpush.call_args[0]
-    assert pushed_queue == worker.QUEUE_NAME
-    assert worker.TaskEnvelope.from_json(pushed_payload).task_id == failing_env.task_id
+    retry_payload = worker.TaskEnvelope.from_json(pipelines[0].rpush.call_args.args[1])
+    assert pipelines[0].lrem.call_args.args == (worker.PROCESSING_QUEUE_NAME, 1, raw_payload)
+    assert pipelines[0].rpush.call_args.args[0] == worker.PROCESSING_QUEUE_NAME
+    assert retry_payload.task_id == failing_env.task_id
+    assert retry_payload.retries == 1
+    success_task.assert_awaited_once()
+    assert len(pipelines) == 1
+    mock_redis.aclose.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_worker_cancels_retry_timer_before_recovering_processing_queue():
+    import asyncio
+    from app import worker
+
+    failing_env = worker.TaskEnvelope("retry_task", args=("value",), max_retries=3)
+    raw_payload = failing_env.to_json()
+    mock_redis = AsyncMock()
+    mock_redis.llen = AsyncMock(return_value=0)
+    mock_redis.aclose = AsyncMock()
+
+    retry_started = asyncio.Event()
+    retry_cancelled = asyncio.Event()
+    retry_payload = []
+    recovery_calls = 0
+    blmove_calls = 0
+
+    async def blmove(*_args, **_kwargs):
+        nonlocal blmove_calls
+        blmove_calls += 1
+        if blmove_calls == 1:
+            return raw_payload
+        if blmove_calls == 2:
+            await retry_started.wait()
+            raise RuntimeError("temporary Redis error")
+        raise asyncio.CancelledError()
+
+    mock_redis.blmove = AsyncMock(side_effect=blmove)
+
+    async def recover(source, destination):
+        nonlocal recovery_calls
+        recovery_calls += 1
+        assert (source, destination) == (worker.PROCESSING_QUEUE_NAME, worker.QUEUE_NAME)
+        if recovery_calls == 1:
+            return None
+        assert retry_cancelled.is_set()
+        if recovery_calls == 2:
+            return retry_payload[0]
+        return None
+
+    mock_redis.rpoplpush = AsyncMock(side_effect=recover)
+    pipelines = []
+
+    def make_pipeline(transaction=True):
+        pipeline = MagicMock()
+        pipeline.execute = AsyncMock(return_value=[])
+        pipelines.append(pipeline)
+        return pipeline
+
+    mock_redis.pipeline = MagicMock(side_effect=make_pipeline)
+
+    async def fail_task(_value):
+        raise RuntimeError("temporary task failure")
+
+    async def hold_retry(_client, payload, _delay):
+        retry_payload.append(payload)
+        retry_started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            retry_cancelled.set()
+            raise
+
+    worker._running = True
+    with patch("app.worker.Redis.from_url", return_value=mock_redis), \
+         patch("app.worker.start_http_server"), \
+         patch("app.core.telemetry.setup_telemetry"), \
+         patch("app.worker.get_registered_task", return_value=fail_task), \
+         patch("app.worker._delayed_retry", side_effect=hold_retry), \
+         patch("app.worker.asyncio.sleep", new_callable=AsyncMock):
+        await worker.run_worker()
+
+    assert recovery_calls == 4
+    assert len(pipelines) == 1
     mock_redis.aclose.assert_awaited_once()
 
 

@@ -1,11 +1,10 @@
 import asyncio
 import io
-import time
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import UploadFile
 
-from app.core.task_queue import get_task_queue, DurableTaskQueue, task_queue, TaskEnvelope
+from app.core.task_queue import get_task_queue, DurableTaskQueue, task_queue
 from app.services.storage_provider import LocalStorageProvider
 from app.core.config import settings
 
@@ -63,25 +62,39 @@ def test_database_statement_cache_setting():
 
 
 @pytest.mark.asyncio
-async def test_worker_delayed_retry_non_blocking():
-    """Verify that worker delayed retry schedules asynchronously without blocking the loop."""
-    from app.worker import _delayed_retry
+async def test_worker_recovers_processing_tasks_to_main_queue():
+    """Drain each task from the worker processing list back to the main queue."""
+    from app import worker
 
     mock_redis = AsyncMock()
-    mock_redis.rpush = AsyncMock()
+    mock_redis.rpoplpush = AsyncMock(side_effect=["task-1", "task-2", None])
 
-    envelope = TaskEnvelope(task_name="test_task", args=[1, 2], retries=1)
+    recovered = await worker._recover_processing_tasks(mock_redis)
 
-    start = time.time()
-    # Execute non-blocking task
-    task = asyncio.create_task(_delayed_retry(mock_redis, envelope, delay_sec=0.05))
-    elapsed = time.time() - start
+    assert recovered == 2
+    assert mock_redis.rpoplpush.await_count == 3
+    assert all(
+        call.args == (worker.PROCESSING_QUEUE_NAME, worker.QUEUE_NAME)
+        for call in mock_redis.rpoplpush.await_args_list
+    )
 
-    # The creation of task must return immediately (< 0.02s) without sleeping caller
-    assert elapsed < 0.05
 
-    await task
-    mock_redis.rpush.assert_called_once()
+@pytest.mark.asyncio
+async def test_worker_delayed_retry_moves_persisted_task_back_to_queue():
+    from app import worker
+
+    mock_redis = MagicMock()
+    pipeline = MagicMock()
+    pipeline.execute = AsyncMock(return_value=[])
+    mock_redis.pipeline.return_value = pipeline
+
+    with patch("app.worker.asyncio.sleep", new_callable=AsyncMock) as sleep:
+        await worker._delayed_retry(mock_redis, "retry-payload", delay_seconds=4)
+
+    sleep.assert_awaited_once_with(4)
+    pipeline.lrem.assert_called_once_with(worker.PROCESSING_QUEUE_NAME, 1, "retry-payload")
+    pipeline.rpush.assert_called_once_with(worker.QUEUE_NAME, "retry-payload")
+    pipeline.execute.assert_awaited_once()
 
 
 @pytest.mark.asyncio
