@@ -115,6 +115,13 @@ async def run_worker():
         except Exception:
             logger.exception("Failed to requeue a delayed retry; it remains recoverable.")
 
+    async def _cancel_pending_retries() -> None:
+        retry_tasks = list(pending_retries)
+        for retry_task in retry_tasks:
+            retry_task.cancel()
+        if retry_tasks:
+            await asyncio.gather(*retry_tasks, return_exceptions=True)
+
     # Move tasks left in this worker's processing queue back to the main queue.
     # BLMOVE records a task before execution, so a process crash cannot discard it.
     recovered_count = await _recover_processing_tasks(redis_client)
@@ -239,6 +246,9 @@ async def run_worker():
         except Exception as loop_exc:
             logger.error(f"Worker queue polling error: {loop_exc}")
             try:
+                # A retry timer owns its processing-list entry until it requeues it.
+                # Cancel timers first so recovery cannot enqueue the same retry twice.
+                await _cancel_pending_retries()
                 recovered_count = await _recover_processing_tasks(redis_client)
                 if recovered_count:
                     logger.warning(f"Returned {recovered_count} interrupted task(s) to the main queue.")
@@ -246,11 +256,7 @@ async def run_worker():
                 logger.error(f"Failed to recover interrupted worker tasks: {recovery_exc}")
             await asyncio.sleep(2)
 
-    remaining_retries = list(pending_retries)
-    for retry_task in remaining_retries:
-        retry_task.cancel()
-    if remaining_retries:
-        await asyncio.gather(*remaining_retries, return_exceptions=True)
+    await _cancel_pending_retries()
     await redis_client.aclose()
     logger.info("LearnioX Background Task Worker terminated cleanly.")
 
