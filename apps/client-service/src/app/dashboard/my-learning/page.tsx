@@ -286,7 +286,7 @@ export default function MyLearningPage() {
         <AppTopBar title="My Learning" className="lg:hidden" />
 
         <div className="flex flex-1 h-full overflow-hidden">
-          <main className="flex-1 h-full overflow-y-auto no-scrollbar px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-16">
+          <div className="flex-1 h-full overflow-y-auto no-scrollbar px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-16">
             <div className="max-w-4xl mx-auto space-y-6">
 
               {/* ── Header ── */}
@@ -445,7 +445,7 @@ export default function MyLearningPage() {
                 </div>
               )}
             </div>
-          </main>
+          </div>
 
           {/* Right sidebar (desktop) */}
           <aside className="hidden lg:flex w-72 xl:w-80 shrink-0 h-full flex-col border-l border-border/40 bg-card/20 p-5 overflow-y-auto">

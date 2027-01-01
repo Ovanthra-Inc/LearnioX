@@ -109,9 +109,10 @@ const sidebarData = {
 }
 
 function AppSidebarHeader() {
-  const { state, toggleSidebar } = useSidebar()
+  const { state, isMobile, openMobile, toggleSidebar } = useSidebar()
   const { isAuthenticated } = useAuth()
   const [searchOpen, setSearchOpen] = React.useState(false)
+  const isCollapsed = isMobile ? !openMobile : state === "collapsed"
 
   return (
     <>
@@ -155,7 +156,7 @@ function AppSidebarHeader() {
                 type="button"
                 onClick={toggleSidebar}
                 data-sidebar="trigger"
-                aria-label={state === "collapsed" ? "Open sidebar" : "Close sidebar"}
+                aria-label={isCollapsed ? "Open sidebar" : "Close sidebar"}
                 className="flex h-8 w-8 items-center justify-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer"
               >
                 <PanelLeft className="size-4" />
@@ -163,10 +164,10 @@ function AppSidebarHeader() {
               </button>
             </TooltipTrigger>
             <TooltipContent
-              side={state === "collapsed" ? "right" : "bottom"}
+              side={isCollapsed ? "right" : "bottom"}
               align="center"
             >
-              {state === "collapsed" ? "Open sidebar" : "Close sidebar"}
+              {isCollapsed ? "Open sidebar" : "Close sidebar"}
             </TooltipContent>
           </Tooltip>
         </div>

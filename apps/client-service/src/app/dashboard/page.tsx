@@ -47,7 +47,7 @@ export default function Page() {
         <div className="flex flex-1 h-full overflow-hidden">
           
           {/* CENTER COLUMN: Independently Scrollable Main Feed */}
-          <main className="flex-1 h-full overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-16">
+          <div className="flex-1 h-full overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-16">
             <div className="max-w-4xl mx-auto space-y-6">
               
               {/* 1. Top Featured Course Progress Card */}
@@ -106,7 +106,7 @@ export default function Page() {
               </div>
 
             </div>
-          </main>
+          </div>
 
           {/* RIGHT COLUMN: Static Fixed Side Panel (Non-scrolling, avatar permanently at top right) */}
           <aside className="hidden lg:flex w-80 xl:w-96 shrink-0 h-full flex-col border-l border-border/40 bg-card/20 p-5 xl:p-6 overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">

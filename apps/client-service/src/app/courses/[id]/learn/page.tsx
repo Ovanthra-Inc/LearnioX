@@ -694,7 +694,7 @@ export default function CourseLearningWorkspacePage() {
             {/* ======================================================== */}
             {/* CENTER COLUMN: Main Video Player & Transparent Tabs Area */}
             {/* ======================================================== */}
-            <main className="lg:col-span-8 space-y-6">
+            <div className="lg:col-span-8 space-y-6">
               
               {/* Back to Course Overview Link and Mark Complete Action */}
               <div className="flex items-center justify-between gap-3">
@@ -1308,7 +1308,7 @@ export default function CourseLearningWorkspacePage() {
                   </div>
                 )}
               </div>
-            </main>
+            </div>
 
             {/* ======================================================== */}
             {/* RIGHT COLUMN: Course Playlist / Curriculum Card Panel    */}

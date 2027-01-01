@@ -572,7 +572,7 @@ function CoursesContent() {
             </aside>
 
             {/* RIGHT: Course Cards List (Vertical stack) */}
-            <main className="lg:col-span-8 xl:col-span-9 space-y-4">
+            <div className="lg:col-span-8 xl:col-span-9 space-y-4">
               {/* Personalized Track Alert Banner */}
               {activeTrackInfo && (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl border border-primary/30 bg-primary/10 shadow-xs">
@@ -729,7 +729,7 @@ function CoursesContent() {
                 </div>
               )}
 
-            </main>
+            </div>
 
           </section>
 

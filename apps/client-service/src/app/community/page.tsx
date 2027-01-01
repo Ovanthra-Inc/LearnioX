@@ -103,7 +103,7 @@ function CommunityContent() {
           {/* ========================================================================= */}
           {/* COLUMN 2: Telegram-Style Channel Chat Area & Right Canvas                 */}
           {/* ========================================================================= */}
-          <main
+          <div
             className={`flex-1 h-full flex flex-col min-w-0 bg-background ${
               !mobileShowChat ? "hidden lg:flex" : "flex"
             }`}
@@ -139,7 +139,7 @@ function CommunityContent() {
                 Select a community channel to start chatting
               </div>
             )}
-          </main>
+          </div>
 
         </div>
 
