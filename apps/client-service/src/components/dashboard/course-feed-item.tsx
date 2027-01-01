@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { Course } from "@/hooks/useCourses"
+import { useCourseBookmarks } from "@/hooks/useBookmarks"
 import { AppImage } from "@/components/ui/app-image"
 import { cn } from "@/lib/utils"
 
@@ -25,35 +26,17 @@ interface CourseFeedItemProps {
 }
 
 export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
-  const [isBookmarked, setIsBookmarked] = React.useState<boolean>(false)
-
-  React.useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("learniox_bookmarked_courses") || "[]")
-      setIsBookmarked(saved.includes(course.id))
-    } catch {
-      // ignore
-    }
-  }, [course.id])
+  const { isBookmarked: checkBookmarked, toggleCourseBookmark } = useCourseBookmarks()
+  const isBookmarked = checkBookmarked(course.id)
 
   const toggleBookmark = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    try {
-      const saved: string[] = JSON.parse(localStorage.getItem("learniox_bookmarked_courses") || "[]")
-      let updated: string[]
-      if (saved.includes(course.id)) {
-        updated = saved.filter((id) => id !== course.id)
-        setIsBookmarked(false)
-        toast.info("Course removed from your wishlist.")
-      } else {
-        updated = [...saved, course.id]
-        setIsBookmarked(true)
-        toast.success("Course saved to your wishlist! 🔖")
-      }
-      localStorage.setItem("learniox_bookmarked_courses", JSON.stringify(updated))
-    } catch {
-      setIsBookmarked(!isBookmarked)
+    const saved = toggleCourseBookmark(course.id)
+    if (saved) {
+      toast.success("Course saved to your wishlist!")
+    } else {
+      toast.info("Course removed from your wishlist.")
     }
   }
   // Generate harmonious distinct gradient/palette for thumbnails based on index/slug
@@ -150,6 +133,8 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
               <button
                 type="button"
                 onClick={toggleBookmark}
+                aria-label={isBookmarked ? "Remove from wishlist" : "Save to wishlist"}
+                aria-pressed={isBookmarked}
                 title={isBookmarked ? "Remove from Wishlist" : "Save to Wishlist"}
                 className={cn(
                   "flex size-7 items-center justify-center rounded-full border transition-all cursor-pointer shadow-xs",

@@ -56,7 +56,20 @@ import {
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
-import { StripeCard } from "./stripe-card"
+import dynamic from "next/dynamic"
+
+const StripeCard = dynamic(
+  () => import("./stripe-card").then((m) => m.StripeCard),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex items-center justify-center py-6 text-xs text-muted-foreground">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
+        Loading secure card form…
+      </div>
+    ),
+  }
+)
 export default function CourseDetailPage() {
   const params = useParams()
   const courseId = (params?.id as string) || ""

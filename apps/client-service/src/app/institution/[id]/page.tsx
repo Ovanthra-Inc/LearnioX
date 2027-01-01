@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -48,9 +49,42 @@ import {
 } from '@/components/ui/sidebar';
 import { InstitutionSidebar } from '@/components/institution/institution-sidebar';
 import { InstitutionNavbar } from '@/components/institution/institution-navbar';
-import { DiscordCommunityView } from '@/components/institution/discord-community-view';
-import { YouTubeStudioView } from '@/components/institution/studio/youtube-studio-view';
-import { InstitutionAnalyticsView } from '@/components/institution/studio/institution-analytics-view';
+const DiscordCommunityView = dynamic(
+  () => import('@/components/institution/discord-community-view').then((m) => m.DiscordCommunityView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 items-center justify-center text-xs text-muted-foreground">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
+        Loading community workspace…
+      </div>
+    ),
+  }
+);
+const YouTubeStudioView = dynamic(
+  () => import('@/components/institution/studio/youtube-studio-view').then((m) => m.YouTubeStudioView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 items-center justify-center text-xs text-muted-foreground">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
+        Loading creator studio…
+      </div>
+    ),
+  }
+);
+const InstitutionAnalyticsView = dynamic(
+  () => import('@/components/institution/studio/institution-analytics-view').then((m) => m.InstitutionAnalyticsView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 items-center justify-center text-xs text-muted-foreground">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
+        Loading analytics…
+      </div>
+    ),
+  }
+);
 import { useAuth } from '@/hooks/useAuth';
 import { useStudioMembershipPlans, useSubscribeMembershipPlan } from '@/hooks/useStudio';
 import { cn } from '@/lib/utils';

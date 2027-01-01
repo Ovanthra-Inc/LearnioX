@@ -202,4 +202,50 @@ test.describe('Theme variant, auth refresh, landmarks & mobile nav @smoke', () =
     await expect(themeBtn).toBeVisible();
     await themeBtn.click();
   });
+
+  test('/courses deduplicates catalog query and persists wishlist bookmark toggle', async ({ page }) => {
+    let courseRequests = 0;
+    await page.route('**/api/v1/**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/auth/me')) return route.fulfill({ status: 401, json: {} });
+      if (path.endsWith('/courses')) {
+        courseRequests += 1;
+        return route.fulfill({
+          json: {
+            success: true,
+            data: {
+              items: [{
+                id: 'course-bm-1',
+                institution_id: 'inst-1',
+                title: 'Distributed Systems 101',
+                slug: 'distributed-systems-101',
+                level: 'INTERMEDIATE',
+                access_type: 'FREE',
+                price: 0,
+                currency: 'USD',
+                status: 'PUBLISHED',
+                created_at: '2026-01-01T00:00:00Z',
+              }],
+              total: 1,
+            },
+          },
+        });
+      }
+      return route.fulfill({ json: { success: true, data: [] } });
+    });
+
+    await page.goto('/courses');
+    await expect(page.getByText('Distributed Systems 101')).toBeVisible();
+    expect(courseRequests).toBe(1);
+
+    const saveBtn = page.getByRole('button', { name: 'Save to wishlist' });
+    await expect(saveBtn).toHaveAttribute('aria-pressed', 'false');
+    await saveBtn.click();
+
+    const removeBtn = page.getByRole('button', { name: 'Remove from wishlist' });
+    await expect(removeBtn).toHaveAttribute('aria-pressed', 'true');
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Remove from wishlist' })).toHaveAttribute('aria-pressed', 'true');
+  });
 });

@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient, ApiResponse } from "@/lib/api"
 import { useCourses } from "@/hooks/useCourses"
+import { matchesCourseCategory } from "@/lib/courses/category-match"
 import { AppSidebar } from "@/components/app-sidebar"
 import { AppTopBar } from "@/components/layout/app-top-bar"
 import { PublicFooter } from "@/components/layout/public-footer"
@@ -87,6 +88,7 @@ function CoursesContent() {
   // Dynamic course categories fetched directly from PostgreSQL database
   const { data: dbCategories = [] } = useQuery({
     queryKey: ['course-categories'],
+    staleTime: 60_000,
     queryFn: async () => {
       try {
         const res = await apiClient.get<any, ApiResponse<any>>('/categories')
@@ -110,7 +112,8 @@ function CoursesContent() {
     return undefined
   }, [dbCategories, selectedCategory])
 
-  // Unfiltered catalog query (up to 100) for facet counts, plus server-filtered query when category/level active
+  // Unfiltered catalog query (up to 100) for facet counts, plus server-filtered query only when category/level active
+  const hasServerFilter = Boolean(resolvedCategoryId) || selectedLevel !== "ALL"
   const { courses: catalogCourses, isLoading: isCatalogLoading, error: catalogError } = useCourses({
     search,
     limit: 100,
@@ -120,8 +123,8 @@ function CoursesContent() {
     category: resolvedCategoryId,
     level: selectedLevel !== "ALL" ? selectedLevel : undefined,
     limit: 100,
+    enabled: hasServerFilter,
   })
-  const hasServerFilter = Boolean(resolvedCategoryId) || selectedLevel !== "ALL"
   const allCourses = hasServerFilter ? filteredServerCourses : catalogCourses
   const isLoading = hasServerFilter ? isFilteredLoading : isCatalogLoading
   const error = hasServerFilter ? filteredError : catalogError
@@ -189,20 +192,9 @@ function CoursesContent() {
     if (dbCategories.length > 0) {
       dbCategories.forEach((cat: any) => {
         const slug = cat.slug
-        const count = catalogCourses.filter((course) => {
-          return (
-            course.category?.id === cat.id ||
-            (course as any).category_slug === slug ||
-            (course as any).category_id === cat.id ||
-            (slug === "full-stack" && (course.title.toLowerCase().includes("full-stack") || course.title.toLowerCase().includes("react"))) ||
-            (slug === "ai-ml" && (course.title.toLowerCase().includes("ai") || course.title.toLowerCase().includes("rag"))) ||
-            (slug === "cloud-devops" && (course.title.toLowerCase().includes("cloud") || course.title.toLowerCase().includes("kafka"))) ||
-            (slug === "databases" && course.title.toLowerCase().includes("database")) ||
-            (slug === "cybersecurity" && (course.title.toLowerCase().includes("security") || course.title.toLowerCase().includes("auth"))) ||
-            (slug === "quantum-computing" && course.title.toLowerCase().includes("quantum")) ||
-            (slug === "dsa" && (course.title.toLowerCase().includes("structures") || course.title.toLowerCase().includes("algorithms")))
-          )
-        }).length
+        const count = catalogCourses.filter((course) =>
+          matchesCourseCategory(course, slug, cat.id)
+        ).length
         list.push({ id: slug, label: cat.name, count })
       })
     }
@@ -225,20 +217,10 @@ function CoursesContent() {
         course.level === "ALL LEVELS"
 
       // Skip keyword fallback when PostgreSQL already filtered by category UUID
-      let matchesCategory = true
-      if (selectedCategory !== "all" && !resolvedCategoryId) {
-        matchesCategory =
-          course.category?.id === selectedCategory ||
-          (course as any).category_slug === selectedCategory ||
-          (course as any).category_id === selectedCategory ||
-          (selectedCategory === "full-stack" && (course.title.toLowerCase().includes("full-stack") || course.title.toLowerCase().includes("react"))) ||
-          (selectedCategory === "ai-ml" && (course.title.toLowerCase().includes("ai") || course.title.toLowerCase().includes("rag"))) ||
-          (selectedCategory === "cloud-devops" && (course.title.toLowerCase().includes("cloud") || course.title.toLowerCase().includes("kafka"))) ||
-          (selectedCategory === "databases" && course.title.toLowerCase().includes("database")) ||
-          (selectedCategory === "cybersecurity" && (course.title.toLowerCase().includes("security") || course.title.toLowerCase().includes("auth"))) ||
-          (selectedCategory === "quantum-computing" && course.title.toLowerCase().includes("quantum")) ||
-          (selectedCategory === "dsa" && (course.title.toLowerCase().includes("structures") || course.title.toLowerCase().includes("algorithms")))
-      }
+      const matchesCategory =
+        selectedCategory === "all" || Boolean(resolvedCategoryId)
+          ? true
+          : matchesCourseCategory(course, selectedCategory)
 
       // Price matching
       let matchesPrice = true

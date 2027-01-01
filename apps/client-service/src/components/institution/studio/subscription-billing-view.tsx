@@ -30,7 +30,20 @@ import {
   useCancelSubscription,
 } from "@/hooks/useSubscription"
 import { PlatformPlanCode, SubscriptionCheckoutResponse } from "@/types/subscription"
-import { StripeCard } from "@/app/courses/[id]/stripe-card"
+import dynamic from "next/dynamic"
+
+const StripeCard = dynamic(
+  () => import("@/app/courses/[id]/stripe-card").then((m) => m.StripeCard),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex items-center justify-center py-6 text-xs text-muted-foreground">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
+        Loading secure card form…
+      </div>
+    ),
+  }
+)
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"

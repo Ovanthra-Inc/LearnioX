@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient, requestData } from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/api/endpoints';
 import { useAppDispatch, useAppSelector } from '@/store/store';
-import { setUser, setLoading, logout as logoutAction } from '@/store/slices/authSlice';
+import { setUser, logout as logoutAction } from '@/store/slices/authSlice';
 import { clearInstitutions } from '@/store/slices/institutionSlice';
 import {
   UserProfile,
@@ -14,7 +14,6 @@ import {
   ForgotPasswordPayload,
   ResetPasswordPayload,
 } from '@/types/auth';
-import { useEffect } from 'react';
 
 export function useAuth() {
   const dispatch = useAppDispatch();
@@ -34,21 +33,6 @@ export function useAuth() {
   });
 
   const status = (error as any)?.response?.status ?? (error as any)?.status;
-  useEffect(() => {
-    if (isError) {
-      if (status === 401) {
-        dispatch(logoutAction());
-        dispatch(clearInstitutions());
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('learniox_active_institution_id');
-        }
-      } else {
-        dispatch(setLoading(false));
-      }
-    } else if (profileData) {
-      dispatch(setUser({ user: profileData }));
-    }
-  }, [profileData, isError, status, dispatch]);
 
   // Google OAuth URL fetcher
   const fetchGoogleAuthUrl = async (options?: {
