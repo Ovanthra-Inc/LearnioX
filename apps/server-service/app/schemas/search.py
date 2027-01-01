@@ -43,7 +43,6 @@ class SearchResultTeacherItem(BaseModel):
 
     user_id: UUID
     name: str
-    email: str
     institution_id: UUID
     institution_name: Optional[str] = None
     role_name: Optional[str] = None
