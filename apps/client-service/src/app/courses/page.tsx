@@ -8,6 +8,7 @@ import { apiClient, ApiResponse } from "@/lib/api"
 import { useCourses } from "@/hooks/useCourses"
 import { AppSidebar } from "@/components/app-sidebar"
 import { AppTopBar } from "@/components/layout/app-top-bar"
+import { PublicFooter } from "@/components/layout/public-footer"
 import { CourseFeedItem } from "@/components/dashboard/course-feed-item"
 import {
   SidebarInset,
@@ -734,6 +735,7 @@ function CoursesContent() {
           </section>
 
         </div>
+        <PublicFooter />
       </SidebarInset>
     </SidebarProvider>
   )

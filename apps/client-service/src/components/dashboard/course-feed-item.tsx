@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { Course } from "@/hooks/useCourses"
+import { AppImage } from "@/components/ui/app-image"
 import { cn } from "@/lib/utils"
 
 interface CourseFeedItemProps {
@@ -95,22 +96,31 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
           theme.border
         )}
       >
-        {/* Background Graphic Pattern */}
-        <div className="absolute inset-0 opacity-15 text-foreground/40 bg-[radial-gradient(currentColor_1px,transparent_1px)] [background-size:12px_12px]" />
+        {course.thumbnail_url ? (
+          <AppImage
+            src={course.thumbnail_url}
+            alt={course.title}
+            fill
+            sizes="(max-width: 640px) 100vw, 208px"
+            className="size-full object-cover"
+          />
+        ) : (
+          <>
+            {/* Background Graphic Pattern */}
+            <div className="absolute inset-0 opacity-15 text-foreground/40 bg-[radial-gradient(currentColor_1px,transparent_1px)] [background-size:12px_12px]" />
 
-        {/* Center Thumbnail Icon & Title */}
-        <div className="relative flex flex-col items-center justify-center text-center p-3 z-10">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-background/80 shadow-xs backdrop-blur-xs mb-1.5 transition-transform group-hover:scale-110">
-            <BookOpen className={cn("size-5", theme.iconColor)} />
-          </div>
-          <span className="text-[10px] font-bold tracking-wider uppercase text-foreground/80 font-mono">
-            {course.level || "Track"}
-          </span>
-        </div>
+            {/* Center Thumbnail Icon */}
+            <div className="relative flex flex-col items-center justify-center text-center p-3 z-10">
+              <div className="flex size-10 items-center justify-center rounded-lg bg-background/80 shadow-xs backdrop-blur-xs transition-transform group-hover:scale-110">
+                <BookOpen className={cn("size-5", theme.iconColor)} />
+              </div>
+            </div>
+          </>
+        )}
 
-        {/* Level Tag Overlay Bottom Left */}
+        {/* Single Level Tag Overlay Bottom Left */}
         <div className="absolute bottom-2 left-2 z-10">
-          <span className="inline-flex items-center rounded-md bg-background/90 px-1.5 py-0.5 text-[9px] font-semibold text-foreground/90 backdrop-blur-xs shadow-xs">
+          <span className="inline-flex items-center rounded-md bg-background/90 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-foreground/90 backdrop-blur-xs shadow-xs">
             {course.level || "ALL LEVELS"}
           </span>
         </div>
@@ -174,14 +184,24 @@ export function CourseFeedItem({ course, index = 0 }: CourseFeedItemProps) {
         <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/60 text-xs text-muted-foreground">
           {/* Module & Lesson Stats */}
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <Layers className="size-3.5 text-muted-foreground/70" />
-              <span>{course.total_modules || 6} Modules</span>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="size-3.5 text-muted-foreground/70" />
-              <span>{course.total_lessons || 20} Lessons</span>
-            </span>
+            {typeof course.total_modules === "number" && (
+              <span className="inline-flex items-center gap-1">
+                <Layers className="size-3.5 text-muted-foreground/70" />
+                <span>{course.total_modules} {course.total_modules === 1 ? "Module" : "Modules"}</span>
+              </span>
+            )}
+            {typeof course.total_lessons === "number" && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="size-3.5 text-muted-foreground/70" />
+                <span>{course.total_lessons} {course.total_lessons === 1 ? "Lesson" : "Lessons"}</span>
+              </span>
+            )}
+            {typeof course.total_modules !== "number" && typeof course.total_lessons !== "number" && (
+              <span className="inline-flex items-center gap-1">
+                <GraduationCap className="size-3.5 text-muted-foreground/70" />
+                <span>{course.access_type === "FREE" ? "Free Access" : `${course.currency || "USD"} ${Number(course.price || 0).toFixed(2)}`}</span>
+              </span>
+            )}
           </div>
 
           {/* Action CTAs: Community Connect + Explore */}

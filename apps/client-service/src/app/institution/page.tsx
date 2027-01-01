@@ -31,6 +31,7 @@ import {
 import { toast } from 'sonner';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppTopBar } from '@/components/layout/app-top-bar';
+import { PublicFooter } from '@/components/layout/public-footer';
 import {
   SidebarInset,
   SidebarProvider,
@@ -623,7 +624,7 @@ function InstitutionDiscoveryContent() {
                       {/* Bottom Metrics Bar & Action Buttons */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-border/70">
                         {/* 3 Metric Columns */}
-                        <div className="grid grid-cols-3 gap-6 sm:gap-8 w-full sm:w-auto">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-8 w-full sm:w-auto">
                           <div>
                             <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-0.5">
                               Curriculum
@@ -692,6 +693,7 @@ function InstitutionDiscoveryContent() {
             <div className="flex items-center justify-center gap-2 mt-10">
               <button
                 type="button"
+                aria-label="Previous page"
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                 className="p-2 rounded-lg border border-border text-muted-foreground hover:border-primary hover:text-primary transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
@@ -721,6 +723,7 @@ function InstitutionDiscoveryContent() {
 
               <button
                 type="button"
+                aria-label="Next page"
                 disabled={currentPage === totalPages}
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 className="p-2 rounded-lg border border-border text-muted-foreground hover:border-primary hover:text-primary transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
@@ -732,21 +735,7 @@ function InstitutionDiscoveryContent() {
 
         </div>
 
-        {/* Institutional Directory Footer */}
-        <footer className="border-t border-border/60 bg-card/20 w-full mt-auto py-10">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-foreground font-sans">LEARNIOX INSTITUTIONAL</span>
-              <span>© 2026 LearnioX Platform. All rights reserved.</span>
-            </div>
-            <div className="flex items-center gap-4 flex-wrap">
-              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Privacy Policy</Link>
-              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Terms of Service</Link>
-              <Link href="/dashboard/support" className="hover:text-primary transition-colors">Governance</Link>
-              <Link href="/dashboard/settings?cat=security" className="hover:text-primary transition-colors">Security</Link>
-            </div>
-          </div>
-        </footer>
+        <PublicFooter />
 
       </SidebarInset>
     </SidebarProvider>

@@ -223,8 +223,17 @@ export default function CourseDetailPage() {
       : [],
     totalModules: apiStructure?.modules?.length ?? apiCourse.total_modules ?? 0,
     totalLessons: apiStructure?.modules?.reduce((n, m) => n + (m.lessons?.length ?? 0), 0) ?? apiCourse.total_lessons ?? 0,
-    duration: "—",
-    language: "—",
+    duration: (() => {
+      const secs = (apiStructure?.modules || []).reduce(
+        (mAcc: number, m: any) => mAcc + (m.lessons || []).reduce((lAcc: number, l: any) => lAcc + (l.duration || 0), 0),
+        0
+      )
+      if (secs <= 0) return "—"
+      const hrs = Math.floor(secs / 3600)
+      const mins = Math.round((secs % 3600) / 60)
+      return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`
+    })(),
+    language: "English",
     lastUpdated: "—",
   }
 
@@ -400,8 +409,12 @@ export default function CourseDetailPage() {
                   <Link href="/courses" className="hover:text-primary transition-colors">
                     {courseData.category}
                   </Link>
-                  <ChevronRight className="size-3 text-muted-foreground/60" />
-                  <span className="text-primary font-bold">{courseData.subCategory || "Quantum Computing"}</span>
+                  {courseData.subCategory && (
+                    <>
+                      <ChevronRight className="size-3 text-muted-foreground/60" />
+                      <span className="text-primary font-bold">{courseData.subCategory}</span>
+                    </>
+                  )}
                 </div>
 
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-foreground font-sans leading-tight">
@@ -413,19 +426,40 @@ export default function CourseDetailPage() {
                 </p>
 
                 {/* Ratings & Enrolled Numbers */}
-                <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm mt-1">
-                  <div className="flex items-center gap-1.5 text-amber-400 font-bold">
-                    <span>{courseData.rating}</span>
-                    <div className="flex items-center">
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star key={i} className="size-3.5 fill-amber-400 text-amber-400" />
-                      ))}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm mt-1">
+                  {courseData.reviewsCount > 0 ? (
+                    <>
+                      <div className="flex items-center gap-1.5 text-amber-500 font-bold">
+                        <span>{courseData.rating.toFixed(1)}</span>
+                        <div className="flex items-center" aria-label={`${courseData.rating.toFixed(1)} out of 5 stars`}>
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <Star
+                              key={i}
+                              className={cn(
+                                "size-3.5",
+                                i < Math.round(courseData.rating)
+                                  ? "fill-amber-400 text-amber-400"
+                                  : "text-muted-foreground/40"
+                              )}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      <span className="text-muted-foreground">({Number(courseData.reviewsCount).toLocaleString()} {courseData.reviewsCount === 1 ? "rating" : "ratings"})</span>
+                    </>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                      <div className="flex items-center" aria-label="No ratings yet">
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <Star key={i} className="size-3.5 text-muted-foreground/40" />
+                        ))}
+                      </div>
+                      <span>No ratings yet</span>
                     </div>
-                  </div>
-                  <span className="text-muted-foreground">({Number(courseData.reviewsCount || 0).toLocaleString()} ratings)</span>
-                  <span className="text-muted-foreground">•</span>
-                  <span className="text-foreground font-semibold">{Number(courseData.studentsCount || 0).toLocaleString()} students enrolled</span>
-                  <span className="text-muted-foreground">•</span>
+                  )}
+                  <span className="hidden sm:inline text-muted-foreground">•</span>
+                  <span className="text-foreground font-semibold">{Number(courseData.studentsCount || 0).toLocaleString()} {courseData.studentsCount === 1 ? "student" : "students"} enrolled</span>
+                  <span className="hidden sm:inline text-muted-foreground">•</span>
                   <Link
                     href={`/community?course=${encodeURIComponent(courseId)}`}
                     className="inline-flex items-center gap-1 text-primary font-bold hover:underline"
@@ -437,22 +471,26 @@ export default function CourseDetailPage() {
 
                 {/* Author Meta Line */}
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-xs text-muted-foreground">
-                  <div className="flex items-center gap-1.5">
-                    <User className="size-3.5 text-primary" />
-                    <span>
-                      Created by{" "}
-                      {(courseData.instructors || []).map((inst: any, idx: number) => (
-                        <span key={idx} className="text-primary font-semibold">
-                          {inst?.name || "Instructor"}{idx < (courseData.instructors || []).length - 1 ? ", " : ""}
-                        </span>
-                      ))}
-                    </span>
-                  </div>
+                  {(courseData.instructors || []).length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <User className="size-3.5 text-primary" />
+                      <span>
+                        Created by{" "}
+                        {(courseData.instructors || []).map((inst: any, idx: number) => (
+                          <span key={idx} className="text-primary font-semibold">
+                            {inst?.name || "Instructor"}{idx < (courseData.instructors || []).length - 1 ? ", " : ""}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  )}
 
-                  <div className="flex items-center gap-1.5">
-                    <Clock className="size-3.5" />
-                    <span>Last updated {courseData.lastUpdated}</span>
-                  </div>
+                  {courseData.lastUpdated !== "—" && (
+                    <div className="flex items-center gap-1.5">
+                      <Clock className="size-3.5" />
+                      <span>Last updated {courseData.lastUpdated}</span>
+                    </div>
+                  )}
 
                   <div className="flex items-center gap-1.5">
                     <Globe className="size-3.5" />
@@ -493,35 +531,37 @@ export default function CourseDetailPage() {
                 <div className="h-4 w-px bg-border hidden sm:block" />
 
                 <div className="flex items-center gap-1.5 text-muted-foreground">
-                  <Layers className="size-4 text-emerald-400" />
-                  <span>{courseData.totalModules} modules</span>
+                  <Layers className="size-4 text-emerald-500" />
+                  <span>{courseData.totalModules} {courseData.totalModules === 1 ? "module" : "modules"}</span>
                 </div>
 
                 <div className="h-4 w-px bg-border hidden sm:block" />
 
                 <div className="flex items-center gap-1.5 text-muted-foreground">
-                  <BookOpen className="size-4 text-amber-400" />
-                  <span>{courseData.totalLessons} Lessons</span>
+                  <BookOpen className="size-4 text-amber-500" />
+                  <span>{courseData.totalLessons} {courseData.totalLessons === 1 ? "lesson" : "lessons"}</span>
                 </div>
               </div>
 
-              {/* 2. WHAT YOU'LL LEARN (BENTO GRID STYLE) */}
-              <section className="rounded-2xl border border-border/80 bg-card/60 p-6 sm:p-8 space-y-6 shadow-xs">
-                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground font-sans">
-                  What you'll learn
-                </h2>
+              {/* 2. WHAT YOU'LL LEARN (only when outcomes are present) */}
+              {courseData.outcomes.length > 0 && (
+                <section className="rounded-2xl border border-border/80 bg-card/60 p-6 sm:p-8 space-y-6 shadow-xs">
+                  <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground font-sans">
+                    What you&apos;ll learn
+                  </h2>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
-                  {courseData.outcomes.map((outcome: string, idx: number) => (
-                    <div key={idx} className="flex items-start gap-3">
-                      <CheckCircle2 className="size-4 text-primary shrink-0 mt-0.5" />
-                      <span className="text-xs sm:text-sm text-foreground/90 leading-relaxed">
-                        {outcome}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
+                    {courseData.outcomes.map((outcome: string, idx: number) => (
+                      <div key={idx} className="flex items-start gap-3">
+                        <CheckCircle2 className="size-4 text-primary shrink-0 mt-0.5" />
+                        <span className="text-xs sm:text-sm text-foreground/90 leading-relaxed">
+                          {outcome}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               {/* 3. COURSE CONTENT (ACCORDION STYLE) */}
               <section className="space-y-5">
@@ -530,11 +570,15 @@ export default function CourseDetailPage() {
                     Course Content
                   </h2>
                   <div className="text-xs text-muted-foreground">
-                    <span>{courseData.modules.length} sections</span>
+                    <span>{courseData.modules.length} {courseData.modules.length === 1 ? "section" : "sections"}</span>
                     <span className="mx-1.5">•</span>
-                    <span>{courseData.totalLessons} lectures</span>
-                    <span className="mx-1.5">•</span>
-                    <span>{courseData.duration} total length</span>
+                    <span>{courseData.totalLessons} {courseData.totalLessons === 1 ? "lecture" : "lectures"}</span>
+                    {courseData.duration !== "—" && (
+                      <>
+                        <span className="mx-1.5">•</span>
+                        <span>{courseData.duration} total length</span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -562,7 +606,7 @@ export default function CourseDetailPage() {
                             </span>
                           </div>
                           <span className="text-xs text-muted-foreground shrink-0">
-                            {module.lecturesCount || module.lessons.length} lectures • {module.duration}
+                            {(module.lecturesCount || module.lessons.length)} {(module.lecturesCount || module.lessons.length) === 1 ? "lecture" : "lectures"} • {module.duration}
                           </span>
                         </button>
 
@@ -820,23 +864,27 @@ export default function CourseDetailPage() {
                 {/* Video Preview Media Card */}
                 <div
                   onClick={() => setIsPlayingPreview(!isPlayingPreview)}
-                  className="relative w-full aspect-video bg-muted border-b border-border/80 group cursor-pointer overflow-hidden flex items-center justify-center"
+                  className="relative w-full aspect-video bg-gradient-to-br from-slate-900 via-primary/40 to-slate-950 border-b border-border/80 group cursor-pointer overflow-hidden flex items-center justify-center"
                 >
-                  <AppImage
-                    src="https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=800&auto=format&fit=crop&q=80"
-                    alt="Course Preview"
-                    fill
-                    sizes="(max-width: 1024px) 100vw, 33vw"
-                    className="w-full h-full object-cover opacity-75 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-transparent to-transparent" />
+                  {apiCourse.thumbnail_url ? (
+                    <AppImage
+                      src={apiCourse.thumbnail_url}
+                      alt={courseData.title}
+                      fill
+                      sizes="(max-width: 1024px) 100vw, 33vw"
+                      className="w-full h-full object-cover opacity-80 group-hover:opacity-95 group-hover:scale-105 transition-all duration-500"
+                    />
+                  ) : (
+                    <BookOpen className="size-12 text-white/30" />
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
 
-                  <div className="absolute size-14 sm:size-16 rounded-full bg-background/80 backdrop-blur-md flex items-center justify-center border border-border/80 group-hover:bg-primary group-hover:text-primary-foreground group-hover:scale-110 transition-all shadow-lg">
+                  <div className="relative z-10 size-14 sm:size-16 rounded-full bg-white/90 text-slate-900 backdrop-blur-md flex items-center justify-center border border-white/40 group-hover:bg-primary group-hover:text-primary-foreground group-hover:scale-110 transition-all shadow-lg">
                     <Play className="size-6 ml-0.5 fill-current" />
                   </div>
 
-                  <div className="absolute bottom-3 left-0 right-0 text-center text-xs font-bold text-foreground drop-shadow-md">
-                    Preview this course & sandbox
+                  <div className="absolute bottom-3 left-0 right-0 z-10 text-center text-xs font-bold text-white drop-shadow-md">
+                    Preview this course
                   </div>
                 </div>
 
@@ -847,18 +895,20 @@ export default function CourseDetailPage() {
                   <div className="space-y-1">
                     <div className="flex items-baseline gap-3">
                       <span className="text-3xl font-black tracking-tight text-foreground font-sans">
-                        {apiCourse.currency} {appliedCoupon
-                          ? (Number(courseData.price || 0) * (1 - couponDiscount / 100)).toFixed(2)
-                          : Number(courseData.price || 0).toFixed(2)}
+                        {Number(courseData.price || 0) <= 0
+                          ? "Free"
+                          : `${apiCourse.currency} ${appliedCoupon
+                              ? (Number(courseData.price || 0) * (1 - couponDiscount / 100)).toFixed(2)
+                              : Number(courseData.price || 0).toFixed(2)}`}
                       </span>
-                      {(courseData.originalPrice || appliedCoupon) && (
+                      {Number(courseData.price || 0) > 0 && (courseData.originalPrice || appliedCoupon) && (
                         <span className="text-sm text-muted-foreground line-through font-medium">
                           {apiCourse.currency} {appliedCoupon ? Number(courseData.price || 0).toFixed(2) : Number(courseData.originalPrice || 0).toFixed(2)}
                         </span>
                       )}
                     </div>
 
-                    {(courseData.discountPercent || appliedCoupon) && (
+                    {Number(courseData.price || 0) > 0 && (courseData.discountPercent || appliedCoupon) && (
                       <div className="flex items-center gap-2 pt-1">
                         <span className="px-2 py-0.5 rounded bg-primary/15 text-primary text-[10px] font-bold border border-primary/20">
                           {appliedCoupon
@@ -873,46 +923,48 @@ export default function CourseDetailPage() {
                     )}
                   </div>
 
-                  {/* Coupon Redemption Input */}
-                  <div className="space-y-2">
-                    {appliedCoupon ? (
-                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
-                        <div className="flex items-center gap-2 text-emerald-500 font-bold">
-                          <CheckCircle2 className="size-4 shrink-0" />
-                          <span>Code &quot;{appliedCoupon}&quot; applied ({couponDiscount}% off)</span>
+                  {/* Coupon Redemption Input (Paid courses only) */}
+                  {Number(courseData.price || 0) > 0 && (
+                    <div className="space-y-2">
+                      {appliedCoupon ? (
+                        <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
+                          <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold">
+                            <CheckCircle2 className="size-4 shrink-0" />
+                            <span>Code &quot;{appliedCoupon}&quot; applied ({couponDiscount}% off)</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleRemoveCoupon}
+                            className="text-[11px] font-semibold text-muted-foreground hover:text-foreground underline cursor-pointer"
+                          >
+                            Remove
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={handleRemoveCoupon}
-                          className="text-[11px] font-semibold text-muted-foreground hover:text-foreground underline cursor-pointer"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <div className="relative flex-1">
-                          <Tag className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
-                          <input
-                            type="text"
-                            value={couponInput}
-                            onChange={(e) => setCouponInput(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && handleApplyCoupon()}
-                            placeholder="Coupon code (e.g. LEARN20)"
-                            className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary uppercase font-mono tracking-wider"
-                          />
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <div className="relative flex-1">
+                            <Tag className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+                            <input
+                              type="text"
+                              value={couponInput}
+                              onChange={(e) => setCouponInput(e.target.value)}
+                              onKeyDown={(e) => e.key === "Enter" && handleApplyCoupon()}
+                              placeholder="Coupon code (e.g. LEARN20)"
+                              className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary uppercase font-mono tracking-wider"
+                            />
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleApplyCoupon}
+                            className="h-8 px-3 text-xs font-bold rounded-xl cursor-pointer"
+                          >
+                            Apply
+                          </Button>
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={handleApplyCoupon}
-                          className="h-8 px-3 text-xs font-bold rounded-xl cursor-pointer"
-                        >
-                          Apply
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Action Buttons */}
                   <div className="flex flex-col gap-3">
@@ -926,7 +978,7 @@ export default function CourseDetailPage() {
                       ) : (
                         <Sparkles className="size-4 mr-2" />
                       )}
-                      <span>Register & Enroll Now</span>
+                      <span>{Number(courseData.price || 0) <= 0 ? "Enroll for Free" : "Register & Enroll Now"}</span>
                     </Button>
 
                   </div>
@@ -943,21 +995,25 @@ export default function CourseDetailPage() {
                     <div className="space-y-2.5 text-xs text-muted-foreground">
                       <div className="flex items-center gap-2.5">
                         <Video className="size-4 text-primary shrink-0" />
-                        <span>45 hours on-demand interactive lectures</span>
+                        <span>
+                          {courseData.totalLessons} {courseData.totalLessons === 1 ? "lesson" : "lessons"} across {courseData.totalModules} {courseData.totalModules === 1 ? "module" : "modules"}
+                        </span>
+                      </div>
+
+                      {courseData.duration !== "—" && (
+                        <div className="flex items-center gap-2.5">
+                          <Clock className="size-4 text-emerald-500 shrink-0" />
+                          <span>{courseData.duration} total recorded content</span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2.5">
+                        <MessagesSquare className="size-4 text-cyan-500 shrink-0" />
+                        <span>Course community channel access</span>
                       </div>
 
                       <div className="flex items-center gap-2.5">
-                        <FileText className="size-4 text-emerald-400 shrink-0" />
-                        <span>12 articles & live browser cloud sandboxes</span>
-                      </div>
-
-                      <div className="flex items-center gap-2.5">
-                        <Download className="size-4 text-cyan-400 shrink-0" />
-                        <span>5 downloadable datasets and starter repositories</span>
-                      </div>
-
-                      <div className="flex items-center gap-2.5">
-                        <Infinity className="size-4 text-amber-400 shrink-0" />
+                        <Infinity className="size-4 text-amber-500 shrink-0" />
                         <span>Full lifetime platform access</span>
                       </div>
 
