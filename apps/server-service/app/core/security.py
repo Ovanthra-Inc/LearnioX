@@ -1,29 +1,41 @@
 import asyncio
+import base64
 import hashlib
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, Tuple
+import bcrypt
 import jwt
-from passlib.context import CryptContext
 from app.core.config import settings
 from app.core.exceptions import UnauthorizedException
 
-import bcrypt
+_BCRYPT_SHA256_PREFIX = "bcrypt-sha256$"
+
+
+def _prehash_password(password: str) -> bytes:
+    """Digest arbitrary-length UTF-8 passwords to fixed 44-byte base64 SHA-256."""
+    return base64.b64encode(hashlib.sha256(password.encode("utf-8")).digest())
+
 
 def get_password_hash(password: str) -> str:
-    """Hashes plain text password using bcrypt (max 72 bytes)."""
-    pwd_bytes = password.encode("utf-8")[:72]
+    """Hashes arbitrary-length UTF-8 password without 72-byte bcrypt truncation."""
+    digest = _prehash_password(password)
     salt = bcrypt.gensalt()
-    return bcrypt.hashpw(pwd_bytes, salt).decode("utf-8")
+    return f"{_BCRYPT_SHA256_PREFIX}{bcrypt.hashpw(digest, salt).decode('utf-8')}"
 
 
 def verify_password(plain_password: str, hashed_password: Optional[str]) -> bool:
-    """Verifies a plain password against stored bcrypt hash."""
+    """Verifies a plain password against bcrypt-sha256 or legacy bcrypt hashes."""
     if not hashed_password:
         return False
-    pwd_bytes = plain_password.encode("utf-8")[:72]
     try:
+        if hashed_password.startswith(_BCRYPT_SHA256_PREFIX):
+            raw_hash = hashed_password[len(_BCRYPT_SHA256_PREFIX):]
+            return bcrypt.checkpw(_prehash_password(plain_password), raw_hash.encode("utf-8"))
+
+        # Legacy $2a$/$2b$/$2y$ hashes generated directly with bcrypt(password[:72]).
+        pwd_bytes = plain_password.encode("utf-8")[:72]
         return bcrypt.checkpw(pwd_bytes, hashed_password.encode("utf-8"))
     except Exception:
         return False

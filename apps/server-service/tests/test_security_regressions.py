@@ -453,4 +453,31 @@ async def test_async_bcrypt_and_cache_invalidation():
     mock_del_pat.assert_awaited_once_with(mock_redis, f"inst:{inst_id}:member:*:perms")
 
 
+def test_long_and_multibyte_passwords_do_not_truncate_at_72_bytes():
+    import bcrypt
+    from app.core.security import get_password_hash, verify_password
+
+    prefix = "a" * 72
+    pw_one = f"{prefix}-alpha-secret"
+    pw_two = f"{prefix}-beta-secret"
+
+    hashed = get_password_hash(pw_one)
+    assert verify_password(pw_one, hashed) is True
+    assert verify_password(pw_two, hashed) is False
+    assert verify_password(prefix, hashed) is False
+
+    # Multi-byte UTF-8 boundary (>72 bytes even when <72 chars)
+    emoji_prefix = "🔐" * 18  # 72 UTF-8 bytes
+    pw_utf8_one = f"{emoji_prefix}one"
+    pw_utf8_two = f"{emoji_prefix}two"
+    utf8_hash = get_password_hash(pw_utf8_one)
+    assert verify_password(pw_utf8_one, utf8_hash) is True
+    assert verify_password(pw_utf8_two, utf8_hash) is False
+
+    # Legacy $2b$ hashes stored prior to bcrypt-sha256 upgrade remain verifiable
+    legacy_hash = bcrypt.hashpw(b"LegacyPass#2026", bcrypt.gensalt()).decode("utf-8")
+    assert verify_password("LegacyPass#2026", legacy_hash) is True
+    assert verify_password("WrongLegacyPass", legacy_hash) is False
+
+
 
