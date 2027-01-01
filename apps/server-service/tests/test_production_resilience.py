@@ -82,3 +82,59 @@ async def test_worker_delayed_retry_non_blocking():
 
     await task
     mock_redis.rpush.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_upload_validates_category_extension_and_magic_bytes_before_persistence(tmp_path):
+    """Invalid category extensions and magic bytes must reject before writing any file on disk."""
+    import uuid
+    from app.core.exceptions import ValidationException
+    from app.services.storage_service import SIZE_LIMITS, StorageService
+
+    assert SIZE_LIMITS["video"] == 500 * 1024 * 1024
+
+    db = AsyncMock()
+    service = StorageService(db=db)
+    service.base_upload_dir = tmp_path
+    service.provider = LocalStorageProvider(base_dir=tmp_path)
+    service.repo = MagicMock()
+    service.repo.create_file = AsyncMock()
+
+    # 1. Invalid extension for 'image' category must not call save_stream or touch disk
+    bad_ext_file = UploadFile(filename="payload.exe", file=io.BytesIO(b"MZ_binary"))
+    with patch.object(service.provider, "save_stream", wraps=service.provider.save_stream) as spy_save:
+        with pytest.raises(ValidationException) as exc:
+            await service.upload_file(bad_ext_file, user_id=uuid.uuid4(), folder="images", category="image")
+        assert exc.value.error_code == "INVALID_EXTENSION"
+        assert spy_save.call_count == 0
+    assert list((tmp_path / "images").glob("*")) == [] if (tmp_path / "images").exists() else True
+
+    # 2. Invalid magic bytes for .png must abort before creating file on disk
+    bad_magic_file = UploadFile(filename="fake.png", file=io.BytesIO(b"NOT_A_PNG_HEADER"))
+    with pytest.raises(ValidationException) as exc:
+        await service.upload_file(bad_magic_file, user_id=uuid.uuid4(), folder="images", category="image")
+    assert exc.value.error_code == "MIME_MISMATCH"
+    assert list((tmp_path / "images").glob("*")) == [] if (tmp_path / "images").exists() else True
+    service.repo.create_file.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_local_storage_provider_enforces_max_size_before_and_during_stream(tmp_path):
+    """Oversized uploads fail with FILE_TOO_LARGE without leaving partial files on disk."""
+    from app.core.exceptions import ValidationException
+
+    provider = LocalStorageProvider(base_dir=tmp_path)
+    png_header = b"\x89PNG\r\n\x1a\n"
+    oversized_content = png_header + (b"x" * 2048)
+    upload_file = UploadFile(filename="big.png", file=io.BytesIO(oversized_content))
+
+    with pytest.raises(ValidationException) as exc:
+        await provider.save_stream(
+            upload_file=upload_file,
+            folder="images",
+            stored_name="big.png",
+            chunk_size=512,
+            max_size=1024,
+        )
+    assert exc.value.error_code == "FILE_TOO_LARGE"
+    assert not (tmp_path / "images" / "big.png").exists()
