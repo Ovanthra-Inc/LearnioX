@@ -69,6 +69,23 @@ async def _recover_processing_tasks(client: Redis) -> int:
     return recovered_count
 
 
+async def _delayed_retry(client: Redis, retry_payload: str, delay_seconds: int) -> None:
+    """Requeue a durably stored retry after its backoff without blocking the worker loop."""
+    await asyncio.sleep(delay_seconds)
+    pipe = client.pipeline(transaction=True)
+    pipe.lrem(PROCESSING_QUEUE_NAME, 1, retry_payload)
+    pipe.rpush(QUEUE_NAME, retry_payload)
+    await pipe.execute()
+
+
+async def _route_to_dead_letter(client: Redis, payload: str) -> None:
+    """Atomically move a malformed or exhausted task to the dead-letter queue."""
+    pipe = client.pipeline(transaction=True)
+    pipe.rpush(DLQ_NAME, payload)
+    pipe.lrem(PROCESSING_QUEUE_NAME, 1, payload)
+    await pipe.execute()
+
+
 async def run_worker():
     global _running
     from app.core.logging_config import reset_request_id, set_request_id
@@ -87,6 +104,16 @@ async def run_worker():
 
     redis_client = Redis.from_url(settings.REDIS_URL, decode_responses=True)
     logger.info(f"Worker id: {WORKER_ID}; recovery queue: {PROCESSING_QUEUE_NAME}")
+    pending_retries: set[asyncio.Task] = set()
+
+    def _retry_finished(task: asyncio.Task) -> None:
+        pending_retries.discard(task)
+        if task.cancelled():
+            return
+        try:
+            task.result()
+        except Exception:
+            logger.exception("Failed to requeue a delayed retry; it remains recoverable.")
 
     # Move tasks left in this worker's processing queue back to the main queue.
     # BLMOVE records a task before execution, so a process crash cannot discard it.
@@ -117,10 +144,7 @@ async def run_worker():
                 envelope = TaskEnvelope.from_json(raw_payload)
             except Exception as payload_exc:
                 logger.error(f"Invalid task payload. Routing it to the dead-letter queue: {payload_exc}")
-                pipe = redis_client.pipeline(transaction=True)
-                pipe.rpush(DLQ_NAME, raw_payload)
-                pipe.lrem(PROCESSING_QUEUE_NAME, 1, raw_payload)
-                await pipe.execute()
+                await _route_to_dead_letter(redis_client, raw_payload)
                 WORKER_DLQ_TOTAL.labels(task_name="invalid_payload").inc()
                 continue
             logger.info(f"Processing task '{envelope.task_name}' [id={envelope.task_id}, retry={envelope.retries}]")
@@ -140,10 +164,7 @@ async def run_worker():
                 logger.error(f"Unknown task name '{envelope.task_name}'. Pushing to DLQ.")
                 WORKER_TASKS_TOTAL.labels(task_name=envelope.task_name, status="unknown").inc()
                 WORKER_DLQ_TOTAL.labels(task_name=envelope.task_name).inc()
-                pipe = redis_client.pipeline(transaction=True)
-                pipe.rpush(DLQ_NAME, raw_payload)
-                pipe.lrem(PROCESSING_QUEUE_NAME, 1, raw_payload)
-                await pipe.execute()
+                await _route_to_dead_letter(redis_client, raw_payload)
                 continue
 
             rid_token = set_request_id(envelope.request_id)
@@ -185,13 +206,13 @@ async def run_worker():
                     pipe.lrem(PROCESSING_QUEUE_NAME, 1, raw_payload)
                     pipe.rpush(PROCESSING_QUEUE_NAME, retry_payload)
                     await pipe.execute()
-                    await asyncio.sleep(backoff_seconds)
-                    pipe = redis_client.pipeline(transaction=True)
-                    pipe.lrem(PROCESSING_QUEUE_NAME, 1, retry_payload)
-                    pipe.rpush(QUEUE_NAME, retry_payload)
-                    await pipe.execute()
+                    retry_task = asyncio.create_task(
+                        _delayed_retry(redis_client, retry_payload, backoff_seconds)
+                    )
+                    pending_retries.add(retry_task)
+                    retry_task.add_done_callback(_retry_finished)
                     logger.info(
-                        f"Re-enqueued task '{envelope.task_name}' [id={envelope.task_id}] after {backoff_seconds}s backoff."
+                        f"Scheduled retry for '{envelope.task_name}' [id={envelope.task_id}] after {backoff_seconds}s backoff."
                     )
                 else:
                     WORKER_TASKS_TOTAL.labels(task_name=envelope.task_name, status="dlq").inc()
@@ -201,10 +222,7 @@ async def run_worker():
                         f"Routing to Dead Letter Queue '{DLQ_NAME}'. Error: {task_exc}",
                         exc_info=True,
                     )
-                    pipe = redis_client.pipeline(transaction=True)
-                    pipe.rpush(DLQ_NAME, envelope.to_json())
-                    pipe.lrem(PROCESSING_QUEUE_NAME, 1, raw_payload)
-                    await pipe.execute()
+                    await _route_to_dead_letter(redis_client, envelope.to_json())
             finally:
                 WORKER_TASK_DURATION_SECONDS.labels(task_name=envelope.task_name).observe(
                     time.perf_counter() - task_start
@@ -228,6 +246,11 @@ async def run_worker():
                 logger.error(f"Failed to recover interrupted worker tasks: {recovery_exc}")
             await asyncio.sleep(2)
 
+    remaining_retries = list(pending_retries)
+    for retry_task in remaining_retries:
+        retry_task.cancel()
+    if remaining_retries:
+        await asyncio.gather(*remaining_retries, return_exceptions=True)
     await redis_client.aclose()
     logger.info("LearnioX Background Task Worker terminated cleanly.")
 
