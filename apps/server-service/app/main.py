@@ -1,14 +1,15 @@
+import hmac
 import logging
 from contextlib import asynccontextmanager
 from fastapi.responses import JSONResponse
-from fastapi import FastAPI, Request, Depends
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request as StarletteRequest
-from starlette.responses import Response
+from starlette.datastructures import Headers
+from starlette.requests import HTTPConnection
+from starlette.types import ASGIApp, Receive, Scope, Send
 from sqlalchemy import text
 
 from app.api.v1.router import api_v1_router
@@ -16,6 +17,7 @@ from app.core.config import settings
 from app.core.handlers import register_exception_handlers
 from app.core.middleware import (
     AccessLogMiddleware,
+    PreSendCommitMiddleware,
     RequestIDMiddleware,
     SecurityHeadersMiddleware,
     configure_json_logging,
@@ -47,27 +49,33 @@ limiter = Limiter(
 
 
 # ─── Request Body Size Limit Middleware (MED-11) ──────────────────────────────
-class RequestBodySizeLimitMiddleware(BaseHTTPMiddleware):
+class RequestBodySizeLimitMiddleware:
     """
-    Rejects requests whose Content-Length exceeds MAX_UPLOAD_SIZE bytes.
+    Pure ASGI middleware that rejects requests whose Content-Length exceeds max_bytes.
     Prevents trivial OOM DoS via oversized JSON/form bodies.
     """
 
-    def __init__(self, app, max_bytes: int = 500 * 1024 * 1024):  # 500 MB default
-        super().__init__(app)
+    def __init__(self, app: ASGIApp, max_bytes: int = 500 * 1024 * 1024) -> None:
+        self.app = app
         self.max_bytes = max_bytes
 
-    async def dispatch(self, request: StarletteRequest, call_next) -> Response:
-        content_length = request.headers.get("content-length")
-        if content_length and int(content_length) > self.max_bytes:
-            from app.core.response import APIResponse as _APIResponse
-            from fastapi.responses import JSONResponse
-            body = _APIResponse.fail(
-                message=f"Request body too large. Maximum allowed size is {self.max_bytes // (1024 * 1024)} MB.",
-                code="REQUEST_TOO_LARGE",
-            ).model_dump()
-            return JSONResponse(status_code=413, content=body)
-        return await call_next(request)
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            raw_length = Headers(scope=scope).get("content-length")
+            if raw_length:
+                try:
+                    content_length = int(raw_length)
+                except ValueError:
+                    content_length = -1
+                if content_length > self.max_bytes:
+                    body = APIResponse.fail(
+                        message=f"Request body too large. Maximum allowed size is {self.max_bytes // (1024 * 1024)} MB.",
+                        code="REQUEST_TOO_LARGE",
+                    ).model_dump()
+                    response = JSONResponse(status_code=413, content=body)
+                    await response(scope, receive, send)
+                    return
+        await self.app(scope, receive, send)
 
 
 @asynccontextmanager
@@ -164,25 +172,44 @@ _CSRF_EXEMPT_PREFIXES = (
 )
 
 
-@app.middleware("http")
-async def csrf_protection_middleware(request: Request, call_next):
-    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-        path = request.url.path
-        if not any(path.startswith(p) for p in _CSRF_EXEMPT_PREFIXES):
-            has_bearer = (request.headers.get("authorization") or "").startswith("Bearer ")
-            has_session_cookies = "access_token" in request.cookies or "refresh_token" in request.cookies
-            if has_session_cookies and not has_bearer:
-                csrf_cookie = request.cookies.get("csrf_token") or ""
-                csrf_header = request.headers.get("x-csrf-token") or ""
-                import hmac
-                if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_header, csrf_cookie):
-                    return JSONResponse(
-                        status_code=403,
-                        content={"success": False, "message": "CSRF token missing or invalid", "data": None, "error": {"code": "CSRF_INVALID", "details": []}},
-                    )
-    return await call_next(request)
+class CSRFProtectionMiddleware:
+    """Pure ASGI double-submit CSRF validation for cookie-authenticated mutations."""
 
-# ─── Middleware Execution Chain (Order Matters: Outer -> Inner) ───────────────
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope.get("method") in ("POST", "PUT", "PATCH", "DELETE"):
+            conn = HTTPConnection(scope)
+            path = conn.url.path
+            if not any(path.startswith(p) for p in _CSRF_EXEMPT_PREFIXES):
+                has_bearer = (conn.headers.get("authorization") or "").startswith("Bearer ")
+                has_session_cookies = "access_token" in conn.cookies or "refresh_token" in conn.cookies
+                if has_session_cookies and not has_bearer:
+                    csrf_cookie = conn.cookies.get("csrf_token") or ""
+                    csrf_header = conn.headers.get("x-csrf-token") or ""
+                    if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_header, csrf_cookie):
+                        response = JSONResponse(
+                            status_code=403,
+                            content={
+                                "success": False,
+                                "message": "CSRF token missing or invalid",
+                                "data": None,
+                                "error": {"code": "CSRF_INVALID", "details": []},
+                            },
+                        )
+                        await response(scope, receive, send)
+                        return
+        await self.app(scope, receive, send)
+
+
+# ─── Middleware Execution Chain (Innermost -> Outermost: Last added runs first) ──
+# 0. Pre-Send DB Commit (commits request session before sending response headers)
+app.add_middleware(PreSendCommitMiddleware)
+
+# 0b. Cookie Mutation CSRF Validation
+app.add_middleware(CSRFProtectionMiddleware)
+
 # 1. Security HTTP Headers
 app.add_middleware(SecurityHeadersMiddleware)
 

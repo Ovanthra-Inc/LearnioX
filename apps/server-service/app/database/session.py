@@ -1,8 +1,21 @@
-from typing import AsyncGenerator
+from contextvars import ContextVar, Token
+from typing import AsyncGenerator, List, Optional
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 from app.core.config import settings
+
+_request_db_sessions: ContextVar[Optional[List[AsyncSession]]] = ContextVar(
+    "request_db_sessions", default=None
+)
+
+
+def set_request_db_sessions(sessions: List[AsyncSession]) -> Token:
+    return _request_db_sessions.set(sessions)
+
+
+def reset_request_db_sessions(token: Token) -> None:
+    _request_db_sessions.reset(token)
 
 db_url = settings.DATABASE_URL
 if db_url.startswith("postgresql://"):
@@ -41,13 +54,18 @@ AsyncSessionLocal = async_sessionmaker(
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with AsyncSessionLocal() as session:
+        sessions = _request_db_sessions.get()
+        if sessions is not None:
+            sessions.append(session)
         try:
             if "sqlite" not in db_url:
                 await session.execute(text("SET LOCAL statement_timeout = '15000'"))
             yield session
-            await session.commit()
+            if session.in_transaction():
+                await session.commit()
         except Exception:
-            await session.rollback()
+            if session.in_transaction():
+                await session.rollback()
             raise
         finally:
             await session.close()
