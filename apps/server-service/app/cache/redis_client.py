@@ -266,8 +266,10 @@ async def invalidate_member_perms(institution_id: Any, user_id: Optional[Any] = 
 
 
 async def invalidate_institution_profile(institution_id: Any) -> None:
-    """Invalidate cached institution profile."""
+    """Invalidate cached institution profile and statistics."""
     redis = await get_redis()
     if redis is None:
         return
     await cache_delete(redis, f"inst:{institution_id}:profile")
+    await cache_delete(redis, tenant_key(institution_id, "statistics", "admin"))
+    await cache_delete(redis, tenant_key(institution_id, "statistics", "public"))

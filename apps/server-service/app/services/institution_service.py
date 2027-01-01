@@ -1,8 +1,10 @@
-from typing import List, Optional
+from typing import Any, List, Optional
 from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cache.redis_client import cache_get, cache_set, tenant_key
+from app.core.config import settings
 from app.core.exceptions import (
     ConflictException,
     ForbiddenException,
@@ -30,8 +32,9 @@ from app.schemas.institution import (
 
 
 class InstitutionService:
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, redis: Optional[Any] = None):
         self.db = db
+        self.redis = redis
         self.repo = InstitutionRepository(db)
         self.storage_repo = StorageRepository(db)
 
@@ -339,20 +342,32 @@ class InstitutionService:
             raise NotFoundException(message="Social link not found", error_code="LINK_NOT_FOUND")
 
     # Statistics & Landing Page
-    async def get_statistics(self, institution_id: UUID) -> InstitutionStatisticsResponse:
+    async def get_statistics(
+        self, institution_id: UUID, *, published_only: bool = False
+    ) -> InstitutionStatisticsResponse:
         inst = await self.repo.get_by_id(institution_id)
         if not inst:
             raise NotFoundException(message="Institution not found", error_code="INSTITUTION_NOT_FOUND")
 
-        return InstitutionStatisticsResponse(
-            total_courses=0,
-            total_students=0,
-            total_instructors=1,
-            total_views=0,
-            total_lessons=0,
-            total_reviews=0,
-            average_rating=0.0,
+        scope = "public" if published_only else "admin"
+        cache_key = tenant_key(inst.id, "statistics", scope)
+        cached = await cache_get(self.redis, cache_key)
+        if isinstance(cached, dict):
+            return InstitutionStatisticsResponse(**cached)
+
+        stats_data = await self.repo.get_statistics(
+            institution_id=inst.id,
+            owner_id=inst.owner_id,
+            published_only=published_only,
         )
+        stats = InstitutionStatisticsResponse(**stats_data)
+        await cache_set(
+            self.redis,
+            cache_key,
+            stats.model_dump(),
+            ttl=settings.CACHE_TTL_DISCOVERY,
+        )
+        return stats
 
     async def get_landing_page(self, institution_id_or_slug: str) -> InstitutionLandingPageResponse:
         # Check if UUID or slug
@@ -368,7 +383,7 @@ class InstitutionService:
         inst_resp = await self._to_response(inst)
         settings_resp = await self.get_settings(inst.id)
         social_links = await self.list_social_links(inst.id)
-        stats = await self.get_statistics(inst.id)
+        stats = await self.get_statistics(inst.id, published_only=True)
 
         return InstitutionLandingPageResponse(
             institution=inst_resp,
