@@ -4,6 +4,7 @@ import React, { useState } from "react"
 import Link from "next/link"
 import { AppSidebar } from "@/components/app-sidebar"
 import { AppTopBar } from "@/components/layout/app-top-bar"
+import { PublicFooter } from "@/components/layout/public-footer"
 import {
   SidebarInset,
   SidebarProvider,
@@ -717,6 +718,7 @@ export default function PricingPage() {
             </Link>
           </div>
         </section>
+        <PublicFooter />
       </SidebarInset>
     </SidebarProvider>
   )

@@ -88,4 +88,91 @@ test.describe('Theme variant, auth refresh, landmarks & mobile nav @smoke', () =
     await expect(mobileNav).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   });
+
+  test('public academy profile renders app shell & free course detail shows accurate metadata', async ({ page }) => {
+    await page.route('**/api/v1/**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/auth/me')) return route.fulfill({ status: 401, json: {} });
+      if (path.endsWith('/institutions/demo-acad/landing-page')) {
+        return route.fulfill({
+          json: {
+            success: true,
+            data: {
+              institution: { id: 'inst-1', name: 'Demo Academy', slug: 'demo-acad', is_verified: true },
+              statistics: { total_courses: 1, total_students: 2, total_instructors: 1, total_lessons: 1 },
+            },
+          },
+        });
+      }
+      if (path.endsWith('/courses/course-free-1/structure')) {
+        return route.fulfill({
+          json: {
+            success: true,
+            data: {
+              modules: [{ id: 'm1', title: 'Intro', lessons: [{ id: 'l1', title: 'Welcome', duration: 600 }] }],
+            },
+          },
+        });
+      }
+      if (path.endsWith('/courses/course-free-1/reviews')) {
+        return route.fulfill({ json: { success: true, data: { items: [], total: 0, avg_rating: 0 } } });
+      }
+      if (path.endsWith('/courses/course-free-1')) {
+        return route.fulfill({
+          json: {
+            success: true,
+            data: {
+              id: 'course-free-1',
+              title: 'Free Intro Track',
+              description: 'Basics',
+              level: 'BEGINNER',
+              access_type: 'FREE',
+              price: 0,
+              currency: 'USD',
+              enrolled_count: 1,
+              total_modules: 1,
+              total_lessons: 1,
+            },
+          },
+        });
+      }
+      if (path.endsWith('/courses')) {
+        return route.fulfill({
+          json: {
+            success: true,
+            data: {
+              items: [{
+                id: 'course-free-1',
+                institution_id: 'inst-1',
+                title: 'Free Intro Track',
+                level: 'BEGINNER',
+                access_type: 'FREE',
+                price: 0,
+                currency: 'USD',
+                total_modules: 1,
+                total_lessons: 1,
+              }],
+              total: 1,
+            },
+          },
+        });
+      }
+      return route.fulfill({ json: { success: true, data: [] } });
+    });
+
+    await page.goto('/institution/slug/demo-acad');
+    await expect(page.locator('header')).toBeVisible();
+    await expect(page.locator('footer')).toContainText('Ovanthra Inc.');
+    await expect(page.getByText('Free Intro Track')).toBeVisible();
+    await expect(page.locator('main')).toHaveCount(1);
+
+    await page.goto('/courses/course-free-1');
+    await expect(page.getByRole('heading', { name: 'Free Intro Track' })).toBeVisible();
+    await expect(page.getByText('No ratings yet')).toBeVisible();
+    await expect(page.getByText('1 module', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 lesson', { exact: true })).toBeVisible();
+    await expect(page.getByText('Free', { exact: true }).first()).toBeVisible();
+    await expect(page.getByPlaceholder(/Coupon code/i)).toHaveCount(0);
+    await expect(page.getByText(/45 hours on-demand/i)).toHaveCount(0);
+  });
 });
