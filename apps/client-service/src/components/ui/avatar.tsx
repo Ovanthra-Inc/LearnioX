@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { AppImage } from "@/components/ui/app-image"
 
 function Avatar({
   className,
@@ -24,21 +25,16 @@ function AvatarImage({
   src,
   alt = "",
   ...props
-}: React.ComponentProps<"img">) {
-  const [hasError, setHasError] = React.useState(!src)
-
-  if (hasError || !src) {
-    return null
-  }
-
+}: Omit<React.ComponentProps<"img">, "src"> & { src?: string | null }) {
   return (
-    <img
+    <AppImage
       data-slot="avatar-image"
       src={src}
       alt={alt}
-      onError={() => setHasError(true)}
+      fill
+      sizes="48px"
       className={cn("aspect-square size-full object-cover", className)}
-      {...props}
+      {...(props as any)}
     />
   )
 }

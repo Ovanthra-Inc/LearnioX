@@ -27,6 +27,7 @@ import {
 } from "lucide-react"
 import { StudioLiveStream } from "@/types/studio"
 import { toast } from "sonner"
+import { AppImage } from "@/components/ui/app-image"
 import { cn } from "@/lib/utils"
 
 interface LiveControlRoomModalProps {
@@ -194,9 +195,11 @@ export function LiveControlRoomModal({
             
             {/* Live Video Monitor Stage */}
             <div className="relative aspect-video rounded-2xl bg-zinc-950 border border-border/80 overflow-hidden shadow-xl flex items-center justify-center group">
-              <img
+              <AppImage
                 src={stream.thumbnailUrl}
                 alt="Stream Preview"
+                fill
+                sizes="(max-width: 1024px) 100vw, 66vw"
                 className="size-full object-cover opacity-80"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30" />

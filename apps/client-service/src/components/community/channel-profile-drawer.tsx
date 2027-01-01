@@ -2,6 +2,7 @@
 
 import React, { useState } from "react"
 import Link from "next/link"
+import { AppImage } from "@/components/ui/app-image"
 import {
   CommunityChannel,
   COMMUNITY_TYPE_CONFIG,
@@ -129,14 +130,16 @@ export function ChannelProfileDrawer({
           <div className="relative mx-auto size-20 mb-3">
             <div
               className={cn(
-                "flex size-full items-center justify-center rounded-2xl bg-linear-to-br text-white font-black text-xl shadow-lg border-2 border-background ring-4 ring-primary/20",
+                "relative flex size-full items-center justify-center rounded-2xl bg-linear-to-br text-white font-black text-xl shadow-lg border-2 border-background ring-4 ring-primary/20 overflow-hidden",
                 channel.bannerColor || "from-blue-600 to-indigo-700"
               )}
             >
               {channel.avatar ? (
-                <img
+                <AppImage
                   src={channel.avatar}
                   alt={channel.title}
+                  fill
+                  sizes="80px"
                   className="size-full rounded-2xl object-cover"
                 />
               ) : (
@@ -414,11 +417,13 @@ export function ChannelProfileDrawer({
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="relative">
-                        <div className="flex size-8 items-center justify-center rounded-full bg-secondary font-bold text-xs text-foreground overflow-hidden">
+                        <div className="relative flex size-8 items-center justify-center rounded-full bg-secondary font-bold text-xs text-foreground overflow-hidden">
                           {member.avatar ? (
-                            <img
+                            <AppImage
                               src={member.avatar}
                               alt={member.name}
+                              fill
+                              sizes="32px"
                               className="size-full object-cover"
                             />
                           ) : (

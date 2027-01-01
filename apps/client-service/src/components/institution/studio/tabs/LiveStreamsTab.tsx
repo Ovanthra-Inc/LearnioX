@@ -3,6 +3,7 @@
 import React from "react"
 import { Radio, Eye, ExternalLink } from "lucide-react"
 import { StudioLiveStream } from "@/types/studio"
+import { AppImage } from "@/components/ui/app-image"
 
 interface LiveStreamsTabProps {
   isOwnerOrAdmin: boolean
@@ -50,7 +51,7 @@ export function LiveStreamsTab({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="relative aspect-video w-36 rounded-xl bg-zinc-950 overflow-hidden shrink-0 border border-border">
-                <img src={st.thumbnailUrl} alt={st.title} className="size-full object-cover" />
+                <AppImage src={st.thumbnailUrl} alt={st.title} fill sizes="144px" className="size-full object-cover" />
                 {st.status === "LIVE_NOW" ? (
                   <span className="absolute top-2 left-2 flex items-center gap-1 bg-rose-600 text-white font-bold text-[9px] px-2 py-0.5 rounded-full uppercase shadow-md">
                     <span className="size-1.5 rounded-full bg-white animate-ping" />

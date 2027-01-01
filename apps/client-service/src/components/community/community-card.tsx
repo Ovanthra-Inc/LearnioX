@@ -1,6 +1,7 @@
 "use client"
 
 import React from "react"
+import { AppImage } from "@/components/ui/app-image"
 import {
   CommunityChannel,
   COMMUNITY_TYPE_CONFIG,
@@ -82,14 +83,16 @@ export function CommunityCard({ channel, isActive, onClick }: CommunityCardProps
       <div className="relative shrink-0 mt-0.5">
         <div
           className={cn(
-            "flex size-11 items-center justify-center rounded-xl bg-linear-to-br text-white font-bold text-xs shadow-xs transition-transform group-hover:scale-105",
+            "relative flex size-11 items-center justify-center rounded-xl bg-linear-to-br text-white font-bold text-xs shadow-xs transition-transform group-hover:scale-105 overflow-hidden",
             channel.bannerColor || "from-blue-600 to-indigo-700"
           )}
         >
           {channel.avatar ? (
-            <img
+            <AppImage
               src={channel.avatar}
               alt={channel.title}
+              fill
+              sizes="44px"
               className="size-full rounded-xl object-cover"
             />
           ) : (

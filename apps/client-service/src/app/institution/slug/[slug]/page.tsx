@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, ApiResponse } from '@/lib/api';
 import type { Course } from '@/hooks/useCourses';
+import { AppImage } from '@/components/ui/app-image';
 
 type Landing = {
   institution: {
@@ -51,9 +52,17 @@ export default function IndividualInstitutionProfilePage() {
       ) : (
         <>
           <header id="initiatives" className="overflow-hidden rounded-3xl border bg-card">
-            {academy.banner_url && <img className="max-h-72 w-full object-cover" alt="" src={academy.banner_url} />}
+            {academy.banner_url && (
+              <div className="relative h-60 sm:h-72 w-full overflow-hidden">
+                <AppImage className="object-cover" alt="" src={academy.banner_url} fill sizes="100vw" />
+              </div>
+            )}
             <div className="space-y-4 bg-gradient-to-br from-primary/10 to-transparent p-6 sm:p-12">
-              {academy.logo_url && <img className="size-20 rounded-xl object-contain" alt="" src={academy.logo_url} />}
+              {academy.logo_url && (
+                <div className="relative size-20 rounded-xl overflow-hidden">
+                  <AppImage className="object-contain" alt="" src={academy.logo_url} fill sizes="80px" />
+                </div>
+              )}
               {academy.is_verified && <p className="text-sm font-semibold text-primary">Verified academy</p>}
               <h1 className="break-words text-3xl font-bold tracking-tight sm:text-5xl">{academy.name}</h1>
               {academy.tagline && <p className="text-xl">{academy.tagline}</p>}
@@ -79,7 +88,17 @@ export default function IndividualInstitutionProfilePage() {
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {catalog.data.map(course => (
                   <Link key={course.id} href={`/courses/${course.id}`} className="overflow-hidden rounded-2xl border bg-card hover:border-primary">
-                    {course.thumbnail_url && <img src={course.thumbnail_url} alt="" loading="lazy" className="aspect-video w-full object-cover" />}
+                    {course.thumbnail_url && (
+                      <div className="relative aspect-video w-full overflow-hidden">
+                        <AppImage
+                          src={course.thumbnail_url}
+                          alt=""
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                          className="object-cover"
+                        />
+                      </div>
+                    )}
                     <h3 className="break-words p-5 font-semibold">{course.title}</h3>
                   </Link>
                 ))}

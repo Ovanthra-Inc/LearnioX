@@ -45,6 +45,7 @@ import {
 } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { AppImage } from '@/components/ui/app-image';
 import {
   Select,
   SelectContent,
@@ -534,9 +535,11 @@ function InstitutionDiscoveryContent() {
                     <div className="shrink-0 flex items-start">
                       <div className="size-20 rounded-xl overflow-hidden bg-muted/60 border border-border/80 flex items-center justify-center shadow-inner relative group-hover:border-primary/40 transition-colors">
                         {inst.logo_url ? (
-                          <img
+                          <AppImage
                             src={inst.logo_url}
                             alt={inst.name}
+                            fill
+                            sizes="80px"
                             className="size-full object-cover"
                           />
                         ) : (

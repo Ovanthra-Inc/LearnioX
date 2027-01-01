@@ -19,6 +19,7 @@ import {
   AlertCircle,
 } from "lucide-react"
 import { StudioLecture } from "@/types/studio"
+import { AppImage } from "@/components/ui/app-image"
 import { toast } from "sonner"
 
 export interface ColumnSettings {
@@ -240,9 +241,11 @@ export function LecturesTab({
                       <div className="flex items-start gap-3.5">
                         {/* Video Thumbnail with duration */}
                         <div className="relative aspect-video w-28 sm:w-32 rounded-lg bg-secondary overflow-hidden shrink-0 border border-border shadow-2xs">
-                          <img
+                          <AppImage
                             src={lec.thumbnailUrl}
                             alt={lec.title}
+                            fill
+                            sizes="128px"
                             className="size-full object-cover"
                           />
                           <span className="absolute bottom-1 right-1 bg-black/80 text-white font-mono text-[9px] font-bold px-1.5 py-0.2 rounded">

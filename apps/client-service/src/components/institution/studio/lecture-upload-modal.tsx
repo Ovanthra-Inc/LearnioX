@@ -27,6 +27,7 @@ import {
 } from "lucide-react"
 import { VideoVisibility, StudioLecture } from "@/types/studio"
 import { toast } from "sonner"
+import { AppImage } from "@/components/ui/app-image"
 import { cn } from "@/lib/utils"
 import { useCurriculumMutations } from "@/hooks/useCourses"
 import { apiClient, ApiResponse } from "@/lib/api"
@@ -373,7 +374,7 @@ export function LectureUploadModal({
                 <label className="font-bold text-foreground">Lecture Thumbnail</label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="relative aspect-video rounded-xl border-2 border-primary overflow-hidden shadow-xs">
-                    <img src={thumbnailUrl} alt="Thumbnail 1" className="size-full object-cover" />
+                    <AppImage src={thumbnailUrl} alt="Thumbnail 1" fill sizes="200px" className="size-full object-cover" />
                     <span className="absolute bottom-1 right-1 bg-black/80 px-1.5 py-0.2 rounded text-[9px] font-bold text-white">
                       Selected
                     </span>
@@ -386,9 +387,11 @@ export function LectureUploadModal({
                     }
                     className="relative aspect-video rounded-xl border border-border overflow-hidden hover:border-primary cursor-pointer transition-colors"
                   >
-                    <img
+                    <AppImage
                       src="https://images.unsplash.com/photo-1607799279861-4dd421887fb3?w=600&auto=format&fit=crop&q=80"
                       alt="Thumbnail 2"
+                      fill
+                      sizes="200px"
                       className="size-full object-cover"
                     />
                   </div>
@@ -400,9 +403,11 @@ export function LectureUploadModal({
                     }
                     className="relative aspect-video rounded-xl border border-border overflow-hidden hover:border-primary cursor-pointer transition-colors"
                   >
-                    <img
+                    <AppImage
                       src="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600&auto=format&fit=crop&q=80"
                       alt="Thumbnail 3"
+                      fill
+                      sizes="200px"
                       className="size-full object-cover"
                     />
                   </div>
