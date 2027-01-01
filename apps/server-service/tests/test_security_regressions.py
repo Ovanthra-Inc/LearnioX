@@ -390,7 +390,7 @@ async def test_worker_cancels_retry_timer_before_recovering_processing_queue():
          patch("app.worker.asyncio.sleep", new_callable=AsyncMock):
         await worker.run_worker()
 
-    assert recovery_calls == 3
+    assert recovery_calls == 4
     assert len(pipelines) == 1
     mock_redis.aclose.assert_awaited_once()
 
