@@ -265,9 +265,9 @@ async def run_worker():
                 raw_payload = await redis_client.blmove(
                     QUEUE_NAME,
                     PROCESSING_QUEUE_NAME,
-                    "LEFT",
-                    "RIGHT",
                     timeout=2,
+                    src="LEFT",
+                    dest="RIGHT",
                 )
             except Exception:
                 semaphore.release()
