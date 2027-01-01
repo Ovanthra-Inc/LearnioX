@@ -204,6 +204,8 @@ async def test_gateway_health_and_metrics():
 @respx.mock
 async def test_circuit_breaker_trip_on_repeated_failures():
     """Verify that circuit breaker trips to OPEN after failure threshold is breached."""
+    assert settings.CIRCUIT_BREAKER_FAILURE_THRESHOLD == 5
+
     # Reset circuit breaker for server-service
     breaker = get_breaker("server-service")
     breaker.state = "CLOSED"
