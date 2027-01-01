@@ -15,29 +15,65 @@ from app.core.config import settings
 
 logger = logging.getLogger("learniox.ai-service.auth")
 
-# In-memory sliding window rate limiter: user_id -> (timestamp, count)
+# Fallback in-memory sliding window rate limiter when Redis is unavailable
 _user_rate_limits: Dict[str, Tuple[float, int]] = {}
+_MAX_IN_MEMORY_RL_KEYS = 2048
 WINDOW_SECONDS = 60.0
 _AI_ACCESS_CACHE_TTL = 30
+_AUTH_REDIS_RETRY_COOLDOWN = 15.0
 _tenant_check_client: httpx.AsyncClient | None = None
 _auth_redis_client: AsyncRedis | None = None
+_auth_redis_failed_at: float | None = None
+
+_RATE_LIMIT_LUA = """
+local current = redis.call("INCR", KEYS[1])
+if current == 1 or redis.call("TTL", KEYS[1]) == -1 then
+    redis.call("EXPIRE", KEYS[1], tonumber(ARGV[1]))
+end
+return current
+"""
 
 
 def _get_auth_redis() -> AsyncRedis | None:
-    global _auth_redis_client
+    global _auth_redis_client, _auth_redis_failed_at
     if settings.ENVIRONMENT == "test" or os.getenv("PYTEST_CURRENT_TEST"):
         return None
-    if _auth_redis_client is None and settings.REDIS_URL:
-        try:
-            _auth_redis_client = AsyncRedis.from_url(
-                settings.REDIS_URL,
-                decode_responses=True,
-                socket_connect_timeout=0.5,
-                socket_timeout=0.5,
-            )
-        except Exception:
-            _auth_redis_client = None
+    if _auth_redis_client is not None:
+        return _auth_redis_client
+    if not settings.REDIS_URL:
+        return None
+    if _auth_redis_failed_at is not None and (time.monotonic() - _auth_redis_failed_at) < _AUTH_REDIS_RETRY_COOLDOWN:
+        return None
+    try:
+        _auth_redis_client = AsyncRedis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+            socket_connect_timeout=0.5,
+            socket_timeout=0.5,
+        )
+    except Exception:
+        _auth_redis_failed_at = time.monotonic()
+        _auth_redis_client = None
     return _auth_redis_client
+
+
+def _increment_memory_rate_limit(user_id: str, now: float) -> bool:
+    """Bounded in-memory fallback when Redis is unavailable. Returns True if limited."""
+    if len(_user_rate_limits) >= _MAX_IN_MEMORY_RL_KEYS:
+        expired = [uid for uid, (start, _) in _user_rate_limits.items() if now - start > WINDOW_SECONDS]
+        for uid in expired:
+            _user_rate_limits.pop(uid, None)
+        while len(_user_rate_limits) >= _MAX_IN_MEMORY_RL_KEYS:
+            _user_rate_limits.pop(next(iter(_user_rate_limits)), None)
+
+    window_start, count = _user_rate_limits.get(user_id, (now, 0))
+    if now - window_start > WINDOW_SECONDS:
+        _user_rate_limits[user_id] = (now, 1)
+        return False
+    if count >= settings.AI_RATE_LIMIT_PER_MINUTE:
+        return True
+    _user_rate_limits[user_id] = (window_start, count + 1)
+    return False
 
 
 def get_tenant_check_client() -> httpx.AsyncClient:
@@ -51,7 +87,7 @@ def get_tenant_check_client() -> httpx.AsyncClient:
 
 
 async def close_tenant_check_client() -> None:
-    global _tenant_check_client, _auth_redis_client
+    global _tenant_check_client, _auth_redis_client, _auth_redis_failed_at
     if _tenant_check_client is not None and not _tenant_check_client.is_closed:
         await _tenant_check_client.aclose()
     _tenant_check_client = None
@@ -61,6 +97,7 @@ async def close_tenant_check_client() -> None:
         except Exception:
             pass
     _auth_redis_client = None
+    _auth_redis_failed_at = None
 
 EXEMPT_PATHS = {
     "/health",
@@ -111,30 +148,24 @@ class AIAuthRateLimitMiddleware(BaseHTTPMiddleware):
                 ).model_dump(),
             )
 
-        # Apply distributed Redis rate limit (with in-memory fallback when Redis is unavailable)
+        # Apply distributed Redis rate limit (with bounded in-memory fallback when Redis is unavailable)
+        global _auth_redis_client, _auth_redis_failed_at
         redis_client = _get_auth_redis()
         rate_limited = False
         now = time.time()
         if redis_client is not None:
             try:
                 rl_key = f"ai:ratelimit:{user_id}"
-                current = await redis_client.incr(rl_key)
-                if current == 1:
-                    await redis_client.expire(rl_key, int(WINDOW_SECONDS))
+                current = int(await redis_client.eval(_RATE_LIMIT_LUA, 1, rl_key, int(WINDOW_SECONDS)))
                 if current > settings.AI_RATE_LIMIT_PER_MINUTE:
                     rate_limited = True
             except Exception:
+                _auth_redis_failed_at = time.monotonic()
+                _auth_redis_client = None
                 redis_client = None
 
         if redis_client is None:
-            window_start, count = _user_rate_limits.get(user_id, (now, 0))
-            if now - window_start > WINDOW_SECONDS:
-                _user_rate_limits[user_id] = (now, 1)
-            else:
-                if count >= settings.AI_RATE_LIMIT_PER_MINUTE:
-                    rate_limited = True
-                else:
-                    _user_rate_limits[user_id] = (window_start, count + 1)
+            rate_limited = _increment_memory_rate_limit(user_id, now)
 
         if rate_limited:
             logger.warning(f"Rate limit exceeded for user {user_id} on {path}")
