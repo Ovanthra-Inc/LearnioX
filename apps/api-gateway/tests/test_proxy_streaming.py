@@ -84,3 +84,23 @@ async def test_upstream_unreachable_returns_502():
     data = response.json()
     assert data["success"] is False
     assert data["error"]["code"] == "BAD_GATEWAY"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_unexpected_proxy_exception_is_sanitized(caplog):
+    """Generic gateway 500 errors must log details server-side without leaking exception text to clients."""
+    secret_detail = "secret-internal-host:5432 password=leaky"
+    respx.get(f"{settings.SERVER_SERVICE_URL}/api/v1/courses").mock(
+        side_effect=RuntimeError(secret_detail)
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/api/v1/courses")
+
+    assert response.status_code == 500
+    data = response.json()
+    assert data["success"] is False
+    assert data["error"] == {"code": "GATEWAY_ERROR", "details": []}
+    assert secret_detail not in response.text
