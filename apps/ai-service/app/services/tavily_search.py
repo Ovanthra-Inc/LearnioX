@@ -1,7 +1,7 @@
 import logging
 from typing import Any, Dict, List, Optional
-import httpx
 from app.core.config import settings
+from app.core.http_client import get_http_client
 
 logger = logging.getLogger("learniox.ai.services.tavily_search")
 
@@ -46,16 +46,15 @@ class TavilySearchService:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                response = await client.post(self.API_URL, json=payload)
-                if response.status_code == 200:
-                    data = response.json()
-                    return data.get("results", [])
-                else:
-                    logger.warning(
-                        f"Tavily search API returned status {response.status_code}: {response.text}"
-                    )
-                    return []
+            client = get_http_client()
+            response = await client.post(self.API_URL, json=payload, timeout=15.0)
+            if response.status_code == 200:
+                data = response.json()
+                return data.get("results", [])
+            logger.warning(
+                f"Tavily search API returned status {response.status_code}: {response.text}"
+            )
+            return []
         except Exception as exc:
             logger.error(f"Error during Tavily search execution: {exc}", exc_info=True)
             return []

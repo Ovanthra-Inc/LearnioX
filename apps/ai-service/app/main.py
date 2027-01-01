@@ -7,7 +7,9 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.logging_config import setup_logging
 from app.core.telemetry import setup_telemetry
+from app.core.http_client import close_http_client
 from app.core.metrics import AIMetricsMiddleware, metrics_endpoint
+from app.core.redis_client import reset_redis_client
 from app.api.v1.router import api_v1_router
 from app.middleware.auth import AIAuthRateLimitMiddleware, close_tenant_check_client
 from app.schemas.response import APIResponse
@@ -30,7 +32,9 @@ async def lifespan(app: FastAPI):
             )
         logger.warning("No AI API keys set — running with local deterministic simulation mode.")
     yield
+    await close_http_client()
     await close_tenant_check_client()
+    reset_redis_client()
     logger.info("Shutting down LearnioX AI Microservice...")
 
 

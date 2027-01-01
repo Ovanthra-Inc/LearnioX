@@ -18,8 +18,18 @@ from app.providers.base import BaseTranscriptionProvider
 
 logger = logging.getLogger("learniox.ai.modules.transcription.service")
 
-# In-memory registry for job status tracking
+# Bounded local fallback cache for transcription job status tracking
 _ACTIVE_JOBS: Dict[str, TranscriptionStatusResponse] = {}
+_MAX_ACTIVE_JOBS = 500
+_JOB_STATUS_TTL_SECONDS = 86400
+
+
+def _cache_local_job(job_id: str, status_obj: TranscriptionStatusResponse) -> None:
+    if job_id in _ACTIVE_JOBS:
+        _ACTIVE_JOBS.pop(job_id, None)
+    elif len(_ACTIVE_JOBS) >= _MAX_ACTIVE_JOBS:
+        _ACTIVE_JOBS.pop(next(iter(_ACTIVE_JOBS)), None)
+    _ACTIVE_JOBS[job_id] = status_obj
 
 
 class TranscriptionModuleService:
@@ -34,13 +44,18 @@ class TranscriptionModuleService:
         self.upload_dir = audio_utils.upload_dir
 
     def _update_job_status(self, job_id: str, status_obj: TranscriptionStatusResponse):
-        _ACTIVE_JOBS[job_id] = status_obj
+        _cache_local_job(job_id, status_obj)
         r = get_redis_client()
         if r:
             try:
-                r.setex(f"transcription:job:{job_id}", 86400, status_obj.model_dump_json())
+                r.setex(f"transcription:job:{job_id}", _JOB_STATUS_TTL_SECONDS, status_obj.model_dump_json())
             except Exception as e:
                 logger.warning(f"Failed to persist job status to Redis: {e}")
+
+    @staticmethod
+    def _write_result_file(result_file: Path, payload: dict) -> None:
+        with open(result_file, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
 
     def register_job(self, job_id: str):
         """Initializes a new job entry in the registry."""
@@ -55,10 +70,7 @@ class TranscriptionModuleService:
         )
 
     def get_job_status(self, job_id: str) -> Optional[TranscriptionStatusResponse]:
-        """Returns the current processing status and progress."""
-        if job_id in _ACTIVE_JOBS:
-            return _ACTIVE_JOBS[job_id]
-
+        """Returns the current processing status and progress (Redis authoritative across workers)."""
         r = get_redis_client()
         if r:
             try:
@@ -66,10 +78,13 @@ class TranscriptionModuleService:
                 if raw:
                     parsed = json.loads(raw)
                     res = TranscriptionStatusResponse.model_validate(parsed)
-                    _ACTIVE_JOBS[job_id] = res
+                    _cache_local_job(job_id, res)
                     return res
             except Exception as e:
                 logger.warning(f"Failed to fetch job status from Redis: {e}")
+
+        if job_id in _ACTIVE_JOBS:
+            return _ACTIVE_JOBS[job_id]
 
         # Check if result JSON file exists on disk
         for directory in [self.results_dir, audio_utils.legacy_results_dir]:
@@ -104,7 +119,8 @@ class TranscriptionModuleService:
         """
         try:
             logger.info(f"[TRANSCRIPTION] job={job_id} started processing for '{original_filename}'")
-            self._update_job_status(
+            await asyncio.to_thread(
+                self._update_job_status,
                 job_id,
                 TranscriptionStatusResponse(
                     job_id=job_id,
@@ -118,7 +134,8 @@ class TranscriptionModuleService:
             duration = await audio_utils.probe_media_duration(media_path)
             audio_path = await audio_utils.extract_audio_if_needed(media_path, job_id)
 
-            self._update_job_status(
+            await asyncio.to_thread(
+                self._update_job_status,
                 job_id,
                 TranscriptionStatusResponse(
                     job_id=job_id,
@@ -165,10 +182,10 @@ class TranscriptionModuleService:
             )
 
             result_file = self.results_dir / f"{job_id}.json"
-            with open(result_file, "w", encoding="utf-8") as f:
-                json.dump(result.model_dump(), f, indent=2)
+            await asyncio.to_thread(self._write_result_file, result_file, result.model_dump())
 
-            self._update_job_status(
+            await asyncio.to_thread(
+                self._update_job_status,
                 job_id,
                 TranscriptionStatusResponse(
                     job_id=job_id,
@@ -181,7 +198,8 @@ class TranscriptionModuleService:
 
         except Exception as exc:
             logger.error(f"[TRANSCRIPTION] job={job_id} failed: {exc}", exc_info=True)
-            self._update_job_status(
+            await asyncio.to_thread(
+                self._update_job_status,
                 job_id,
                 TranscriptionStatusResponse(
                     job_id=job_id,

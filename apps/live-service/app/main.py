@@ -62,7 +62,9 @@ async def lifespan(app: FastAPI):
     if ws_manager.redis_pool:
         await ws_manager.redis_pool.disconnect()
     from app.services.internal_client import close_internal_http_client
+    from app.services.media_provider import close_livekit_http_client
     await close_internal_http_client()
+    await close_livekit_http_client()
     await engine.dispose()
 
 

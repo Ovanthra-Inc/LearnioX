@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import hashlib
 import json
@@ -6,8 +7,56 @@ from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional
 from uuid import UUID
 import jwt
+import httpx
 
 from app.core.config import settings
+
+_livekit_http_client: Optional[httpx.AsyncClient] = None
+_livekit_http_client_loop: Optional[asyncio.AbstractEventLoop] = None
+
+
+def get_livekit_http_client() -> httpx.AsyncClient:
+    """Return a shared, pooled async HTTP client for LiveKit Twirp API requests."""
+    global _livekit_http_client, _livekit_http_client_loop
+    try:
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        current_loop = None
+
+    if (
+        _livekit_http_client is None
+        or _livekit_http_client.is_closed
+        or (
+            _livekit_http_client_loop is not None
+            and current_loop is not None
+            and _livekit_http_client_loop is not current_loop
+        )
+    ):
+        _livekit_http_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(5.0, connect=2.0),
+            limits=httpx.Limits(max_keepalive_connections=20, max_connections=100),
+        )
+        _livekit_http_client_loop = current_loop
+    return _livekit_http_client
+
+
+async def close_livekit_http_client() -> None:
+    """Close and reset the shared LiveKit async HTTP client on shutdown."""
+    global _livekit_http_client, _livekit_http_client_loop
+    try:
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        current_loop = None
+
+    if _livekit_http_client is not None and not _livekit_http_client.is_closed:
+        same_active_loop = (
+            _livekit_http_client_loop is None
+            or (_livekit_http_client_loop is current_loop and not _livekit_http_client_loop.is_closed())
+        )
+        if same_active_loop:
+            await _livekit_http_client.aclose()
+    _livekit_http_client = None
+    _livekit_http_client_loop = None
 
 
 class MediaRoomInfo:
@@ -98,22 +147,20 @@ class LiveKitMediaProvider(MediaProvider):
         self.server_url = server_url
 
     async def create_room(self, room_name: str, options: Optional[Dict[str, Any]] = None) -> MediaRoomInfo:
-        import httpx
-
         http_base = self.server_url.replace("wss://", "https://").replace("ws://", "http://").rstrip("/")
         admin_jwt = jwt.encode(
             {"iss": self.api_key, "exp": int(time.time()) + 120, "video": {"roomCreate": True}},
             self.api_secret, algorithm="HS256",
         )
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            response = await client.post(
-                f"{http_base}/twirp/livekit.RoomService/CreateRoom",
-                json={"name": room_name, "metadata": json.dumps(options or {})},
-                headers={"Authorization": f"Bearer {admin_jwt}"},
-            )
-            response.raise_for_status()
-            if response.json().get("name") != room_name:
-                raise RuntimeError("LiveKit did not confirm the requested room")
+        client = get_livekit_http_client()
+        response = await client.post(
+            f"{http_base}/twirp/livekit.RoomService/CreateRoom",
+            json={"name": room_name, "metadata": json.dumps(options or {})},
+            headers={"Authorization": f"Bearer {admin_jwt}"},
+        )
+        response.raise_for_status()
+        if response.json().get("name") != room_name:
+            raise RuntimeError("LiveKit did not confirm the requested room")
         return MediaRoomInfo(room_name, self.server_url, options or {})
 
     async def generate_token(
@@ -147,7 +194,6 @@ class LiveKitMediaProvider(MediaProvider):
         return jwt.encode(payload, self.api_secret, algorithm="HS256")
 
     async def end_room(self, room_name: str) -> bool:
-        import httpx
         http_base = self.server_url.replace("wss://", "https://").replace("ws://", "http://").rstrip("/")
         admin_jwt = jwt.encode(
             {"iss": self.api_key, "exp": int(time.time()) + 120, "video": {"roomCreate": True}},
@@ -155,13 +201,13 @@ class LiveKitMediaProvider(MediaProvider):
             algorithm="HS256",
         )
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                resp = await client.post(
-                    f"{http_base}/twirp/livekit.RoomService/DeleteRoom",
-                    json={"room": room_name},
-                    headers={"Authorization": f"Bearer {admin_jwt}"},
-                )
-                return resp.status_code < 400
+            client = get_livekit_http_client()
+            resp = await client.post(
+                f"{http_base}/twirp/livekit.RoomService/DeleteRoom",
+                json={"room": room_name},
+                headers={"Authorization": f"Bearer {admin_jwt}"},
+            )
+            return resp.status_code < 400
         except Exception:
             return False
 

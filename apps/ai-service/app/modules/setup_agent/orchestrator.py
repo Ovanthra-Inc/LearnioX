@@ -7,6 +7,8 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from app.core.config import settings
+from app.core.http_client import get_http_client
+from app.core.redis_client import get_redis_client
 from app.modules.assessments.schemas import DifficultyLevel, GenerateAssessmentRequest
 from app.modules.assessments.service import assessment_module_service
 from app.modules.assessments.types import AssessmentType
@@ -24,7 +26,7 @@ logger = logging.getLogger("ai-service.setup_agent")
 class InterServiceCircuitBreaker:
     """
     Guards downstream microservices from cascading failures during multi-step Saga execution.
-    Trips per target microservice after repeated consecutive failures and recovers via HALF_OPEN probe.
+    Shares open/failure state via Redis across workers with in-memory fallback.
     """
     def __init__(self, failure_threshold: int = 5, recovery_timeout: float = 30.0):
         self.failure_threshold = failure_threshold
@@ -33,6 +35,15 @@ class InterServiceCircuitBreaker:
         self.tripped_at: Dict[str, float] = {}
 
     def is_tripped(self, service: str) -> bool:
+        r = get_redis_client()
+        if r is not None:
+            try:
+                if r.get(f"ai:cb:{service}:tripped"):
+                    return True
+                return False
+            except Exception:
+                pass
+
         opened_at = self.tripped_at.get(service)
         if opened_at is None:
             return False
@@ -46,8 +57,27 @@ class InterServiceCircuitBreaker:
     def record_success(self, service: str):
         self.failures_by_service[service] = 0
         self.tripped_at.pop(service, None)
+        r = get_redis_client()
+        if r is not None:
+            try:
+                r.delete(f"ai:cb:{service}:failures", f"ai:cb:{service}:tripped")
+            except Exception:
+                pass
 
     def record_failure(self, service: str):
+        r = get_redis_client()
+        if r is not None:
+            try:
+                fail_key = f"ai:cb:{service}:failures"
+                count = int(r.incr(fail_key))
+                if count == 1:
+                    r.expire(fail_key, max(60, int(self.recovery_timeout * 2)))
+                if count >= self.failure_threshold:
+                    r.setex(f"ai:cb:{service}:tripped", max(1, int(self.recovery_timeout)), "1")
+                return
+            except Exception:
+                pass
+
         count = self.failures_by_service.get(service, 0) + 1
         self.failures_by_service[service] = count
         if count >= self.failure_threshold:
@@ -252,155 +282,155 @@ class SetupAgentOrchestrator:
         if settings.INTERNAL_API_KEY:
             headers["X-Internal-Key"] = settings.INTERNAL_API_KEY
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            for step in plan.steps:
-                step.status = "RUNNING"
-                step.error = None
-                try:
-                    # ── Step 1: Provision Course ───────────────────────────────
-                    if step.action == "PROVISION_COURSE":
-                        target_inst_id = step.parameters.get("institution_id") or institution_id
-                        price_val = step.parameters.get("price", 0.0)
-                        payload = {
-                            "title": step.parameters["title"],
-                            "slug": step.parameters["slug"],
-                            "description": step.parameters.get("description", ""),
-                            "price": price_val,
-                            "access_type": step.parameters.get(
-                                "access_type", "PAID" if float(price_val or 0) > 0 else "FREE"
-                            ),
-                            "level": step.parameters.get("level", "BEGINNER"),
-                            "institution_id": target_inst_id,
-                        }
-                        try:
-                            res = await self._post_with_retry(
-                                client,
-                                f"{settings.SERVER_SERVICE_URL}/api/v1/courses",
-                                json_data=payload,
-                                headers=headers,
-                            )
-                            if res.status_code in (200, 201):
-                                data = res.json().get("data", {})
-                                course_id = data.get("id")
-                                if course_id:
-                                    step.status = "COMPLETED"
-                                    step.result = {"course_id": course_id, "title": payload["title"]}
-                                    created_entities["course_id"] = course_id
-                                else:
-                                    step.status = "FAILED"
-                                    step.error = "Upstream server-service response missing course id."
+        client = get_http_client()
+        for step in plan.steps:
+            step.status = "RUNNING"
+            step.error = None
+            try:
+                # ── Step 1: Provision Course ───────────────────────────────
+                if step.action == "PROVISION_COURSE":
+                    target_inst_id = step.parameters.get("institution_id") or institution_id
+                    price_val = step.parameters.get("price", 0.0)
+                    payload = {
+                        "title": step.parameters["title"],
+                        "slug": step.parameters["slug"],
+                        "description": step.parameters.get("description", ""),
+                        "price": price_val,
+                        "access_type": step.parameters.get(
+                            "access_type", "PAID" if float(price_val or 0) > 0 else "FREE"
+                        ),
+                        "level": step.parameters.get("level", "BEGINNER"),
+                        "institution_id": target_inst_id,
+                    }
+                    try:
+                        res = await self._post_with_retry(
+                            client,
+                            f"{settings.SERVER_SERVICE_URL}/api/v1/courses",
+                            json_data=payload,
+                            headers=headers,
+                        )
+                        if res.status_code in (200, 201):
+                            data = res.json().get("data", {})
+                            course_id = data.get("id")
+                            if course_id:
+                                step.status = "COMPLETED"
+                                step.result = {"course_id": course_id, "title": payload["title"]}
+                                created_entities["course_id"] = course_id
                             else:
                                 step.status = "FAILED"
-                                step.error = f"server-service returned HTTP {res.status_code}: {res.text[:200]}"
-                        except Exception as conn_err:
-                            step.status = "FAILED"
-                            step.error = f"Failed to connect to server-service: {str(conn_err)}"
-
-                    # ── Step 2: Provision Community ───────────────────────────
-                    elif step.action == "PROVISION_COMMUNITY":
-                        channel_ids = []
-                        failed_channels = []
-                        for ch in step.parameters.get("channels", []):
-                            ch_payload = {
-                                "title": ch["title"],
-                                "type": ch.get("type", "COURSE_CHANNEL"),
-                                "is_public": ch.get("is_public", True),
-                                "course_id": created_entities.get("course_id"),
-                                "institution_id": step.parameters.get("institution_id") or institution_id,
-                            }
-                            try:
-                                res = await self._post_with_retry(
-                                    client,
-                                    f"{settings.SERVER_SERVICE_URL}/api/v1/community/channels",
-                                    json_data=ch_payload,
-                                    headers=headers,
-                                )
-                                if res.status_code in (200, 201):
-                                    cdata = res.json().get("data", {})
-                                    cid = cdata.get("id")
-                                    if cid:
-                                        channel_ids.append(cid)
-                                    else:
-                                        failed_channels.append(ch["title"])
-                                else:
-                                    failed_channels.append(ch["title"])
-                            except Exception:
-                                failed_channels.append(ch["title"])
-
-                        if channel_ids:
-                            created_entities["channel_ids"] = channel_ids
-
-                        if not failed_channels and channel_ids:
-                            step.status = "COMPLETED"
-                            step.result = {"channel_ids": channel_ids, "count": len(channel_ids)}
+                                step.error = "Upstream server-service response missing course id."
                         else:
                             step.status = "FAILED"
-                            step.error = f"Failed to provision {len(failed_channels)} channel(s): {', '.join(failed_channels)}"
-                            if channel_ids:
-                                step.result = {"partial_channel_ids": channel_ids, "count": len(channel_ids)}
+                            step.error = f"server-service returned HTTP {res.status_code}: {res.text[:200]}"
+                    except Exception as conn_err:
+                        step.status = "FAILED"
+                        step.error = f"Failed to connect to server-service: {str(conn_err)}"
 
-                    # ── Step 3: Schedule Live Classroom ────────────────────────
-                    elif step.action == "SCHEDULE_LIVE":
-                        live_payload = {
-                            "institution_id": step.parameters.get("institution_id") or institution_id,
-                            "title": step.parameters["title"],
+                # ── Step 2: Provision Community ───────────────────────────
+                elif step.action == "PROVISION_COMMUNITY":
+                    channel_ids = []
+                    failed_channels = []
+                    for ch in step.parameters.get("channels", []):
+                        ch_payload = {
+                            "title": ch["title"],
+                            "type": ch.get("type", "COURSE_CHANNEL"),
+                            "is_public": ch.get("is_public", True),
                             "course_id": created_entities.get("course_id"),
-                            "duration_minutes": step.parameters.get("duration_minutes", 90),
+                            "institution_id": step.parameters.get("institution_id") or institution_id,
                         }
                         try:
                             res = await self._post_with_retry(
                                 client,
-                                f"{settings.LIVE_SERVICE_URL}/api/v1/live/classrooms",
-                                json_data=live_payload,
+                                f"{settings.SERVER_SERVICE_URL}/api/v1/community/channels",
+                                json_data=ch_payload,
                                 headers=headers,
                             )
                             if res.status_code in (200, 201):
-                                ldata = res.json().get("data", {})
-                                classroom_id = ldata.get("id")
-                                if classroom_id:
-                                    step.status = "COMPLETED"
-                                    step.result = {"classroom_id": classroom_id}
-                                    created_entities["classroom_id"] = classroom_id
+                                cdata = res.json().get("data", {})
+                                cid = cdata.get("id")
+                                if cid:
+                                    channel_ids.append(cid)
                                 else:
-                                    step.status = "FAILED"
-                                    step.error = "Upstream live-service response missing classroom id."
+                                    failed_channels.append(ch["title"])
+                            else:
+                                failed_channels.append(ch["title"])
+                        except Exception:
+                            failed_channels.append(ch["title"])
+
+                    if channel_ids:
+                        created_entities["channel_ids"] = channel_ids
+
+                    if not failed_channels and channel_ids:
+                        step.status = "COMPLETED"
+                        step.result = {"channel_ids": channel_ids, "count": len(channel_ids)}
+                    else:
+                        step.status = "FAILED"
+                        step.error = f"Failed to provision {len(failed_channels)} channel(s): {', '.join(failed_channels)}"
+                        if channel_ids:
+                            step.result = {"partial_channel_ids": channel_ids, "count": len(channel_ids)}
+
+                # ── Step 3: Schedule Live Classroom ────────────────────────
+                elif step.action == "SCHEDULE_LIVE":
+                    live_payload = {
+                        "institution_id": step.parameters.get("institution_id") or institution_id,
+                        "title": step.parameters["title"],
+                        "course_id": created_entities.get("course_id"),
+                        "duration_minutes": step.parameters.get("duration_minutes", 90),
+                    }
+                    try:
+                        res = await self._post_with_retry(
+                            client,
+                            f"{settings.LIVE_SERVICE_URL}/api/v1/live/classrooms",
+                            json_data=live_payload,
+                            headers=headers,
+                        )
+                        if res.status_code in (200, 201):
+                            ldata = res.json().get("data", {})
+                            classroom_id = ldata.get("id")
+                            if classroom_id:
+                                step.status = "COMPLETED"
+                                step.result = {"classroom_id": classroom_id}
+                                created_entities["classroom_id"] = classroom_id
                             else:
                                 step.status = "FAILED"
-                                step.error = f"live-service returned HTTP {res.status_code}: {res.text[:200]}"
-                        except Exception as e:
+                                step.error = "Upstream live-service response missing classroom id."
+                        else:
                             step.status = "FAILED"
-                            step.error = f"Failed to connect to live-service: {str(e)}"
+                            step.error = f"live-service returned HTTP {res.status_code}: {res.text[:200]}"
+                    except Exception as e:
+                        step.status = "FAILED"
+                        step.error = f"Failed to connect to live-service: {str(e)}"
 
-                    # ── Step 4: Generate AI Assessment ─────────────────────────
-                    elif step.action == "GENERATE_QUIZ":
-                        diff_raw = str(step.parameters.get("difficulty", "MEDIUM")).upper()
-                        diff_level = DifficultyLevel.MEDIUM
-                        if diff_raw in DifficultyLevel.__members__:
-                            diff_level = DifficultyLevel[diff_raw]
+                # ── Step 4: Generate AI Assessment ─────────────────────────
+                elif step.action == "GENERATE_QUIZ":
+                    diff_raw = str(step.parameters.get("difficulty", "MEDIUM")).upper()
+                    diff_level = DifficultyLevel.MEDIUM
+                    if diff_raw in DifficultyLevel.__members__:
+                        diff_level = DifficultyLevel[diff_raw]
 
-                        req = GenerateAssessmentRequest(
-                            assessment_type=AssessmentType.MCQ,
-                            topic=step.parameters.get("topic", "Computer Science"),
-                            count=int(step.parameters.get("question_count", 5)),
-                            difficulty=diff_level,
-                        )
-                        quiz_data = await self.assessment_service.generate_assessments(req)
-                        quiz_id = str(uuid.uuid4())
-                        step.status = "COMPLETED"
-                        step.result = {
-                            "quiz_id": quiz_id,
-                            "question_count": len(quiz_data.items),
-                            "sample_question": quiz_data.items[0].title if quiz_data.items else None,
-                        }
-                        created_entities["quiz"] = step.result
+                    req = GenerateAssessmentRequest(
+                        assessment_type=AssessmentType.MCQ,
+                        topic=step.parameters.get("topic", "Computer Science"),
+                        count=int(step.parameters.get("question_count", 5)),
+                        difficulty=diff_level,
+                    )
+                    quiz_data = await self.assessment_service.generate_assessments(req)
+                    quiz_id = str(uuid.uuid4())
+                    step.status = "COMPLETED"
+                    step.result = {
+                        "quiz_id": quiz_id,
+                        "question_count": len(quiz_data.items),
+                        "sample_question": quiz_data.items[0].title if quiz_data.items else None,
+                    }
+                    created_entities["quiz"] = step.result
 
-                    else:
-                        step.status = "SKIPPED"
+                else:
+                    step.status = "SKIPPED"
 
-                except Exception as step_err:
-                    logger.error(f"Setup Agent step {step.step_id} failed: {step_err}")
-                    step.status = "FAILED"
-                    step.error = str(step_err)
+            except Exception as step_err:
+                logger.error(f"Setup Agent step {step.step_id} failed: {step_err}")
+                step.status = "FAILED"
+                step.error = str(step_err)
 
         duration_ms = round((time.time() - start_time) * 1000, 2)
         completed_count = sum(1 for s in plan.steps if s.status == "COMPLETED")
