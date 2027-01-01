@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react"
 import Link from "next/link"
+import { AppImage } from "@/components/ui/app-image"
 import {
   Hash,
   Volume2,
@@ -461,9 +462,9 @@ export function DiscordCommunityView({
                     className="flex items-start gap-3 p-2 rounded-xl hover:bg-card/60 transition-colors group"
                   >
                     {/* Avatar */}
-                    <div className="flex size-9 items-center justify-center rounded-xl bg-secondary font-bold text-xs text-foreground shrink-0 overflow-hidden border border-border mt-0.5">
+                    <div className="relative flex size-9 items-center justify-center rounded-xl bg-secondary font-bold text-xs text-foreground shrink-0 overflow-hidden border border-border mt-0.5">
                       {msg.senderAvatar ? (
-                        <img src={msg.senderAvatar} alt={msg.senderName} className="size-full object-cover" />
+                        <AppImage src={msg.senderAvatar} alt={msg.senderName} fill sizes="36px" className="size-full object-cover" />
                       ) : (
                         <span>{msg.senderName.slice(0, 2).toUpperCase()}</span>
                       )}

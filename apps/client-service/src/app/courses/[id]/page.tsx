@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth"
 import { apiClient, ApiResponse } from "@/lib/api"
 import { AppSidebar } from "@/components/app-sidebar"
 import { AppTopBar } from "@/components/layout/app-top-bar"
+import { AppImage } from "@/components/ui/app-image"
 import { CourseReviewModal } from "@/components/classroom/course-review-modal"
 import {
   SidebarInset,
@@ -821,9 +822,11 @@ export default function CourseDetailPage() {
                   onClick={() => setIsPlayingPreview(!isPlayingPreview)}
                   className="relative w-full aspect-video bg-muted border-b border-border/80 group cursor-pointer overflow-hidden flex items-center justify-center"
                 >
-                  <img
+                  <AppImage
                     src="https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=800&auto=format&fit=crop&q=80"
                     alt="Course Preview"
+                    fill
+                    sizes="(max-width: 1024px) 100vw, 33vw"
                     className="w-full h-full object-cover opacity-75 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-transparent to-transparent" />

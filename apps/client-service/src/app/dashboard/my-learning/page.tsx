@@ -20,6 +20,7 @@ import { useMyEnrollments } from '@/hooks/useCourses';
 import { useCourseCertificate, useMyCertificates } from '@/hooks/useBookmarks';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppTopBar } from '@/components/layout/app-top-bar';
+import { AppImage } from '@/components/ui/app-image';
 import { NavUser } from '@/components/nav-user';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import {
@@ -138,9 +139,11 @@ function EnrolledCourseCard({ enrollment }: { enrollment: any }) {
       {/* Thumbnail */}
       <div className="relative aspect-video sm:aspect-auto sm:w-40 sm:h-24 rounded-lg bg-secondary overflow-hidden shrink-0 border border-border/60">
         {course.thumbnail_url ? (
-          <img
+          <AppImage
             src={course.thumbnail_url}
             alt={course.title}
+            fill
+            sizes="(max-width: 640px) 100vw, 160px"
             className="size-full object-cover"
           />
         ) : (

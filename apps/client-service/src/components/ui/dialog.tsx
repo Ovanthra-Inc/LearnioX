@@ -1,79 +1,52 @@
 "use client"
 
 import * as React from "react"
+import { Dialog as BaseDialog } from "@base-ui/react/dialog"
 import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-interface DialogContextType {
-  open: boolean
-  setOpen: React.Dispatch<React.SetStateAction<boolean>>
-}
-
-const DialogContext = React.createContext<DialogContextType | null>(null)
-
 function Dialog({
-  open: controlledOpen,
+  open,
+  defaultOpen,
   onOpenChange,
   children,
 }: {
   open?: boolean
+  defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
   children: React.ReactNode
 }) {
-  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
-  const isControlled = controlledOpen !== undefined
-  const open = isControlled ? controlledOpen : uncontrolledOpen
-
-  const setOpen = React.useCallback(
-    (value: React.SetStateAction<boolean>) => {
-      const nextValue = typeof value === "function" ? value(open) : value
-      if (!isControlled) {
-        setUncontrolledOpen(nextValue)
-      }
-      onOpenChange?.(nextValue)
-    },
-    [isControlled, open, onOpenChange]
-  )
-
   return (
-    <DialogContext.Provider value={{ open, setOpen }}>
+    <BaseDialog.Root
+      open={open}
+      defaultOpen={defaultOpen}
+      onOpenChange={(nextOpen) => onOpenChange?.(nextOpen)}
+    >
       {children}
-    </DialogContext.Provider>
+    </BaseDialog.Root>
   )
 }
 
 function DialogTrigger({
   asChild,
   className,
-  onClick,
   children,
   ...props
 }: React.ComponentProps<"button"> & { asChild?: boolean }) {
-  const context = React.useContext(DialogContext)
-
-  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    onClick?.(e)
-    context?.setOpen(true)
-  }
-
-  if (asChild && React.isValidElement<React.HTMLAttributes<HTMLElement>>(children)) {
-    return React.cloneElement(children as React.ReactElement<any>, {
-      onClick: (e: any) => {
-        children.props.onClick?.(e)
-        context?.setOpen(true)
-      },
-    })
+  if (asChild && React.isValidElement(children)) {
+    return (
+      <BaseDialog.Trigger
+        render={children}
+        className={cn(className)}
+        {...(props as any)}
+      />
+    )
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      className={cn(className)}
-      {...props}
-    >
+    <BaseDialog.Trigger className={cn(className)} {...(props as any)}>
       {children}
-    </button>
+    </BaseDialog.Trigger>
   )
 }
 
@@ -82,40 +55,29 @@ function DialogContent({
   children,
   ...props
 }: React.ComponentProps<"div">) {
-  const context = React.useContext(DialogContext)
-
-  if (!context?.open) {
-    return null
-  }
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/80 backdrop-blur-xs transition-opacity animate-in fade-in"
-        onClick={() => context.setOpen(false)}
-      />
-      {/* Modal Dialog */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        className={cn(
-          "relative z-50 mx-4 grid w-full max-w-lg max-h-[90vh] overflow-y-auto gap-4 border border-border bg-background text-foreground p-6 shadow-lg duration-200 sm:rounded-lg animate-in zoom-in-95",
-          className
-        )}
-        {...props}
-      >
-        {children}
-        <button
-          type="button"
-          onClick={() => context.setOpen(false)}
-          className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer"
+    <BaseDialog.Portal>
+      <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs transition-opacity animate-in fade-in data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+      <BaseDialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+        <BaseDialog.Popup
+          data-slot="dialog-content"
+          className={cn(
+            "relative z-50 grid w-full max-w-lg max-h-[90vh] overflow-y-auto gap-4 border border-border bg-background text-foreground p-6 shadow-lg duration-200 sm:rounded-lg animate-in zoom-in-95 outline-none",
+            className
+          )}
+          {...(props as any)}
         >
-          <X className="h-4 w-4" />
-          <span className="sr-only">Close</span>
-        </button>
-      </div>
-    </div>
+          {children}
+          <BaseDialog.Close
+            aria-label="Close"
+            className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+            <span className="sr-only">Close</span>
+          </BaseDialog.Close>
+        </BaseDialog.Popup>
+      </BaseDialog.Viewport>
+    </BaseDialog.Portal>
   )
 }
 
@@ -125,6 +87,7 @@ function DialogHeader({
 }: React.ComponentProps<"div">) {
   return (
     <div
+      data-slot="dialog-header"
       className={cn("flex flex-col space-y-1.5 text-center sm:text-left", className)}
       {...props}
     />
@@ -137,6 +100,7 @@ function DialogFooter({
 }: React.ComponentProps<"div">) {
   return (
     <div
+      data-slot="dialog-footer"
       className={cn("flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2", className)}
       {...props}
     />
@@ -148,9 +112,10 @@ function DialogTitle({
   ...props
 }: React.ComponentProps<"h2">) {
   return (
-    <h2
+    <BaseDialog.Title
+      data-slot="dialog-title"
       className={cn("text-lg font-semibold leading-none tracking-tight text-foreground", className)}
-      {...props}
+      {...(props as any)}
     />
   )
 }
@@ -160,12 +125,15 @@ function DialogDescription({
   ...props
 }: React.ComponentProps<"p">) {
   return (
-    <p
+    <BaseDialog.Description
+      data-slot="dialog-description"
       className={cn("text-sm text-muted-foreground", className)}
-      {...props}
+      {...(props as any)}
     />
   )
 }
+
+const DialogClose = BaseDialog.Close
 
 export {
   Dialog,
@@ -175,4 +143,5 @@ export {
   DialogFooter,
   DialogTitle,
   DialogDescription,
+  DialogClose,
 }

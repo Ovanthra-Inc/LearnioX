@@ -7,6 +7,7 @@ import { useTheme } from '@/providers/ThemeProvider';
 import { useCourses } from '@/hooks/useCourses';
 import { SearchModal } from '@/components/search-modal';
 import { BrandLogo } from '@/components/layout/brand-logo';
+import { AppImage } from '@/components/ui/app-image';
 import {
   Sun,
   Moon,
@@ -290,11 +291,15 @@ export default function HomePage() {
               >
                 {/* Thumbnail with Level Tag and Free/Paid Badge */}
                 <div className="relative aspect-video w-full overflow-hidden bg-muted">
-                  {c.thumbnail && <img loading="lazy" decoding="async"
-                    src={c.thumbnail}
-                    alt=""
-                    className="size-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />}
+                  {c.thumbnail && (
+                    <AppImage
+                      src={c.thumbnail}
+                      alt=""
+                      fill
+                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                      className="size-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  )}
                   <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-transparent" />
                   
                   {/* Top Badges */}

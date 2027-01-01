@@ -41,6 +41,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { AppSidebar } from '@/components/app-sidebar';
 import { NavUser } from '@/components/nav-user';
+import { AppImage } from '@/components/ui/app-image';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 
@@ -275,9 +276,11 @@ export default function InstitutionCoursesPage() {
           <section className="relative w-full min-h-[520px] lg:h-[580px] flex items-center bg-card/90 overflow-hidden border-b border-border/80">
             {/* High-res Background Image with Dynamic Tech Artwork */}
             <div className="absolute inset-0 z-0">
-              <img
+              <AppImage
                 src={featuredCourse.image_url || "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=1600&auto=format&fit=crop&q=80"}
                 alt={featuredCourse.title}
+                fill
+                sizes="100vw"
                 className="w-full h-full object-cover opacity-35"
               />
               {/* Gradient Overlays for High Legibility */}
@@ -509,9 +512,11 @@ export default function InstitutionCoursesPage() {
                   >
                     {/* Course Card Thumbnail */}
                     <div className="h-44 w-full bg-muted relative overflow-hidden">
-                      <img
+                      <AppImage
                         src={course.image_url || "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=800&auto=format&fit=crop&q=80"}
                         alt={course.title}
+                        fill
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       {/* Star Rating Badge */}

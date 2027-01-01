@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react"
 import Link from "next/link"
+import { AppImage } from "@/components/ui/app-image"
 import {
   CommunityChannel,
   CommunityMessage,
@@ -425,14 +426,16 @@ export function TelegramChatArea({
           <div className="relative shrink-0">
             <div
               className={cn(
-                "flex size-10 items-center justify-center rounded-xl bg-linear-to-br text-white font-bold text-xs shadow-xs transition-transform group-hover:scale-105",
+                "relative flex size-10 items-center justify-center rounded-xl bg-linear-to-br text-white font-bold text-xs shadow-xs transition-transform group-hover:scale-105 overflow-hidden",
                 channel.bannerColor || "from-blue-600 to-indigo-700"
               )}
             >
               {channel.avatar ? (
-                <img
+                <AppImage
                   src={channel.avatar}
                   alt={channel.title}
+                  fill
+                  sizes="40px"
                   className="size-full rounded-xl object-cover"
                 />
               ) : (
@@ -751,14 +754,16 @@ export function TelegramChatArea({
                   <div className="relative shrink-0 mt-0.5">
                     <div
                       className={cn(
-                        "flex items-center justify-center rounded-xl bg-secondary font-bold text-foreground overflow-hidden shadow-xs",
+                        "relative flex items-center justify-center rounded-xl bg-secondary font-bold text-foreground overflow-hidden shadow-xs",
                         chatDensity === "compact" ? "size-6.5 text-[10px] rounded-lg" : "size-8 text-xs rounded-xl"
                       )}
                     >
                       {msg.senderAvatar ? (
-                        <img
+                        <AppImage
                           src={msg.senderAvatar}
                           alt={msg.senderName}
+                          fill
+                          sizes="32px"
                           className="size-full object-cover"
                         />
                       ) : (
@@ -863,9 +868,12 @@ export function TelegramChatArea({
                             </div>
                           ) : (att.type as string) === "image" ? (
                             <div className="flex flex-col gap-1.5">
-                              <img
+                              <AppImage
                                 src={att.url}
                                 alt={att.title}
+                                width={480}
+                                height={192}
+                                style={{ width: "auto", height: "auto" }}
                                 className="max-h-48 max-w-full rounded-lg object-contain border border-border/40"
                               />
                               <div className="flex items-center justify-between text-[11px] opacity-80">

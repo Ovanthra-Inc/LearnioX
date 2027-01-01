@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { FacultyAssignee, CommunityChannel } from "@/types/community"
 import { toast } from "sonner"
+import { AppImage } from "@/components/ui/app-image"
 import { cn } from "@/lib/utils"
 
 interface TeacherInvitationModalProps {
@@ -166,9 +167,9 @@ export function TeacherInvitationModal({
                 )}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex size-9 items-center justify-center rounded-xl bg-secondary font-bold text-xs text-foreground shrink-0 overflow-hidden border border-border">
+                  <div className="relative flex size-9 items-center justify-center rounded-xl bg-secondary font-bold text-xs text-foreground shrink-0 overflow-hidden border border-border">
                     {teacher.avatar ? (
-                      <img src={teacher.avatar} alt={teacher.name} className="size-full object-cover" />
+                      <AppImage src={teacher.avatar} alt={teacher.name} fill sizes="36px" className="size-full object-cover" />
                     ) : (
                       <span>{teacher.name.slice(0, 2).toUpperCase()}</span>
                     )}

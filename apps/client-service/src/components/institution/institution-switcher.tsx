@@ -30,6 +30,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { AppImage } from "@/components/ui/app-image"
 import { cn } from "@/lib/utils"
 
 interface InstitutionSwitcherProps {
@@ -115,11 +116,13 @@ export function InstitutionSwitcher({ currentInstitution }: InstitutionSwitcherP
               className="w-full h-12 px-2.5 py-2 rounded-xl transition-all duration-150 cursor-pointer text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group border border-sidebar-border/60 bg-sidebar/50 shadow-2xs group-data-[collapsible=icon]:!size-8 group-data-[collapsible=icon]:!p-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:shadow-none"
             >
               {/* Institution Avatar / Logo */}
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-xs shadow-xs transition-colors overflow-hidden shrink-0">
+              <div className="relative flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-xs shadow-xs transition-colors overflow-hidden shrink-0">
                 {currentInstitution.logo_url ? (
-                  <img
+                  <AppImage
                     src={currentInstitution.logo_url}
                     alt={currentInstitution.name}
+                    fill
+                    sizes="32px"
                     className="size-full object-cover"
                   />
                 ) : (
@@ -168,9 +171,9 @@ export function InstitutionSwitcher({ currentInstitution }: InstitutionSwitcherP
                     )}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="flex size-7 items-center justify-center rounded-md border border-border bg-secondary font-bold text-[10px] shrink-0 overflow-hidden">
+                      <div className="relative flex size-7 items-center justify-center rounded-md border border-border bg-secondary font-bold text-[10px] shrink-0 overflow-hidden">
                         {org.logo_url ? (
-                          <img src={org.logo_url} alt={org.name} className="size-full object-cover" />
+                          <AppImage src={org.logo_url} alt={org.name} fill sizes="28px" className="size-full object-cover" />
                         ) : (
                           <span>{getInitials(org.name)}</span>
                         )}

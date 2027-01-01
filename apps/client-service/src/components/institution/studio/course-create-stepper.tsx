@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils"
 import { useQuery } from "@tanstack/react-query"
 import { useCurriculumMutations } from "@/hooks/useCourses"
 import { apiClient } from "@/lib/api"
+import { AppImage } from "@/components/ui/app-image"
 
 interface LessonDraft {
   id: string
@@ -905,7 +906,7 @@ export function CourseCreateStepper({
                 
                 <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs space-y-3">
                   <div className="relative aspect-video bg-zinc-900 overflow-hidden">
-                    <img src={thumbnailUrl} alt="Thumbnail Preview" className="size-full object-cover" />
+                    <AppImage src={thumbnailUrl} alt="Thumbnail Preview" fill sizes="360px" className="size-full object-cover" />
                     <span className="absolute top-2 right-2 bg-black/80 px-2 py-0.5 rounded text-[10px] font-bold text-primary">
                       {level}
                     </span>
@@ -964,7 +965,7 @@ export function CourseCreateStepper({
                           thumbnailUrl === url ? "border-primary ring-2 ring-primary/40" : "border-border hover:opacity-80"
                         )}
                       >
-                        <img src={url} alt={`Thumb ${i}`} className="size-full object-cover" />
+                        <AppImage src={url} alt={`Thumb ${i}`} fill sizes="120px" className="size-full object-cover" />
                       </div>
                     ))}
                   </div>
